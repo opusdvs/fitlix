@@ -8,6 +8,8 @@
 | `/opt/fitlix/staging` | Свои файлы Compose, [лимиты ресурсов](compose.staging.yaml), `.env`, выбранная пара образов в `images.env`, статика в `static/current` |
 | `/opt/fitlix/caddy` | [Проект прокси](caddy/compose.yaml), [маршруты](caddy/Caddyfile), [дополнение для HTTPS](caddy/compose.staging.yaml), [маршрут staging](caddy/staging.caddy.j2), каталог `static` для production |
 
+[Настройка CI/CD, публикация в GHCR и репетиция отката](ci.md)
+
 ## Установка и повторный запуск
 
 Сначала [настройте ОС](ansible/README.md) и выполните [подготовку на work](ansible/README.md#подготовка-на-work). Для следующих команд нужны каталог `deploy/ansible`, переменная `ip`, массив `options` и ключ в SSH-агенте из этой инструкции.
@@ -61,7 +63,7 @@ ssh "${options[@]}" "fitlix-admin@$ip" '
 
 ## Staging
 
-Откройте **[https://staging.fitlix.ru](https://staging.fitlix.ru)**. Логин — `staging`. Пароль хранится на `work` в `~/.config/fitlix/staging/password` с правами `0600`. Для просмотра в личном терминале выполните `cat ~/.config/fitlix/staging/password`. Вводите пароль в диалоге браузера. На VPS передаётся только bcrypt-хеш. Не включайте пароль в URL, логи и команды с аргументами.
+Откройте **[https://staging.fitlix.ru](https://staging.fitlix.ru)**. Логин — `staging`. Пароль хранится на `work` в `~/.config/fitlix/staging/password` с правами `0600`. Для просмотра в личном терминале выполните `cat ~/.config/fitlix/staging/password`. Вводите пароль в диалоге браузера. Caddy получает bcrypt-хеш. Для проверки выкатки Ansible также устанавливает пароль в закрытый файл `/opt/fitlix/staging/proxy-password` с правами `root:root 0600`. Не включайте пароль в URL, логи и команды с аргументами.
 
 ### Первая установка и обновление
 
@@ -81,9 +83,9 @@ ip=$(terraform -chdir=deploy/terraform output -raw public_ipv4)
 ./deploy/verify-staging.sh
 ```
 
-- При первой установке [prepare-staging.sh](prepare-staging.sh) создаёт закрытый каталог на `work`, случайный пароль, хеш и ключ Ed25519. При следующей сборке запускайте **без `--init`**. До появления CI/CD сценарий собирает оба production-образа для `linux/amd64`, присваивает теги по идентификаторам образов и передаёт недостающие образы по SSH. При повторном запуске Ansible без пересборки используется пара из локального `images.env`.
+- При первой установке [prepare-staging.sh](prepare-staging.sh) создаёт закрытый каталог на `work`, случайный пароль, хеш и ключ Ed25519. Для начальной установки сценарий собирает оба production-образа для `linux/amd64`, присваивает теги по идентификаторам образов и передаёт недостающие образы по SSH. Ansible использует локальный `images.env` только при первой установке. Дальше версию выбирает GitHub Actions.
 - [Сценарий Ansible](ansible/staging.yml) устанавливает файлы от имени root. [Команда обновления](update-staging.sh) под блокировкой запускает только `fitlix-staging` и меняет ссылку `static/current` после копирования статики из образа Next.js. Параметры образов, конфигурацию и доступ к общему Caddy контролирует администратор.
-- Ключ `~/.config/fitlix/staging/id_ed25519` разрешает пользователю `fitlix-staging` только команду `deploy-staging` без аргументов. Доступ к SSH остаётся ограничен адресом `work`. Не используйте для выкатки ключ администратора. Настройка окружений GitHub и выбор образов из GHCR остаются задачей CI/CD.
+- Ключ `~/.config/fitlix/staging/id_ed25519` разрешает пользователю `fitlix-staging` только команду `deploy-staging` без аргументов. Порт 22 остаётся доступен только с `work`. Не используйте для выкатки ключ администратора. Внутри WireGuard CI использует отдельный SSH-сервис и ключ.
 - Caddy подключён к сетям `fitlix-staging_app` и `fitlix-production_app`. Он направляет запросы staging к `fitlix-staging-web:3000` и `fitlix-staging-api:8080`. Внутри staging API и PostgreSQL соединяет закрытая сеть `fitlix-staging_database`. Одноразовый контейнер `migrate` подключается только к этой сети. В production свои сеть БД и том.
 - Лимиты staging для Next.js, API и PostgreSQL составляют соответственно 0,30 CPU и 384 МиБ, 0,10 CPU и 128 МиБ, 0,20 CPU и 256 МиБ. Контролируйте использование диска через `df -h /`, `sudo docker system df` и `sudo du -sh /opt/fitlix/staging/static/*`. Удаляйте только проверенные неиспользуемые версии статики и образы staging.
 
@@ -117,16 +119,17 @@ ip=$(terraform -chdir=deploy/terraform output -raw public_ipv4)
   mv "$dir/password.new" "$dir/password"
   mv "$dir/password.hash.new" "$dir/password.hash"
   cd deploy/ansible
-  ansible-playbook -i "$ip," staging.yml
+  ansible-playbook -i "$ip," staging.yml &&
+  ansible-playbook -i "$ip," delivery.yml
 )
 ./deploy/verify-staging.sh
 ```
 
-При сбое проверьте `sudo docker logs --tail 50 fitlix-caddy-caddy-1` и исправьте конфигурацию. Перед первой установкой staging на текущем VPS в `/opt/fitlix/caddy-before-staging` сохранены исходные `Caddyfile`, `compose.yaml` и `.env`. Для возврата к локальному маршруту production без публичного staging можно из каталога `/opt/fitlix/caddy` под root переместить `compose.override.yaml` за его пределы, восстановить эти три файла из копии, выполнить `docker compose config --quiet` и `docker compose up -d --force-recreate --wait`. Проверьте `/healthz` через локальный порт. Тома Caddy и PostgreSQL сохраните. Для повторного подключения HTTPS примените исправленный `staging.yml`.
+После активации production передавайте `-e enable_production=true` при вызове `delivery.yml`. При сбое проверьте `sudo docker logs --tail 50 fitlix-caddy-caddy-1` и исправьте конфигурацию. Перед первой установкой staging на текущем VPS в `/opt/fitlix/caddy-before-staging` сохранены исходные `Caddyfile`, `compose.yaml` и `.env`. Для возврата к локальному маршруту production без публичного staging можно из каталога `/opt/fitlix/caddy` под root переместить `compose.override.yaml` за его пределы, восстановить эти три файла из копии, выполнить `docker compose config --quiet` и `docker compose up -d --force-recreate --wait`. Проверьте `/healthz` через локальный порт. Тома Caddy и PostgreSQL сохраните. Для повторного подключения HTTPS примените исправленный `staging.yml`.
 
 ## Миграции на VPS
 
-При первом запуске PostgreSQL на пустом томе [init-db.sql](init-db.sql) создаёт роль API `fitlix`. Для уже существующей БД и для нового тома [setup-db.sh](setup-db.sh) выполняет [общий SQL](setup-db.sql) через `psql` внутри контейнера PostgreSQL. Скрипт создаёт недостающие роли, подготавливает схему `migrations` и выдаёт приложению права через `fitlix_runtime`. На staging этот шаг входит в команду обновления. В production его выполнит `production.yml` при следующей подготовке стенда.
+При первом запуске PostgreSQL на пустом томе [init-db.sql](init-db.sql) создаёт роль API `fitlix`. Для уже существующей БД и для нового тома [setup-db.sh](setup-db.sh) выполняет [общий SQL](setup-db.sql) через `psql` внутри контейнера PostgreSQL. Скрипт создаёт недостающие роли, подготавливает схему `migrations` и выдаёт приложению права через `fitlix_runtime`. На staging этот шаг входит в подготовку стенда через Ansible. В production его выполнит `production.yml` при следующей подготовке стенда.
 
 [Команда обновления staging](update-staging.sh) удерживает блокировку от запуска PostgreSQL до обновления статики. После подготовки ролей она запускает `migrate up` из выбранного образа API. Сервис включён в отдельный профиль Compose для явного запуска. Если команда завершилась ошибкой, прежние приложения и статика остаются на месте.
 
@@ -150,8 +153,6 @@ docker compose -p fitlix-staging --env-file .env --env-file images.env \
 
 ## Первый релиз
 
-Перед первым выпуском установите обновлённую конфигурацию через `production.yml`. Рабочая БД production до этого шага сохраняет исходные роли. После загрузки образов релиза и до обновления приложений запустите `docker compose -p fitlix-production -f compose.yaml -f compose.app.yaml run --rm --no-deps --pull never -T migrate up` в каталоге проекта с заданными переменными образов. При ненулевом коде выхода остановите выкатку.
-
-По [ADR-0003](../docs/adr/0003-ci-cd.md) production получает приложения только после проверок релизного тега. Для будущей выкатки из GHCR нужны `FITLIX_WEB_IMAGE` и `FITLIX_API_IMAGE` в формате `ghcr.io/…@sha256:…`. Compose объединяет `compose.yaml` и `compose.app.yaml` в проекте `fitlix-production`. При выкатке и откате нужно скопировать содержимое `/app/.next/static/` из соответствующего образа `web` в `/opt/fitlix/caddy/static/`. Caddy монтирует каталог только для чтения.
+Перед первым выпуском выполните [активацию production](ci.md#активация-production-перед-первым-выпуском). До этого момента рабочая БД сохраняет исходные роли. Команда выкатки использует образы по digest, запускает миграции и переключает ссылку `/opt/fitlix/caddy/static/current`. Caddy монтирует родительский каталог только для чтения.
 
 Из сети приложений Caddy обращается к `fitlix-production-web:3000` и `fitlix-production-api:8080`. Для SSR Next.js использует `http://api:8080`. Отдельная внутренняя сеть БД соединяет PostgreSQL с API. Из двух приложений только API имеет доступ к этой сети.

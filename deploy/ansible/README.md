@@ -8,6 +8,7 @@
 | [site.yml](site.yml) | `fitlix-admin` | Настроить ОС и повторно применять изменения через `sudo` |
 | [production.yml](production.yml) | `fitlix-admin` | После настройки ОС установить Docker CE, запустить PostgreSQL production и общий Caddy |
 | [staging.yml](staging.yml) | `fitlix-admin` | После [подготовки образов и ключа](../README.md#staging) запустить staging и подключить HTTPS с паролем |
+| [delivery.yml](delivery.yml) | `fitlix-admin` | [Подключить CI к подготовленным стендам через WireGuard](../ci.md) |
 
 ## Подготовка на work
 
