@@ -1,0 +1,26 @@
+---
+- name: Подготовить production на общем VPS Fitlix
+  hosts: all
+  remote_user: fitlix-admin
+  become: true
+  vars:
+    fitlix_env: production
+  pre_tasks:
+    - name: Проверить целевой сервер
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.hostname == 'fitlix'
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '26.04'
+      tags: always
+
+  roles:
+    - role: docker
+      tags: docker
+    - role: stack
+      tags: production
+    - role: production
+      tags: production
+    - role: caddy
+      tags: production

@@ -1,0 +1,9 @@
+---
+- name: Настроить ОС общего VPS Fitlix
+  hosts: all
+  remote_user: fitlix-admin
+  become: true
+  roles:
+    - admin
+    - base
+    - ssh

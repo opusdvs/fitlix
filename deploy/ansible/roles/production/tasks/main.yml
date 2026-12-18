@@ -1,0 +1,15 @@
+---
+- name: Запустить PostgreSQL и дождаться готовности
+  ansible.builtin.command: docker compose --progress plain up -d --wait --wait-timeout 120 postgres
+  args:
+    chdir: /opt/fitlix/production
+  when: not ansible_check_mode
+  register: production_up
+  changed_when: production_up.stderr is search('Created|Recreated|Started|Pulled')
+
+- name: Подготовить роли и схему учёта миграций
+  ansible.builtin.command: bash setup-db.sh fitlix-production
+  args:
+    chdir: /opt/fitlix/production
+  when: not ansible_check_mode
+  changed_when: stack_secrets.changed or production_up.changed

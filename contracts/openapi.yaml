@@ -1,0 +1,35 @@
+openapi: 3.0.3
+info:
+  title: Fitlix API
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Проверить готовность API и подключение к PostgreSQL
+      security: []
+      responses:
+        '200':
+          description: API подключён к PostgreSQL
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+        '503':
+          description: PostgreSQL недоступен
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [unavailable]

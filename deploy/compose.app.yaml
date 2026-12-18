@@ -1,0 +1,60 @@
+# Добавляется к compose.yaml при выкатке пары готовых образов.
+services:
+  migrate:
+    image: ${FITLIX_API_IMAGE:?}
+    profiles: [migration]
+    entrypoint: ["fitlix-migrate"]
+    command: ["up"]
+    environment:
+      PGHOST: postgres
+      PGUSER: fitlix_migrator
+      PGPASSWORD: ${FITLIX_MIGRATOR_PASSWORD:?}
+      PGDATABASE: fitlix
+      PGSSLMODE: disable
+    networks: [database]
+
+  api:
+    image: ${FITLIX_API_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: fitlix
+      PGPASSWORD: ${FITLIX_DB_PASSWORD:?}
+      PGDATABASE: fitlix
+      PGSSLMODE: disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      database:
+      app:
+        aliases: ["${COMPOSE_PROJECT_NAME}-api"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 4s
+      start_period: 15s
+      start_interval: 2s
+
+  web:
+    image: ${FITLIX_WEB_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      API_ORIGIN: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      app:
+        aliases: ["${COMPOSE_PROJECT_NAME}-web"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      start_interval: 2s
+
+networks:
+  app:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_app

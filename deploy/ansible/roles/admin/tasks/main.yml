@@ -1,0 +1,59 @@
+---
+- name: Проверить, что выбран один сервер с Ubuntu 26.04
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all | length == 1
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '26.04'
+
+- name: Установить sudo
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    lock_timeout: 120
+
+- name: Создать группу администратора
+  ansible.builtin.group:
+    name: fitlix-admin
+
+- name: Создать администратора с заблокированным паролем
+  ansible.builtin.user:
+    name: fitlix-admin
+    group: fitlix-admin
+    shell: /bin/bash
+    home: /home/fitlix-admin
+    create_home: true
+    password_lock: true
+
+- name: Создать каталог SSH администратора
+  ansible.builtin.file:
+    path: /home/fitlix-admin/.ssh
+    state: directory
+    owner: fitlix-admin
+    group: fitlix-admin
+    mode: "0700"
+
+- name: Установить открытый ключ администратора с work
+  ansible.builtin.copy:
+    src: ~/.ssh/id_ed25519.pub
+    dest: /home/fitlix-admin/.ssh/authorized_keys
+    owner: fitlix-admin
+    group: fitlix-admin
+    mode: "0600"
+    validate: /usr/bin/ssh-keygen -l -f %s
+
+- name: Разрешить администратору sudo без пароля
+  ansible.builtin.copy:
+    content: "fitlix-admin ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: /etc/sudoers.d/fitlix-admin
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Проверить общую конфигурацию sudo
+  ansible.builtin.command: /usr/sbin/visudo -c
+  changed_when: false
+
+- name: Проверить доступ до изменения настроек SSH
+  ansible.builtin.import_tasks: verify.yml

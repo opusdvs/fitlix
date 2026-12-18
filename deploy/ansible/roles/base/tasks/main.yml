@@ -1,0 +1,55 @@
+---
+- name: Установить системные пакеты
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - chrony
+      - curl
+      - openssh-server
+      - python3-apt
+      - unattended-upgrades
+    state: present
+    cache_valid_time: 3600
+    lock_timeout: 120
+
+- name: Задать имя VPS
+  ansible.builtin.hostname:
+    name: fitlix
+
+- name: Использовать UTC
+  ansible.builtin.file:
+    path: /etc/localtime
+    src: /usr/share/zoneinfo/Etc/UTC
+    state: link
+    force: true
+
+- name: Ежедневно устанавливать обновления безопасности Ubuntu без перезагрузки
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99-fitlix-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "false";
+
+- name: Включить синхронизацию времени и таймеры APT
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - chrony.service
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+
+- name: Проверить, нужна ли перезагрузка после обновлений
+  ansible.builtin.stat:
+    path: /run/reboot-required
+  register: base_reboot
+
+- name: Предупредить о необходимости перезагрузки
+  ansible.builtin.debug:
+    msg: После обновлений требуется перезагрузка VPS. Запланируйте её вручную.
+  when: base_reboot.stat.exists

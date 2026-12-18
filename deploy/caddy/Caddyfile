@@ -1,0 +1,37 @@
+{
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+		strict_sni_host
+	}
+}
+
+import /etc/caddy/sites/*.caddy
+
+http://127.0.0.1 {
+	respond /healthz 200
+}
+
+http://production.localhost {
+	@denied not remote_ip 127.0.0.1 {$FITLIX_GATEWAYS}
+	route {
+		respond @denied 403
+
+		handle /api/* {
+			reverse_proxy {$FITLIX_PROJECT}-api:8080
+		}
+
+		handle_path /_next/static/* {
+			root * /srv/static/current
+			file_server
+		}
+
+		handle {
+			reverse_proxy {$FITLIX_PROJECT}-web:3000
+		}
+	}
+
+	handle_errors 502 {
+		respond "Service unavailable" 503
+	}
+}

@@ -1,0 +1,9 @@
+---
+- name: Подготовить первый вход администратора Fitlix
+  hosts: all
+  remote_user: root
+  roles:
+    - admin
+  post_tasks:
+    - name: Закрыть соединение Ansible с root
+      ansible.builtin.meta: reset_connection

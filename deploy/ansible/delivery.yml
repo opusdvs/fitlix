@@ -1,0 +1,21 @@
+---
+- name: Подключить GitHub Actions к подготовленным стендам
+  hosts: all
+  remote_user: fitlix-admin
+  become: true
+  vars:
+    ci_local: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/fitlix/ci"
+    ci_environments: "{{ ['staging', 'production'] if enable_production | default(false) | bool else ['staging'] }}"
+  pre_tasks:
+    - name: Проверить целевой сервер
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - ansible_facts.hostname == 'fitlix'
+    - name: Проверить подготовку стендов
+      ansible.builtin.command: "test -s /opt/fitlix/{{ item }}/.env"
+      loop: "{{ ci_environments }}"
+      check_mode: false
+      changed_when: false
+  roles:
+    - delivery

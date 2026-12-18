@@ -1,0 +1,94 @@
+---
+- name: Установить ограничения ресурсов
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../compose.staging.yaml"
+    dest: /opt/fitlix/staging/compose.staging.yaml
+    mode: "0644"
+
+- name: Создать отдельный каталог статики staging
+  ansible.builtin.file:
+    path: /opt/fitlix/staging/static
+    state: directory
+    mode: "0700"
+
+- name: Установить выбранную администратором пару образов
+  ansible.builtin.copy:
+    src: "{{ staging_local }}/images.env"
+    dest: /opt/fitlix/staging/images.env
+    force: false
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Установить фиксированную команду обновления
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../update-staging.sh"
+    dest: /usr/local/sbin/fitlix-update-staging
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /bin/bash -n %s
+
+- name: Подготовить пользователя выкатки без дополнительных групп
+  ansible.builtin.user:
+    name: fitlix-staging
+    home: /home/fitlix-staging
+    create_home: false
+    groups: ""
+    shell: /bin/sh
+    password_lock: true
+
+- name: Запретить пользователю менять настройки входа
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /home/fitlix-staging
+    - /home/fitlix-staging/.ssh
+
+- name: Разрешить только явную команду deploy-staging
+  ansible.builtin.copy:
+    dest: /usr/local/bin/fitlix-staging-ssh
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      if [ "${SSH_ORIGINAL_COMMAND-}" != deploy-staging ]; then
+        echo 'Разрешена только команда deploy-staging.' >&2
+        exit 64
+      fi
+      exec sudo -n /usr/local/sbin/fitlix-update-staging
+    validate: /bin/sh -n %s
+
+- name: Закрепить ограничения за отдельным ключом
+  ansible.builtin.copy:
+    dest: /home/fitlix-staging/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      restrict,command="/usr/local/bin/fitlix-staging-ssh" {{ lookup('ansible.builtin.file', staging_local + '/id_ed25519.pub') }}
+    validate: /usr/bin/ssh-keygen -l -f %s
+
+- name: Разрешить sudo только для обновления staging без аргументов
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/fitlix-staging
+    owner: root
+    group: root
+    mode: "0440"
+    content: |
+      fitlix-staging ALL=(root) NOPASSWD: /usr/local/sbin/fitlix-update-staging ""
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Запустить сервисы и обновить статику
+  ansible.builtin.command: /usr/local/sbin/fitlix-update-staging
+  when: not ansible_check_mode
+  register: staging_up
+  changed_when: >-
+    staging_up.stderr is search('fitlix-staging-(postgres|api|web)-1 (Created|Recreated|Started)')
+    or 'обновлена' in staging_up.stdout or 'OK    up ' in staging_up.stdout

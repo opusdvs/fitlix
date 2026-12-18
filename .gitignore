@@ -1,0 +1,23 @@
+.env
+.env.*
+!.env.example
+
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+web/*.tsbuildinfo
+api/api
+output/playwright/
+.playwright-cli/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+web/test-results/
