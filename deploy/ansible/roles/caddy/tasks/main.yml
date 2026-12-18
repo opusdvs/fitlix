@@ -1,0 +1,91 @@
+---
+- name: Создать каталоги прокси и статики production
+  ansible.builtin.file:
+    path: "/opt/fitlix/caddy{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop: ["", "/static", "/sites"]
+
+- name: Установить проект общего прокси
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../caddy/compose.yaml"
+    dest: /opt/fitlix/caddy/compose.yaml
+    mode: "0644"
+
+- name: Проверить и установить Caddyfile
+  vars:
+    caddy_compose: "{{ lookup('ansible.builtin.file', playbook_dir + '/../caddy/compose.yaml') | from_yaml }}"
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../caddy/Caddyfile"
+    dest: /opt/fitlix/caddy/Caddyfile
+    mode: "0644"
+    validate: >-
+      docker run --rm --network none -e FITLIX_PROJECT=fitlix-production
+      -v %s:/etc/caddy/Caddyfile:ro -v /opt/fitlix/caddy/sites:/etc/caddy/sites:ro
+      {{ caddy_compose.services.caddy.image }} caddy validate --config /etc/caddy/Caddyfile
+  register: caddy_config
+
+- name: Подключить staging
+  when: fitlix_env == 'staging'
+  block:
+    - name: Проверить и установить закрытый маршрут staging
+      vars:
+        staging_password_hash: "{{ lookup('ansible.builtin.file', staging_local + '/password.hash') }}"
+        caddy_compose: "{{ lookup('ansible.builtin.file', playbook_dir + '/../caddy/compose.yaml') | from_yaml }}"
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../caddy/staging.caddy.j2"
+        dest: /opt/fitlix/caddy/sites/staging.caddy
+        mode: "0600"
+        validate: >-
+          docker run --rm --network none -e FITLIX_PROJECT=fitlix-production
+          -v /opt/fitlix/caddy/Caddyfile:/etc/caddy/Caddyfile:ro -v %s:/etc/caddy/sites/staging.caddy:ro
+          {{ caddy_compose.services.caddy.image }} caddy validate --config /etc/caddy/Caddyfile
+      register: caddy_staging
+      no_log: true
+
+    - name: Установить дополнение для HTTPS и сети staging
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../caddy/compose.staging.yaml"
+        dest: /opt/fitlix/caddy/compose.override.yaml
+        mode: "0644"
+
+- name: Проверить конфигурацию и запустить общий прокси
+  when: not ansible_check_mode
+  block:
+    - name: Определить подключённые стенды при повторном запуске любого сценария
+      ansible.builtin.stat:
+        path: /opt/fitlix/caddy/compose.override.yaml
+      register: staging_enabled
+
+    - name: Определить адреса шлюзов Docker для доступа к production с VPS
+      ansible.builtin.command: >-
+        docker network inspect -f '{% raw %}{{(index .IPAM.Config 0).Gateway}}{% endraw %}'
+        fitlix-production_app {{ 'fitlix-staging_app' if staging_enabled.stat.exists else '' }}
+      register: proxy_gateways
+      changed_when: false
+
+    - name: Настроить локальный маршрут production
+      ansible.builtin.copy:
+        dest: /opt/fitlix/caddy/.env
+        mode: "0600"
+        content: |
+          COMPOSE_PROJECT_NAME=fitlix-caddy
+          FITLIX_PROJECT=fitlix-production
+          FITLIX_GATEWAYS={{ proxy_gateways.stdout_lines | join(' ') }}
+
+    - name: Проверить Compose
+      ansible.builtin.command: docker compose config --quiet
+      args:
+        chdir: /opt/fitlix/caddy
+      changed_when: false
+
+    - name: Запустить Caddy и дождаться готовности
+      ansible.builtin.command: >-
+        docker compose --progress plain up -d --wait --wait-timeout 120
+        {{ '--force-recreate' if caddy_config.changed or caddy_staging.changed else '' }}
+      args:
+        chdir: /opt/fitlix/caddy
+      register: caddy_up
+      changed_when: caddy_up.stderr is search('Created|Recreated|Started|Pulled')

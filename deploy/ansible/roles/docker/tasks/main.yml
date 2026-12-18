@@ -1,0 +1,90 @@
+---
+- name: Получить список установленных пакетов
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Проверить отсутствие конфликтов с Docker CE
+  vars:
+    conflicts: [docker.io, docker-compose, docker-compose-v2, docker-doc, docker-buildx, podman-docker, containerd, runc]
+  ansible.builtin.assert:
+    that: conflicts | intersect(ansible_facts.packages.keys() | list) | length == 0
+    fail_msg: "Обнаружены конфликтующие пакеты: {{ conflicts | intersect(ansible_facts.packages.keys() | list) }}"
+
+- name: Определить архитектуру пакетов Ubuntu
+  ansible.builtin.command: dpkg --print-architecture
+  register: docker_arch
+  changed_when: false
+  check_mode: false
+
+- name: Подготовить каталог ключей APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Установить ключ подписи официального репозитория Docker
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    checksum: sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570
+    mode: "0644"
+
+- name: Подключить стабильный репозиторий Docker для Ubuntu
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.sources
+    mode: "0644"
+    content: |
+      Types: deb
+      URIs: https://download.docker.com/linux/ubuntu
+      Suites: {{ ansible_facts.distribution_release }}
+      Components: stable
+      Architectures: {{ docker_arch.stdout }}
+      Signed-By: /etc/apt/keyrings/docker.asc
+  register: docker_source
+
+- name: Установить недостающие пакеты Docker CE из официального репозитория
+  vars:
+    packages: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+  ansible.builtin.apt:
+    name: "{{ packages }}"
+    state: present
+    update_cache: true
+    lock_timeout: 120
+  when:
+    - not ansible_check_mode
+    - docker_source.changed or packages | difference(ansible_facts.packages.keys() | list) | length > 0
+
+- name: Настроить установленный Docker
+  when: not ansible_check_mode or 'docker-ce' in ansible_facts.packages
+  block:
+    - name: Ограничить размер журналов новых контейнеров
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        mode: "0644"
+        validate: /usr/bin/dockerd --validate --config-file %s
+        content: |
+          {
+            "log-driver": "local",
+            "log-opts": { "max-size": "10m", "max-file": "3" }
+          }
+      notify: Перезапустить Docker
+
+    - name: Включить автозапуск containerd и Docker
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - containerd.service
+        - docker.service
+
+    - name: Применить настройки Docker перед запуском контейнеров
+      ansible.builtin.meta: flush_handlers
+
+    - name: Проверить Docker Engine, Compose и Buildx
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - docker version
+        - docker compose version
+        - docker buildx version
+      changed_when: false

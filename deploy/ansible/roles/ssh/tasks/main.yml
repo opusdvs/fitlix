@@ -1,0 +1,75 @@
+---
+- name: Настроить вход на VPS только по ключу
+  vars:
+    ssh_config: /etc/ssh/sshd_config.d/00-fitlix.conf
+  block:
+    - name: Проверить наличие предыдущей конфигурации
+      ansible.builtin.stat:
+        path: "{{ ssh_config }}"
+      register: ssh_previous
+
+    - name: Установить настройки OpenSSH
+      ansible.builtin.copy:
+        src: 00-fitlix.conf
+        dest: "{{ ssh_config }}"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+        validate: /usr/sbin/sshd -t -f %s
+      register: ssh_install
+
+    - name: Проверить синтаксис общей конфигурации OpenSSH
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Получить итоговые параметры OpenSSH
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ssh_effective
+      changed_when: false
+
+    - name: Убедиться, что другие настройки не перекрывают правила Fitlix
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in ssh_effective.stdout_lines"
+          - "'pubkeyauthentication yes' in ssh_effective.stdout_lines"
+          - "'passwordauthentication no' in ssh_effective.stdout_lines"
+          - "'kbdinteractiveauthentication no' in ssh_effective.stdout_lines"
+          - "'authenticationmethods publickey' in ssh_effective.stdout_lines"
+          - "'x11forwarding no' in ssh_effective.stdout_lines"
+      when: not ansible_check_mode
+
+    # Проверяем новый вход сразу, пока для отката доступно старое соединение Ansible.
+    - name: Перечитать настройки OpenSSH
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: reloaded
+      when: ssh_install.changed
+
+    - name: Проверить новый вход после применения настроек
+      ansible.builtin.import_role:
+        name: admin
+        tasks_from: verify
+      when: ssh_install.changed and not ansible_check_mode
+
+  rescue:
+    - name: Вернуть резервную копию настроек
+      ansible.builtin.command:
+        argv: [mv, --, "{{ ssh_install.backup_file }}", "{{ ssh_config }}"]
+      when: ssh_install.backup_file is defined
+
+    - name: Убрать новый файл при ошибке первой настройки
+      ansible.builtin.file:
+        path: "{{ ssh_config }}"
+        state: absent
+      when: ssh_install is defined and ssh_install is changed and not ssh_previous.stat.exists
+
+    - name: Перечитать предыдущие настройки
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: reloaded
+      when: ssh_install is defined and ssh_install is changed
+
+    - name: Сообщить о сбое настройки OpenSSH
+      ansible.builtin.fail:
+        msg: "Ошибка на шаге «{{ ansible_failed_task.name }}». Проверьте доступ через открытый сеанс."

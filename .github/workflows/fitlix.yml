@@ -1,0 +1,188 @@
+name: Fitlix
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  ref:
+    runs-on: ubuntu-24.04
+    outputs:
+      target: ${{ steps.ref.outputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: ref
+        run: ci/ref.sh >> "$GITHUB_OUTPUT"
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+      - run: npm install --global pnpm@12.24.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+
+  api:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - run: ci/api.sh
+
+  migrations:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: api/tests/migrations.sh
+
+  infrastructure:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: pip install ansible-core==2.20.1
+      - run: ci/install-tool.sh actionlint
+      - run: ci/infra.sh
+
+  integration:
+    needs: ref
+    runs-on: ubuntu-24.04
+    outputs:
+      reuse: ${{ steps.images.outputs.reuse }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+      - run: |
+          npm install --global pnpm@12.24.0
+          cd web
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium --only-shell
+      - if: github.event_name == 'push'
+        run: ci/install-tool.sh crane
+      - if: github.event_name == 'push'
+        id: images
+        env:
+          FIRST_PUBLISH: ${{ vars.FIRST_PUBLISH }}
+        run: ci/registry.sh inspect >> "$GITHUB_OUTPUT"
+      - name: Test production images
+        env:
+          WEB_DIGEST: ${{ steps.images.outputs.web }}
+          API_DIGEST: ${{ steps.images.outputs.api }}
+          REUSE_IMAGES: ${{ steps.images.outputs.reuse }}
+          IMAGE_ARCHIVE: ${{ github.event_name == 'push' && format('{0}/images.tar', runner.temp) || '' }}
+        run: ci/integration.sh
+      - if: github.event_name == 'push' && steps.images.outputs.reuse == 'false'
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/images.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
+  ci:
+    name: CI
+    if: always()
+    runs-on: ubuntu-24.04
+    needs: [ref, web, api, migrations, infrastructure, integration]
+    steps:
+      - name: Require every check
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'all(.[]; . == "success")' <<< "$RESULTS"
+
+  publish:
+    needs: [ci, integration, ref]
+    if: github.event_name == 'push' && needs.ref.outputs.target != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-${{ github.sha }}
+      queue: max
+    outputs:
+      web: ${{ steps.images.outputs.web }}
+      api: ${{ steps.images.outputs.api }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/install-tool.sh crane
+      - if: needs.integration.outputs.reuse == 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.integration.outputs.artifact }}
+          path: ${{ runner.temp }}
+          merge-multiple: true
+      - id: images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST_PUBLISH: ${{ vars.FIRST_PUBLISH }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ci/registry.sh publish | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [publish, ref]
+    if: github.event_name == 'push' && (needs.ref.outputs.target == 'staging' || vars.PRODUCTION_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    environment: ${{ needs.ref.outputs.target }}
+    concurrency:
+      group: deploy-${{ needs.ref.outputs.target }}
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends wireguard-tools
+      - run: ci/deploy.sh
+        env:
+          TARGET: ${{ needs.ref.outputs.target }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web }}
+          API_DIGEST: ${{ needs.publish.outputs.api }}
+          ENDPOINT: ${{ vars.ENDPOINT }}
+          WG_SERVER_KEY: ${{ vars.WG_SERVER_KEY }}
+          HOST_KEY: ${{ vars.HOST_KEY }}
+          WG_KEY: ${{ secrets.WG_KEY }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}

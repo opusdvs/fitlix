@@ -1,0 +1,13 @@
+ListenAddress 10.77.34.1:2222
+PidFile /run/fitlix-ci-sshd.pid
+HostKey /etc/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /etc/ssh/%u.keys
+AllowUsers{% for env in ci_environments %} ci-{{ env }}{% endfor %}{{ '\n' }}
+UsePAM yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+DisableForwarding yes
+PermitTTY no
+PermitUserRC no

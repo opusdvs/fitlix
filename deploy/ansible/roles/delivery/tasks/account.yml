@@ -1,0 +1,33 @@
+---
+- name: Создать пользователя CI без доступа к Docker
+  ansible.builtin.user:
+    name: "ci-{{ target }}"
+    shell: /bin/sh
+    password_lock: true
+    groups: ""
+    create_home: false
+
+- name: Установить разрешённый ключ и закрепить команду
+  ansible.builtin.copy:
+    dest: "/etc/ssh/ci-{{ target }}.keys"
+    mode: "0644"
+    content: |
+      restrict,from="10.77.34.{{ 2 if target == 'staging' else 3 }}",command="/usr/local/bin/ci-{{ target }}" {{ lookup('ansible.builtin.file', ci_local + '/' + target + '/id_ed25519.pub') }}
+    validate: /usr/bin/ssh-keygen -l -f %s
+
+- name: Передать запрос для проверки без интерпретации оболочкой
+  ansible.builtin.copy:
+    dest: "/usr/local/bin/ci-{{ target }}"
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      printf '%s\n' "${SSH_ORIGINAL_COMMAND-}" | sudo -n /usr/local/sbin/fitlix-release {{ target }}
+
+- name: Разрешить только выкатку своего стенда
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/ci-{{ target }}"
+    mode: "0440"
+    content: |
+      ci-{{ target }} ALL=(root) NOPASSWD: /usr/local/sbin/fitlix-release {{ target }}
+    validate: /usr/sbin/visudo -cf %s

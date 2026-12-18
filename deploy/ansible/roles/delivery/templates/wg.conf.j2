@@ -1,0 +1,12 @@
+[Interface]
+Address = 10.77.34.1/32
+ListenPort = 51820
+PreUp = nft -f - < /etc/wireguard/fitlix.nft
+PostUp = wg set %i private-key /dev/stdin < /etc/wireguard/fitlix.key
+PostDown = nft delete table inet fitlix_ci
+{% for env in ci_environments %}
+
+[Peer]
+PublicKey = {{ lookup('ansible.builtin.file', ci_local + '/' + env + '/wg.pub') }}
+AllowedIPs = 10.77.34.{{ loop.index + 1 }}/32
+{% endfor %}

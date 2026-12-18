@@ -1,0 +1,14 @@
+# На VPS устанавливается как compose.override.yaml общего прокси.
+services:
+  caddy:
+    ports:
+      - "443:443/tcp"
+    networks: [staging]
+    volumes:
+      - ./sites:/etc/caddy/sites:ro
+      - /opt/fitlix/staging/static:/srv/staging:ro
+
+networks:
+  staging:
+    external: true
+    name: fitlix-staging_app

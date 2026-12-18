@@ -1,0 +1,130 @@
+name: fitlix-dev
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    ports:
+      - "127.0.0.1:${FITLIX_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+      - web
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "https://localhost/icon.svg"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 3s
+      timeout: 10s
+
+  web:
+    build:
+      context: ./web
+      target: development
+    environment:
+      API_ORIGIN: http://api:8080
+    volumes:
+      - ./contracts:/contracts:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      start_period: 30s
+      start_interval: 3s
+      timeout: 10s
+    develop:
+      watch:
+        - action: sync
+          path: ./web/src
+          target: /app/src
+        - action: rebuild
+          path: ./web
+          ignore:
+            - src/
+
+  api:
+    volumes:
+      - ./contracts:/contracts:ro
+    build: &api-build
+      context: ./api
+      target: development
+    environment:
+      PGHOST: postgres
+      PGUSER: fitlix_api
+      PGPASSWORD: ${FITLIX_API_PASSWORD:-fitlix_api_local}
+      PGDATABASE: fitlix
+      PGSSLMODE: disable
+    networks: [default, database]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 10s
+      timeout: 4s
+      start_period: 10s
+      start_interval: 1s
+    develop:
+      watch:
+        - action: rebuild
+          path: ./api
+
+  db-setup:
+    image: postgres:18.7-trixie
+    entrypoint: ["psql", "-Xq", "-f", "/setup-db.sql"]
+    environment:
+      PGHOST: postgres
+      PGDATABASE: fitlix
+      PGUSER: fitlix
+      PGPASSWORD: ${FITLIX_DB_PASSWORD:-fitlix_local}
+      FITLIX_API_PASSWORD: ${FITLIX_API_PASSWORD:-fitlix_api_local}
+      FITLIX_MIGRATOR_PASSWORD: ${FITLIX_MIGRATOR_PASSWORD:-fitlix_migrator_local}
+    volumes:
+      - ./deploy/setup-db.sql:/setup-db.sql:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate:
+    build: *api-build
+    entrypoint: ["fitlix-migrate"]
+    command: ["up"]
+    environment:
+      PGHOST: postgres
+      PGUSER: fitlix_migrator
+      PGPASSWORD: ${FITLIX_MIGRATOR_PASSWORD:-fitlix_migrator_local}
+      PGDATABASE: fitlix
+      PGSSLMODE: disable
+    networks: [database]
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+    develop:
+      watch:
+        - action: rebuild
+          path: ./api/migrations
+
+  postgres:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: fitlix
+      POSTGRES_PASSWORD: ${FITLIX_DB_PASSWORD:-fitlix_local}
+      POSTGRES_DB: fitlix
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "fitlix", "-d", "fitlix"]
+      interval: 10s
+      timeout: 3s
+      start_period: 15s
+      start_interval: 1s
+
+volumes:
+  postgres_data:
+  caddy_data:
+
+networks:
+  database:
+    internal: true

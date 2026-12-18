@@ -1,0 +1,72 @@
+---
+- name: Проверить целевой сервер и имя стенда
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all | length == 1
+      - ansible_facts.hostname == 'fitlix'
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '26.04'
+      - fitlix_env in ['production', 'staging']
+  tags: always
+
+- name: Создать каталоги конфигурации с доступом только для root
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /opt/fitlix
+    - "/opt/fitlix/{{ fitlix_env }}"
+
+- name: Установить конфигурацию PostgreSQL и приложений
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../{{ item }}"
+    dest: "/opt/fitlix/{{ fitlix_env }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - compose.yaml
+    - compose.app.yaml
+    - init-db.sql
+    - setup-db.sql
+    - setup-db.sh
+
+- name: Создать секреты проекта или добавить пароль мигратора на VPS
+  ansible.builtin.script:
+    cmd: "{{ playbook_dir }}/../init-env.sh fitlix-{{ fitlix_env }} --ensure"
+    chdir: "/opt/fitlix/{{ fitlix_env }}"
+  when: not ansible_check_mode
+  register: stack_secrets
+  changed_when: "'changed' in stack_secrets.stdout"
+  no_log: true
+
+- name: Подготовить сеть приложений и проверить конфигурацию БД
+  when: not ansible_check_mode
+  block:
+    - name: Ограничить доступ к секретам
+      ansible.builtin.file:
+        path: "/opt/fitlix/{{ fitlix_env }}/.env"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Проверить принадлежность конфигурации стенду
+      ansible.builtin.command: >-
+        grep -Fxq COMPOSE_PROJECT_NAME=fitlix-{{ fitlix_env }} /opt/fitlix/{{ fitlix_env }}/.env
+      changed_when: false
+
+    - name: Проверить Compose без вывода секретов
+      ansible.builtin.command: docker compose config --quiet
+      args:
+        chdir: "/opt/fitlix/{{ fitlix_env }}"
+      changed_when: false
+
+    - name: Найти общую для прокси и приложений сеть
+      ansible.builtin.command: docker network ls -q --filter name=^fitlix-{{ fitlix_env }}_app$
+      register: app_network
+      changed_when: false
+
+    - name: Создать сеть приложений
+      ansible.builtin.command: docker network create fitlix-{{ fitlix_env }}_app
+      when: not app_network.stdout

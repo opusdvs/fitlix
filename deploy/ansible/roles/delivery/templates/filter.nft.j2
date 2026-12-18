@@ -1,0 +1,8 @@
+table inet fitlix_ci {
+    chain ingress {
+        type filter hook prerouting priority -310; policy accept;
+        iifname "wg-fitlix" ip daddr 10.77.34.1 tcp dport 2222 accept
+        iifname "wg-fitlix" drop
+        iifname != "wg-fitlix" ip daddr 10.77.34.1 tcp dport 2222 drop
+    }
+}

@@ -1,0 +1,14 @@
+---
+- name: Проверить sudo без пароля в новом SSH-сеансе с work
+  become: false
+  delegate_to: localhost
+  ansible.builtin.command: >-
+    ssh -F /dev/null -S none -o ConnectTimeout=10 -o BatchMode=yes
+    -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+    -o HostKeyAlgorithms=ssh-ed25519 -o UpdateHostKeys=no
+    -i {{ lookup('ansible.builtin.env', 'HOME') | quote }}/.ssh/id_ed25519.pub
+    fitlix-admin@{{ inventory_hostname | quote }} sudo -n id -u
+  register: admin_login
+  check_mode: false
+  changed_when: false
+  failed_when: admin_login.rc != 0 or admin_login.stdout != '0'

@@ -1,0 +1,14 @@
+# Применяется вместе с compose.yaml и compose.app.yaml только в fitlix-staging.
+services:
+  migrate:
+    cpus: 0.10
+    mem_limit: 128m
+  web:
+    cpus: 0.30
+    mem_limit: 384m
+  api:
+    cpus: 0.10
+    mem_limit: 128m
+  postgres:
+    cpus: 0.20
+    mem_limit: 256m

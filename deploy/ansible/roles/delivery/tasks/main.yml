@@ -1,0 +1,81 @@
+---
+- name: Установить WireGuard и nft
+  ansible.builtin.apt:
+    name: [wireguard-tools, nftables]
+    state: present
+    install_recommends: false
+    cache_valid_time: 3600
+
+- name: Создать приватный ключ VPS
+  ansible.builtin.shell:
+    cmd: umask 077; wg genkey > /etc/wireguard/fitlix.key
+    creates: /etc/wireguard/fitlix.key
+
+- name: Установить фиксированную команду выкатки
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../release.py"
+    dest: /usr/local/sbin/fitlix-release
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Передать учётные данные локальной проверки Caddy
+  ansible.builtin.copy:
+    src: "{{ ci_local }}/../staging/password"
+    dest: /opt/fitlix/staging/proxy-password
+    mode: "0600"
+  no_log: true
+
+- name: Ограничить доступ ключей CI
+  ansible.builtin.include_tasks: account.yml
+  loop: "{{ ci_environments }}"
+  loop_control:
+    loop_var: target
+
+- name: Подготовить туннель с доступом только к выделенному SSH
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - { src: filter.nft.j2, dest: /etc/wireguard/fitlix.nft }
+    - { src: wg.conf.j2, dest: /etc/wireguard/wg-fitlix.conf }
+  register: tunnel
+
+- name: Запустить туннель
+  ansible.builtin.systemd_service:
+    name: wg-quick@wg-fitlix
+    enabled: true
+    state: "{{ 'restarted' if tunnel.changed else 'started' }}"
+
+- name: Установить настройки выделенного SSH
+  ansible.builtin.template:
+    src: sshd.j2
+    dest: /etc/ssh/fitlix-ci.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  register: sshd
+
+- name: Установить службу выделенного SSH
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/fitlix-ci-ssh.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Fitlix deployment SSH
+      Requires=wg-quick@wg-fitlix.service
+      After=wg-quick@wg-fitlix.service
+      PartOf=wg-quick@wg-fitlix.service
+      [Service]
+      ExecStart=/usr/sbin/sshd -D -e -f /etc/ssh/fitlix-ci.conf
+      Restart=on-failure
+      [Install]
+      WantedBy=multi-user.target
+  register: service
+
+- name: Включить SSH для выкатки
+  ansible.builtin.systemd_service:
+    daemon_reload: "{{ service.changed }}"
+    name: fitlix-ci-ssh
+    enabled: true
+    state: "{{ 'restarted' if sshd.changed or service.changed else 'started' }}"

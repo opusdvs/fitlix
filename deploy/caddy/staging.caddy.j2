@@ -1,0 +1,28 @@
+staging.fitlix.ru {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+
+	route {
+		basic_auth bcrypt {
+			staging {{ staging_password_hash }}
+		}
+		request_header -Authorization
+		request_header -Proxy-Authorization
+
+		handle /api/* {
+			reverse_proxy fitlix-staging-api:8080
+		}
+
+		handle_path /_next/static/* {
+			root * /srv/staging/current
+			file_server
+		}
+
+		handle {
+			reverse_proxy fitlix-staging-web:3000
+		}
+	}
+}
