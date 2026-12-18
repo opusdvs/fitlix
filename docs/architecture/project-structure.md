@@ -11,6 +11,7 @@ fitlix/
 ├── .env.example                # Переопределяемые настройки разработки
 ├── .github/
 │   └── workflows/              # Проверки и выпуск релизов в GitHub Actions
+├── ci/                         # Проверки, сборка образов и команды GitHub Actions
 ├── web/
 │   ├── Dockerfile              # Сборка образа Next.js
 │   ├── public/                 # Публичные статические файлы
@@ -54,6 +55,9 @@ fitlix/
 │   ├── compose.yaml            # PostgreSQL, закрытая сеть и том проекта
 │   ├── compose.app.yaml        # web, api и задание миграций из образа API
 │   ├── compose.staging.yaml    # Лимиты CPU и памяти staging
+│   ├── ci.md                   # Настройка CI/CD, выпуск и откат
+│   ├── release.py              # Проверка пары digest и обновление одного проекта
+│   ├── rehearse-staging.py     # Проверка ошибок выкатки с work
 │   ├── prepare-staging.sh      # Сборка и передача образов, подготовка ключа и пароля
 │   ├── update-staging.sh       # Фиксированная команда обновления на VPS
 │   ├── verify-staging.sh       # Проверка HTTPS и прав выкатки с work
@@ -69,6 +73,7 @@ fitlix/
 │   ├── terraform/              # Общий VPS, сеть и открытые SSH-ключи в Timeweb Cloud
 │   │   ├── backend.tf          # Локальное состояние вне Git
 │   │   ├── main.tf             # VPS, публичный IPv4 и доступ по SSH с work
+│   │   ├── ci.tf               # Правило WireGuard для GitHub Actions
 │   │   ├── staging.tf          # Поддомен staging и правило HTTPS
 │   │   ├── verify-host.sh      # Проверка ключа хоста и первого входа по SSH
 │   │   └── README.md           # Создание VPS, проверка SSH, копирование и восстановление состояния
@@ -77,6 +82,7 @@ fitlix/
 │       ├── bootstrap.yml       # Создание fitlix-admin при первом входе под root
 │       ├── site.yml            # Настройка VPS через sudo от имени fitlix-admin
 │       ├── production.yml      # Установка Docker CE и подготовка production
+│       ├── delivery.yml        # Туннель и ограниченный SSH для GitHub Actions
 │       ├── staging.yml         # Подготовка staging и ограниченного доступа по SSH
 │       ├── roles/              # Настройка ОС, Docker, обоих стендов и Caddy
 │       └── README.md           # Запуск, проверка и восстановление доступа

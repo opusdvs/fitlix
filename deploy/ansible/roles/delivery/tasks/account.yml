@@ -7,6 +7,14 @@
     groups: ""
     create_home: false
 
+- name: Подготовить домашний каталог SSH без права записи
+  ansible.builtin.file:
+    path: "/home/ci-{{ target }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Установить разрешённый ключ и закрепить команду
   ansible.builtin.copy:
     dest: "/etc/ssh/ci-{{ target }}.keys"

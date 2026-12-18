@@ -90,6 +90,23 @@ docker compose cp web:/app/src/shared/api/schema.d.ts web/src/shared/api/schema.
 
 **Чтобы удалить все данные локальной БД**, после `docker compose down` выполните `docker volume rm fitlix-dev_postgres_data`. При следующем запуске миграции создадут схему заново. Команда `docker compose down -v` удалит также центр сертификации. В таком случае отзовите доверие к старому сертификату и импортируйте новый.
 
+## CI/CD
+
+[GitHub Actions](https://github.com/opusdvs/fitlix/actions/workflows/fitlix.yml) проверяет PR, `main` и теги выпуска. Для слияния в `main` нужен успешный статус `CI`. После слияния и для тегов `vX.Y.Z-rc.N` проверенные образы выкатываются на staging. Доступ к production включается отдельно перед стабильным релизом. [Настройка, проверка и откат](deploy/ci.md).
+
+Для воспроизведения проверок из корня проекта нужны Go 1.27.4 с компилятором C, Node.js 26.13.1, pnpm 12.24.0, Docker с Buildx и Compose. Для инфраструктуры установите actionlint 1.7.12, ShellCheck, Python 3.14 с PyYAML, jq, ansible-core 2.20.1 и Terraform 1.12.2.
+
+```bash
+(cd web && pnpm install --frozen-lockfile && pnpm check && pnpm build)
+./ci/api.sh
+./api/tests/migrations.sh
+./ci/infra.sh
+(cd web && pnpm exec playwright install --with-deps chromium --only-shell)
+./ci/integration.sh
+```
+
+Сценарии миграций и браузерных тестов создают отдельные проекты Compose с временными БД. Браузер проверяет серверный рендеринг и повторный запрос из интерфейса при ширине экрана 390 и 1280 пикселей.
+
 ## Документация
 
 - [Дорожная карта v0.1.0](docs/roadmap/v0.1.0.md) — сценарии, этапы разработки и критерии приёмки.
@@ -99,4 +116,5 @@ docker compose cp web:/app/src/shared/api/schema.d.ts web/src/shared/api/schema.
 - [ADR-0003. Сборка, проверки и выпуск](docs/adr/0003-ci-cd.md) — CI/CD в GitHub Actions, хранение образов в GHCR и выкатка по релизному тегу через Docker Compose.
 - [ADR-0004. Стенды](docs/adr/0004-environments.md) — локальная разработка, временное окружение CI, изоляция и обновление staging и production на одном VPS.
 - [ADR-0005. Локальное состояние Terraform](docs/adr/0005-local-terraform-state.md) — работа с одного компьютера. [Инструкция по настройке, проверке и восстановлению](deploy/terraform/README.md).
+- [ADR-0006. Доступ GitHub Actions к VPS](docs/adr/0006-ci-network.md) — WireGuard и ограниченные ключи выкатки.
 - [Структура проекта](docs/architecture/project-structure.md) — целевые каталоги, границы модулей, потоки данных и проверки.
