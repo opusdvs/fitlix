@@ -109,8 +109,6 @@ class Release:
 
     def install(self, candidate):
         old = self.current.read_text() if self.current.exists() else None
-        if old is not None and old != candidate:
-            save(Path("previous.env"), old)
         with tempfile.TemporaryDirectory(dir=".") as tmp:
             env = Path(tmp) / "candidate.env"
             save(env, candidate)
@@ -118,6 +116,9 @@ class Release:
             try:
                 self.activate(env)
                 self.check()
+                # RC and main can point to the same pair. Keep the last distinct pair.
+                if old is not None and old.splitlines()[-2:] != candidate.splitlines()[-2:]:
+                    save(Path("previous.env"), old)
                 env.replace(self.current)
             except Exception:
                 if old is None:
@@ -154,4 +155,7 @@ if __name__ == "__main__":
         sys.exit("Wrong project")
     with open(f"/run/lock/{release.project}.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        release.deploy(sys.stdin.read(256))
+        try:
+            release.deploy(sys.stdin.read(256))
+        except ValueError as error:
+            sys.exit(str(error))

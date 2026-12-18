@@ -8,7 +8,9 @@
 
 - name: Создать приватный ключ VPS
   ansible.builtin.shell:
-    cmd: umask 077; wg genkey > /etc/wireguard/fitlix.key
+    cmd: |
+      umask 077
+      wg genkey > /etc/wireguard/fitlix.key
     creates: /etc/wireguard/fitlix.key
 
 - name: Установить фиксированную команду выкатки
@@ -42,11 +44,34 @@
     - { src: wg.conf.j2, dest: /etc/wireguard/wg-fitlix.conf }
   register: tunnel
 
+- name: Создать каталог настроек службы WireGuard
+  ansible.builtin.file:
+    path: /etc/systemd/system/wg-quick@wg-fitlix.service.d
+    state: directory
+    mode: "0755"
+
+# В Ubuntu AppArmor ограничивает чтение файлов nft из wg-quick.
+- name: Загрузить правила до запуска WireGuard через systemd
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wg-quick@wg-fitlix.service.d/filter.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStartPre=/usr/sbin/nft -f /etc/wireguard/fitlix.nft
+      ExecStartPre=/usr/sbin/nft list chain inet fitlix_ci ingress
+  register: filter_unit
+
 - name: Запустить туннель
   ansible.builtin.systemd_service:
     name: wg-quick@wg-fitlix
+    daemon_reload: "{{ filter_unit.changed }}"
     enabled: true
-    state: "{{ 'restarted' if tunnel.changed else 'started' }}"
+    state: "{{ 'restarted' if tunnel.changed or filter_unit.changed else 'started' }}"
+
+- name: Проверить фильтр туннеля
+  ansible.builtin.command: nft list chain inet fitlix_ci ingress
+  changed_when: false
+  when: not ansible_check_mode
 
 - name: Установить настройки выделенного SSH
   ansible.builtin.template:

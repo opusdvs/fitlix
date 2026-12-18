@@ -17,7 +17,7 @@ sudo ip address add "$addr" peer 10.77.34.1 dev wg-fitlix
 sudo wg set wg-fitlix private-key "$dir/wg" peer "$WG_SERVER_KEY" \
     allowed-ips 10.77.34.1/32 endpoint "$ENDPOINT:51820" persistent-keepalive 20
 sudo ip link set up dev wg-fitlix
-ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=yes -o ConnectTimeout=30 \
+ssh -F /dev/null -p 2222 -o StrictHostKeyChecking=yes -o ConnectTimeout=30 -o ConnectionAttempts=3 \
     -o UserKnownHostsFile="$dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
     -o IdentitiesOnly=yes -o BatchMode=yes -i "$dir/ssh" "ci-$TARGET@10.77.34.1" \
     "deploy $GITHUB_RUN_NUMBER $(git rev-parse HEAD) $WEB_DIGEST $API_DIGEST"
