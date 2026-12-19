@@ -1,8 +1,9 @@
 import { SessionPage } from "../../features/auth/session-sync";
 import { requireSession } from "../../features/auth/session";
-import { ButtonLink, EmptyState } from "../../shared/ui";
+import { EmptyState } from "../../shared/ui";
 import { WeekOverview } from "./date-grid";
-import { home, workout } from "./sections";
+import { home } from "./sections";
+import { StartWorkoutButton } from "./start-workout";
 
 export const metadata = { title: `${home.title} — Fitlix` };
 
@@ -16,11 +17,7 @@ export default async function Diary() {
         eyebrow="Первая запись"
         title="Начните тренировку"
         description="Добавьте упражнение и запишите первый подход. Результаты появятся в календаре."
-        action={
-          <ButtonLink href={workout.href} variant="highlight">
-            Начать тренировку
-          </ButtonLink>
-        }
+        action={<StartWorkoutButton variant="highlight" />}
       />
     </SessionPage>
   );

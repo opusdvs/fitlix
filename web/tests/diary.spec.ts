@@ -27,6 +27,12 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       const response = await page.goto(path);
       await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
       await expect(page.getByRole("main").getByText(content, { exact: true })).toBeVisible();
+      if (path === "/app/workouts/new") {
+        await expect(
+          page.getByRole("main").getByRole("button", { name: "Начать тренировку" }),
+        ).toBeVisible();
+        await expect(page.locator("header span").filter({ hasText: /\d/ })).toBeVisible();
+      }
       if (path === "/app/exercises") {
         const catalog = page.getByRole("main");
         await expect(catalog.getByRole("heading", { level: 2 })).toHaveText(["Силовые", "Кардио"]);
@@ -74,7 +80,12 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 
       await expect(page.locator('a[aria-current="page"]:visible')).toHaveAttribute("href", path);
       if (mobile) {
-        await expect(nav.getByRole("link")).toHaveText(["Главная", "Начать", "Календарь"]);
+        await expect(nav.locator("a, button")).toHaveText(["Главная", "Начать", "Календарь"]);
+        const colors = await nav.getByRole("button", { name: "Начать" }).evaluate((button) => {
+          const style = getComputedStyle(button);
+          return [style.color, style.backgroundColor];
+        });
+        expect(colors[0]).not.toBe(colors[1]);
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         const bottom = await nav.boundingBox();
         expect(bottom!.y + bottom!.height).toBe(height);
@@ -109,15 +120,21 @@ for (const width of [390, 1440]) {
     await link("Профиль").click();
     await expect(page).toHaveURL("/app/profile");
 
-    await nav.getByRole("link", { name: /^Начать/ }).click();
+    await nav.getByRole("button", { name: /^Начать/ }).click();
     await expect(page).toHaveURL("/app/workouts/new");
+    const active = page.getByRole("heading", { name: "Активная тренировка" });
+    await expect(active).toBeVisible();
+    const started = await page.locator("header time").getAttribute("datetime");
+    expect(started).toMatch(/\+03:00$/);
     await link("Открыть каталог").click();
     await expect(page).toHaveURL("/app/exercises?from=workout");
     await link("Вернуться к тренировке").click();
     await link("Свернуть").click();
     await expect(page).toHaveURL("/app");
-    await page.getByRole("main").getByRole("link", { name: "Начать тренировку" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Начать тренировку" }).click();
     await expect(page).toHaveURL("/app/workouts/new");
+    await expect(active).toBeVisible();
+    await expect(page.locator("header time")).toHaveAttribute("datetime", started!);
   });
 }
 
@@ -259,4 +276,22 @@ test("supports manual playback with reduced motion at 320px", async ({ page }) =
   await expect.poll(() => stage.innerHTML()).not.toBe(still);
   await dialog.getByRole("button", { name: "Закрыть" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("returning to a confirmed workout clears a lost response after navigation", async ({
+  page,
+}) => {
+  await page.goto("/app");
+  const start = page.getByRole("main").getByRole("button", { name: "Начать тренировку" });
+  await start.click();
+  const active = page.getByRole("heading", { name: "Активная тренировка" });
+  await expect(active).toBeVisible();
+  await page.getByRole("link", { name: "Свернуть" }).click();
+  await page.route("**/api/v1/workouts", (route) => route.abort(), { times: 1 });
+  await start.click();
+  const error = page.getByRole("main").getByRole("alert");
+  await expect(error).toContainText("Не удалось начать тренировку");
+  await page.goBack();
+  await expect(active).toBeVisible();
+  await expect(error).toHaveCount(0);
 });

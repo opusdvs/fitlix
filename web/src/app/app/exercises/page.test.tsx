@@ -7,6 +7,7 @@ import Exercises from "./page";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/app/exercises",
   useRouter: () => ({}),
   redirect: (url: string) => {
     throw new Error("Redirect " + url);
@@ -42,7 +43,7 @@ async function renderCatalog(exercises: unknown[], from?: string) {
   const page = await Exercises({ searchParams: Promise.resolve({ from }) });
   return renderToStaticMarkup(
     <SessionSync sessionKey={page.props.sessionKey}>
-      <WorkoutProvider>{page}</WorkoutProvider>
+      <WorkoutProvider csrfToken={"a".repeat(43)}>{page}</WorkoutProvider>
     </SessionSync>,
   );
 }

@@ -2,14 +2,28 @@ import { hash } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import type { paths } from "../../shared/api/schema";
 import { fetchSession } from "./fetch-session";
 
 const cookieName = "__Host-fitlix_session";
 
-export async function sessionHeaders() {
+async function sessionHeaders() {
   const token = (await cookies()).get(cookieName)?.value;
   if (!token || !/^[A-Z2-7]+$/.test(token)) return null;
   return { Cookie: cookieName + "=" + token };
+}
+
+export async function fetchWithSession(endpoint: keyof paths) {
+  const headers = await sessionHeaders();
+  if (!headers) redirect("/login");
+  const response = await fetch(process.env.API_ORIGIN + endpoint, {
+    headers,
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(4000),
+  });
+  if (response.status === 401) redirect("/login");
+  return response;
 }
 
 // Layouts persist during navigation. Each page checks again, sharing only this render's result.

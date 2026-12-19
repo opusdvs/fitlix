@@ -12,7 +12,7 @@ export default async function DiaryLayout({ children }: { children: ReactNode })
   if (session === "unavailable") return <SessionError />;
   return (
     <SessionSync key={session.sessionKey} sessionKey={session.sessionKey}>
-      <WorkoutProvider>
+      <WorkoutProvider csrfToken={session.csrfToken}>
         <DiaryShell user={{ name: session.name, email: session.email }}>{children}</DiaryShell>
       </WorkoutProvider>
     </SessionSync>

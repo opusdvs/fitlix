@@ -59,7 +59,6 @@
 .profile,
 .collapse,
 .close,
-.start,
 .item {
   display: flex;
   align-items: center;
@@ -86,8 +85,7 @@
 }
 
 .account,
-.meta,
-.shell[data-workout="true"] .meta span:last-child {
+.meta {
   display: none;
 }
 
@@ -120,6 +118,7 @@
 }
 
 .shell[data-workout="true"] .header {
+  grid-column: 1 / -1;
   margin: calc(-1 * max(var(--space-16), env(safe-area-inset-top))) calc(-1 * var(--space-16)) 0;
   padding: var(--space-16) var(--space-20);
   padding-top: max(var(--space-16), env(safe-area-inset-top));
@@ -166,10 +165,19 @@
   color: var(--color-brand-ink);
 }
 
-.start {
+.bottom .start {
+  padding-inline: var(--space-4);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
   min-height: 48px;
-  background: var(--color-brand-action);
-  color: var(--color-brand-on-action);
+}
+
+.startError {
+  grid-column: 1 / -1;
+}
+
+.shell[data-workout="true"] .content {
+  margin-top: 0;
 }
 
 @media (hover: hover) {
@@ -322,10 +330,6 @@
 
   .shell[data-workout="true"] .title {
     grid-column: 1 / -1;
-  }
-
-  .shell[data-workout="true"] .content {
-    margin-top: var(--space-24);
   }
 
   .errorDetails {

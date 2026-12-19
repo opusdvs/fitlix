@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { ButtonLink, DayCell, EmptyState, SkeletonCard } from "../../shared/ui";
-import { calendar, workout } from "./sections";
+import { DayCell, EmptyState, SkeletonCard } from "../../shared/ui";
+import { calendar } from "./sections";
+import { StartWorkoutButton } from "./start-workout";
 import {
   localDateKey,
   longDate,
@@ -88,7 +89,7 @@ export function MonthOverview() {
       <EmptyState
         title={longDate(today)}
         description="В этом месяце пока нет тренировок."
-        action={<ButtonLink href={workout.href}>Начать тренировку</ButtonLink>}
+        action={<StartWorkoutButton />}
       />
     </>
   );

@@ -18,6 +18,9 @@ import (
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
 	"github.com/opusdvs/fitlix/api/internal/platform/mail"
+	workouthttp "github.com/opusdvs/fitlix/api/internal/workouts/adapters/http"
+	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
+	workoutapp "github.com/opusdvs/fitlix/api/internal/workouts/application"
 )
 
 func main() {
@@ -50,7 +53,8 @@ func main() {
 		log.Fatal("invalid FITLIX_MAIL_MODE")
 	}
 	catalogStore := exercisepg.Catalog{DB: db}
-	store := postgres.Store{DB: db, Exercises: catalogStore}
+	workoutStore := workoutpg.Store{DB: db}
+	store := postgres.Store{DB: db, Exercises: catalogStore, Workouts: workoutStore}
 	mux := httpapi.NewHandler(db.Ping)
 	auth := authhttp.Handler{Origin: origin, Auth: application.Auth{Store: store, Mailer: sender, Key: key}}
 	auth.Register(mux)
@@ -59,6 +63,9 @@ func main() {
 	mux.HandleFunc("POST /api/v1/exercises", auth.RequireSession(exercises.Create))
 	mux.HandleFunc("PUT /api/v1/exercises/{id}", auth.RequireSession(exercises.Update))
 	mux.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Delete))
+	workouts := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: workoutStore}}
+	mux.HandleFunc("POST /api/v1/workouts", auth.RequireSession(workouts.Start))
+	mux.HandleFunc("GET /api/v1/workouts/active", auth.RequireSession(workouts.Active))
 	go cleanup(store)
 	server := &http.Server{
 		Addr:              ":8080",

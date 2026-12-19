@@ -33,6 +33,61 @@ paths:
                   status:
                     type: string
                     enum: [unavailable]
+  /api/v1/workouts:
+    post:
+      operationId: startWorkout
+      summary: Начать тренировку или открыть уже активную без изменения времени старта
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartWorkout'
+      responses:
+        '201':
+          description: Тренировка начата
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '200':
+          description: У пользователя уже есть активная тренировка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/active:
+    get:
+      operationId: getActiveWorkout
+      summary: Получить активную тренировку текущего пользователя
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Активная тренировка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '204':
+          description: Нет активной тренировки
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/v1/exercises:
     get:
       operationId: listExercises
@@ -418,6 +473,35 @@ components:
       schema:
         type: string
   schemas:
+    StartWorkout:
+      type: object
+      additionalProperties: false
+      required: [utcOffsetMinutes]
+      properties:
+        utcOffsetMinutes:
+          type: integer
+          minimum: -720
+          maximum: 840
+          description: Разница местного времени и UTC в минутах в момент старта (для Москвы 180)
+    ActiveWorkout:
+      type: object
+      additionalProperties: false
+      required: [id, status, date, startedAt]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        status:
+          type: string
+          enum: [active]
+        date:
+          type: string
+          format: date
+          description: Локальная дата тренировки
+        startedAt:
+          type: string
+          format: date-time
+          description: Время начала по часам сервера с исходным смещением пользователя от UTC
     ExerciseId:
       type: string
       pattern: '^[1-9][0-9]*$'

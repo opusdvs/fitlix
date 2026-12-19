@@ -1,17 +1,8 @@
-import { redirect } from "next/navigation";
-import { sessionHeaders } from "../auth/session";
+import { fetchWithSession } from "../auth/session";
 import { endpoint, isExercise, type Exercise } from "./api";
 
 export async function fetchExercises(): Promise<Exercise[]> {
-  const headers = await sessionHeaders();
-  if (!headers) redirect("/login");
-  const response = await fetch(process.env.API_ORIGIN + endpoint, {
-    headers,
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(4000),
-  });
-  if (response.status === 401) redirect("/login");
+  const response = await fetchWithSession(endpoint);
   if (response.status !== 200) throw new Error("Exercise catalog unavailable");
   const data: unknown = await response.json();
   if (

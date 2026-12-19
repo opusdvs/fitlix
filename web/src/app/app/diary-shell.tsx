@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import type { Profile } from "../../features/profile/api";
 import { Avatar } from "../../features/profile/avatar";
+import type { ActiveWorkout } from "../../features/workouts/api";
 import { ButtonLink } from "../../shared/ui";
+import { StartWorkoutButton, StartWorkoutError } from "./start-workout";
 import { calendar, exercises, home, profile, sectionFor, workout, type Section } from "./sections";
 import { shortDate, monthYear } from "./dates";
 import { useToday } from "./use-today";
@@ -16,6 +18,40 @@ function Brand() {
     <Link className={styles.brand} href={home.href}>
       Fitlix
     </Link>
+  );
+}
+
+// Keep the date and clock time from the original offset, even on another device.
+const workoutDate = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function WorkoutHeader({ active }: { active?: ActiveWorkout | null }) {
+  const today = useToday();
+  return (
+    <header className={styles.header}>
+      <div className={styles.top}>
+        <Brand />
+        <Link className={styles.collapse} href={home.href}>
+          Свернуть
+        </Link>
+      </div>
+      <div className={styles.meta}>
+        {active ? (
+          <time dateTime={active.startedAt}>
+            {workoutDate.format(new Date(active.date))} · {active.startedAt.slice(11, 16)}
+          </time>
+        ) : (
+          <span>{today ? shortDate(today) : ""}</span>
+        )}
+      </div>
+      <div className={styles.title}>
+        <h1>{active ? "Активная тренировка" : workout.title}</h1>
+      </div>
+    </header>
   );
 }
 
@@ -55,13 +91,7 @@ function PageHeader({ section, user }: { section: Section; user: Profile }) {
       <div className={styles.top}>
         <Brand />
         {section === home && <NavigationLink href={exercises.href}>Упражнения</NavigationLink>}
-        {section === workout ? (
-          <Link className={styles.collapse} href={home.href}>
-            Свернуть
-          </Link>
-        ) : (
-          <ProfileLink active={section === profile} user={user} />
-        )}
+        <ProfileLink active={section === profile} user={user} />
       </div>
       <div className={styles.meta}>
         <span>{caption}</span>
@@ -90,28 +120,29 @@ export default function DiaryShell({ children, user }: { children: ReactNode; us
     <div className={styles.shell} data-workout={section === workout}>
       <nav className={styles.sidebar} aria-label="Основная навигация">
         <Brand />
-        <ButtonLink
-          className={styles.workoutLink}
-          href={workout.href}
-          aria-current={section === workout ? "page" : undefined}
-        >
-          {section === workout ? workout.title : "Начать тренировку"}
-        </ButtonLink>
+        {section === workout ? (
+          <ButtonLink className={styles.workoutLink} href={workout.href} aria-current="page">
+            {workout.title}
+          </ButtonLink>
+        ) : (
+          <StartWorkoutButton className={styles.workoutLink} />
+        )}
         <NavigationLink href={home.href}>Главная</NavigationLink>
         <NavigationLink href={calendar.href}>Календарь</NavigationLink>
         <NavigationLink href={exercises.href}>Упражнения</NavigationLink>
         <ProfileLink active={section === profile} user={user} />
       </nav>
       <main className={styles.main}>
-        <PageHeader section={section} user={user} />
-        <div className={styles.content}>{children}</div>
+        {section !== workout && <PageHeader section={section} user={user} />}
+        <div className={styles.content}>
+          {section !== workout && <StartWorkoutError />}
+          {children}
+        </div>
       </main>
       {section !== workout && section !== exercises && (
         <nav className={styles.bottom} aria-label="Основная навигация">
           <NavigationLink href={home.href}>Главная</NavigationLink>
-          <Link href={workout.href} className={styles.start}>
-            Начать
-          </Link>
+          <StartWorkoutButton className={styles.start}>Начать</StartWorkoutButton>
           <NavigationLink href={calendar.href}>Календарь</NavigationLink>
         </nav>
       )}

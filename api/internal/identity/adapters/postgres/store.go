@@ -18,6 +18,7 @@ type AccountData interface {
 
 type Store struct {
 	DB        *pgxpool.Pool
+	Workouts  AccountData
 	Exercises AccountData
 }
 

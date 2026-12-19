@@ -2,7 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { EmptyState, ErrorState } from "../../shared/ui";
-import { home, sectionFor } from "./sections";
+import { WorkoutHeader } from "./diary-shell";
+import { home, sectionFor, workout } from "./sections";
 import styles from "./layout.module.css";
 
 export default function DiaryError({ retry }: { retry: () => void }) {
@@ -10,6 +11,7 @@ export default function DiaryError({ retry }: { retry: () => void }) {
 
   return (
     <>
+      {section === workout && <WorkoutHeader />}
       <ErrorState title={section.error} onRetry={retry} />
       {section === home && (
         <div className={styles.errorDetails}>

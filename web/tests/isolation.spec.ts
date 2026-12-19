@@ -298,3 +298,32 @@ for (const method of ["PUT", "DELETE"]) {
     await expect(page.getByText(name)).toHaveCount(0);
   });
 }
+
+test("a stale start cannot create or display another account's workout", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(first.cookies);
+  await page.goto("/app");
+  const start = page.getByRole("main").getByRole("button", { name: "Начать тренировку" });
+  await start.click();
+  const time = page.locator("header time");
+  await expect(time).toBeVisible();
+  const startedAt = await time.getAttribute("datetime");
+  await page.getByRole("link", { name: "Свернуть" }).click();
+  await expect(start).toBeVisible();
+  await context.addCookies(second.cookies);
+  const rejected = page.waitForResponse("**/api/v1/workouts");
+  await start.click();
+  expect((await rejected).status()).toBe(403);
+  await expect(page.getByRole("navigation")).toContainText(second.email);
+  const response = await page.goto("/app/workouts/new");
+  expect(await response!.text()).not.toContain(startedAt!);
+  await expect(start).toBeVisible();
+  await expect(time).toHaveCount(0);
+  expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+
+  await context.clearCookies();
+  await start.click();
+  await expect(page).toHaveURL("/login");
+});

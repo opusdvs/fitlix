@@ -44,6 +44,11 @@ func (s Store) DeleteAccount(ctx context.Context, target domain.CodeTarget, code
 		if _, err = tx.Exec(ctx, "DELETE FROM identity.code_requests WHERE email=$1", target.Email); err != nil {
 			return err
 		}
+		if s.Workouts != nil {
+			if err := s.Workouts.DeleteForUser(ctx, tx, userID); err != nil {
+				return err
+			}
+		}
 		if s.Exercises != nil {
 			if err := s.Exercises.DeleteForUser(ctx, tx, userID); err != nil {
 				return err

@@ -68,6 +68,7 @@ grep -q '^applied 00006_exercise_type.sql' <<< "$status"
 grep -q '^applied 00007_exercise_muscle_group.sql' <<< "$status"
 grep -q '^applied 00008_personal_exercises.sql' <<< "$status"
 grep -q '^applied 00009_edit_personal_exercises.sql' <<< "$status"
+grep -q '^applied 00010_workouts.sql' <<< "$status"
 [[ $(sql fitlix_api 'SELECT id, name, type, muscle_group FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
@@ -81,6 +82,8 @@ forbidden 'DELETE FROM exercises.exercises'
 forbidden "INSERT INTO exercises.personal_exercises(id, owner_id, name, type) VALUES (1, 1, 'Тест', 'cardio')"
 forbidden 'UPDATE exercises.personal_exercises SET id = 1'
 forbidden 'UPDATE exercises.personal_exercises SET owner_id = 1'
+forbidden 'UPDATE workouts.workouts SET owner_id = 1'
+forbidden "INSERT INTO workouts.workouts(owner_id, status) VALUES (1, 'completed')"
 forbidden "SELECT setval('exercises.exercises_id_seq', 1)"
 duplicate=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type) VALUES ('БЕГ', 'cardio') ON CONFLICT DO NOTHING RETURNING id")
 [[ -z $duplicate ]]
@@ -121,4 +124,4 @@ echo 'Проверены права приложения во всех трёх 
 
 # Force a failure on the last DELETE to verify rollback of the whole operation.
 sql fitlix_migrator 'CREATE TABLE identity.deletion_blocker (user_id bigint PRIMARY KEY REFERENCES identity.users(id))'
-"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation|Exercises)Postgres$' ./tests
+"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation|Exercises|Workouts)Postgres$' ./tests
