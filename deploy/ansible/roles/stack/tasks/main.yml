@@ -32,7 +32,7 @@
     - setup-db.sql
     - setup-db.sh
 
-- name: Создать секреты проекта или добавить пароль мигратора на VPS
+- name: Создать или дополнить секреты проекта на VPS
   ansible.builtin.script:
     cmd: "{{ playbook_dir }}/../init-env.sh fitlix-{{ fitlix_env }} --ensure"
     chdir: "/opt/fitlix/{{ fitlix_env }}"

@@ -2,6 +2,7 @@
 # Только временный проект. Не используем .env, сеть или том разработчика.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+export FITLIX_MAIL_PORT=''
 project="fitlix-test-$(openssl rand -hex 6)"
 stack=(docker compose --progress quiet --env-file /dev/null -p "$project" -f compose.yaml)
 trap '"${stack[@]}" down -v --rmi local' EXIT
@@ -36,7 +37,8 @@ if ! "${stack[@]}" logs migrate | grep -q 'SQLSTATE 42P06'; then
 fi
 [[ $(sql fitlix "SELECT count(*) FROM pg_namespace WHERE nspname IN ('identity','exercises')") == 0 ]]
 [[ $(sql fitlix 'SELECT count(*) FROM migrations.goose_db_version WHERE version_id > 0') == 0 ]]
-migrate status | grep -q '^pending 00001_'
+status=$(migrate status)
+grep -q '^pending 00001_' <<< "$status"
 sql fitlix 'DROP SCHEMA workouts'
 echo 'Ошибка миграции откатила транзакцию и остановила запуск API.'
 
@@ -53,7 +55,10 @@ before=$(history)
 [[ $(sql fitlix 'SELECT count(*) FROM migrations.goose_db_version WHERE version_id = 1 AND is_applied') == 1 ]]
 "${stack[@]}" up -d --wait --wait-timeout 60 api
 migrate up | grep -q 'No pending migrations'
-migrate status | grep -q '^applied 00001_'
+status=$(migrate status)
+grep -q '^applied 00002_' <<< "$status"
+grep -q '^applied 00003_user_name.sql' <<< "$status"
+grep -q '^applied 00004_account_deletion.sql' <<< "$status"
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
 if output=$(migrate down 2>&1); then exit 1; fi
@@ -84,3 +89,7 @@ forbidden 'SELECT * FROM migrations.goose_db_version'
 forbidden 'DELETE FROM migrations.goose_db_version'
 forbidden 'SET ROLE fitlix_migrator'
 echo 'Проверены права приложения во всех трёх схемах и защита истории миграций.'
+
+# Force a failure on the last DELETE to verify rollback of the whole operation.
+sql fitlix_migrator 'CREATE TABLE identity.deletion_blocker (user_id bigint PRIMARY KEY REFERENCES identity.users(id))'
+"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation)Postgres$' ./tests

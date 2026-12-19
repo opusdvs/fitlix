@@ -33,3 +33,329 @@ paths:
                   status:
                     type: string
                     enum: [unavailable]
+  /api/v1/auth/codes:
+    post:
+      operationId: requestLoginCode
+      summary: Отправить одноразовый код на почту
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  $ref: '#/components/schemas/Email'
+      responses:
+        '204':
+          description: Почтовый сервер принял письмо
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/auth/sessions:
+    post:
+      operationId: createSession
+      summary: Подтвердить код и войти, создав аккаунт при первом входе
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, code]
+              properties:
+                email:
+                  $ref: '#/components/schemas/Email'
+                code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+      responses:
+        '204':
+          description: Сессия открыта
+          headers:
+            Set-Cookie:
+              description: Cookie __Host-fitlix_session с Max-Age=2592000, HttpOnly, Secure, SameSite=Lax и Path=/ без Domain. Сессия действует 30 дней с момента входа без продления.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          description: Код неверен, истёк, использован или попытки исчерпаны
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/auth/session:
+    get:
+      operationId: getSession
+      summary: Проверить сессию и получить профиль текущего пользователя
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Сессия действительна
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [userId, name, email, csrfToken]
+                properties:
+                  userId:
+                    type: string
+                    pattern: '^[1-9][0-9]*$'
+                  name:
+                    $ref: '#/components/schemas/ProfileName'
+                  email:
+                    $ref: '#/components/schemas/Email'
+                  csrfToken:
+                    $ref: '#/components/schemas/CSRFToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteSession
+      summary: Выйти из аккаунта, завершив только текущую сессию
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      responses:
+        '204':
+          description: Сессия отозвана
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearSession'
+        '401':
+          $ref: '#/components/responses/EndedSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/profile:
+    patch:
+      operationId: updateProfile
+      summary: Изменить или очистить имя в своём профиле
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  $ref: '#/components/schemas/ProfileName'
+      responses:
+        '200':
+          description: Профиль сохранён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/account/deletion-codes:
+    post:
+      operationId: requestAccountDeletionCode
+      summary: Отправить на почту аккаунта код удаления для текущей сессии
+      description: Код действует 10 минут. Допускается пять попыток. Повторный запрос доступен через минуту, до пяти раз в час на адрес и до 30 с одного IP независимо от кодов входа.
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      responses:
+        '204':
+          description: Почтовый сервер принял письмо с кодом удаления
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/EndedSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/account/deletion:
+    post:
+      operationId: deleteAccount
+      summary: Подтвердить безвозвратное удаление своего аккаунта и связанных данных
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+      responses:
+        '204':
+          description: Аккаунт и связанные данные удалены, все сессии отозваны
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/ClearSession'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/EndedSession'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Код удаления неверен, истёк или попытки исчерпаны
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                additionalProperties: false
+                properties:
+                  code:
+                    type: string
+                    enum: [invalid_code]
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-fitlix_session
+  headers:
+    ClearSession:
+      description: Удалить cookie __Host-fitlix_session с Max-Age=0, HttpOnly, Secure, SameSite=Lax и Path=/ без Domain.
+      required: true
+      schema:
+        type: string
+  parameters:
+    CSRFToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema:
+        $ref: '#/components/schemas/CSRFToken'
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Публичный адрес приложения с протоколом и портом
+      schema:
+        type: string
+  schemas:
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+    ProfileName:
+      type: string
+      nullable: true
+      maxLength: 80
+      description: Имя без управляющих символов. Пробелы по краям удаляются. Пустое имя или null очищает поле.
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name:
+          $ref: '#/components/schemas/ProfileName'
+        email:
+          $ref: '#/components/schemas/Email'
+    CSRFToken:
+      type: string
+      description: Токен для изменения данных в рамках текущей сессии
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    AuthError:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, invalid_code, unauthorized, forbidden, rate_limited, unavailable]
+  responses:
+    EndedSession:
+      description: Сессия отсутствует, истекла или уже отозвана
+      headers:
+        Set-Cookie:
+          $ref: '#/components/headers/ClearSession'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthError'
+    RateLimited:
+      description: Превышен лимит запросов кода
+      headers:
+        Retry-After:
+          description: Сколько секунд ждать до следующего запроса
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthError'
+    InvalidRequest:
+      description: Некорректный JSON или недопустимое значение поля
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthError'
+    Unauthorized:
+      description: Сессия отсутствует или истекла
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthError'
+    Forbidden:
+      description: Недопустимый источник запроса или неверный CSRF-токен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthError'
+    Unavailable:
+      description: Сервис временно недоступен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthError'

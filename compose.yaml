@@ -51,11 +51,16 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: fitlix_api
+      FITLIX_ORIGIN: https://localhost:${FITLIX_HTTPS_PORT:-8443}
+      FITLIX_CODE_KEY: ${FITLIX_CODE_KEY:-26e086dbac28e2d33185fb98ba0031540218e55d0bb63fc18cdb403b43b35531}
+      FITLIX_MAIL_MODE: capture
       PGPASSWORD: ${FITLIX_API_PASSWORD:-fitlix_api_local}
       PGDATABASE: fitlix
       PGSSLMODE: disable
     networks: [default, database]
     depends_on:
+      mailpit:
+        condition: service_started
       migrate:
         condition: service_completed_successfully
     healthcheck:
@@ -68,6 +73,14 @@ services:
       watch:
         - action: rebuild
           path: ./api
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - "127.0.0.1:${FITLIX_MAIL_PORT-8025}:8025"
+    environment:
+      MP_MAX_MESSAGES: 100
+      MP_MAX_AGE: 1h
 
   db-setup:
     image: postgres:18.7-trixie

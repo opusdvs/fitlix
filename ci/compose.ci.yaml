@@ -1,0 +1,15 @@
+services:
+  caddy:
+    ports:
+      - "127.0.0.1::443"
+  api:
+    networks:
+      mail:
+  mailpit:
+    extends:
+      file: compose.staging.yaml
+      service: mailpit
+    ports:
+      - "127.0.0.1::8025"
+networks:
+  mail:

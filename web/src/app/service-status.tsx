@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { checkHealth, type Health } from "../shared/api/health";
+import { Badge, Button } from "../shared/ui";
+import styles from "./page.module.css";
 
 const titles = {
   ok: "Все сервисы доступны",
@@ -13,8 +15,10 @@ function Service({ name, ready }: { name: string; ready: boolean | null }) {
   return (
     <div>
       <dt>{name}</dt>
-      <dd className={ready === null ? "unknown" : ready ? "ready" : "failed"}>
-        {ready === null ? "Нет данных" : ready ? "Доступен" : "Недоступен"}
+      <dd>
+        <Badge tone={ready === null ? "neutral" : ready ? "success" : "error"}>
+          {ready === null ? "Нет данных" : ready ? "Доступен" : "Недоступен"}
+        </Badge>
       </dd>
     </div>
   );
@@ -33,10 +37,11 @@ export function ServiceStatus({ initial }: { initial: Health }) {
   }
 
   return (
-    <section aria-label="Состояние сервисов">
+    <section className={styles.status} aria-label="Состояние сервисов">
       <div role="status" aria-busy={checking}>
         <svg
-          className={health === "ok" ? "pulse" : "pulse failed"}
+          className={styles.pulse}
+          data-failed={health !== "ok"}
           aria-hidden="true"
           viewBox="0 0 32 32"
         >
@@ -50,12 +55,12 @@ export function ServiceStatus({ initial }: { initial: Health }) {
           <Service name="PostgreSQL" ready={health === "unreachable" ? null : health === "ok"} />
         </dl>
       </div>
-      <button type="button" onClick={refresh} disabled={checking}>
+      <Button className={styles.refresh} onClick={refresh} disabled={checking}>
         <svg aria-hidden="true" viewBox="0 0 24 24">
           <path d="M20 6v5h-5m5 0a8 8 0 1 0-2 6" />
         </svg>
         {checking ? "Проверяем…" : "Проверить ещё раз"}
-      </button>
+      </Button>
     </section>
   );
 }

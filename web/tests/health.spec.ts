@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { testOptions } from "./auth";
+
+test.use(testOptions);
 
 for (const width of [390, 1280]) {
   test(`SSR and browser health check at ${width}px`, async ({ page }) => {

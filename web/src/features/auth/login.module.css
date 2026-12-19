@@ -1,0 +1,117 @@
+.form {
+  width: min(100%, 416px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-20);
+  overflow-wrap: anywhere;
+}
+
+.form h1 {
+  margin: 0;
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.form p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.back {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  color: var(--color-brand-action);
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  border: 0;
+  border-radius: var(--radius-field);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.back:focus-visible {
+  outline: 3px solid var(--color-state-success);
+}
+
+.back:hover {
+  background: var(--color-bg-soft);
+}
+
+.error {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  background: var(--color-state-error-bg);
+  border-radius: var(--radius-card);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.error strong {
+  color: var(--color-state-error);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.code {
+  display: grid;
+  gap: var(--space-8);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+  color: var(--color-text-secondary);
+}
+
+.digits {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(var(--space-4), 2.8vw, 16px);
+  position: relative;
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+}
+
+.digits input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  font: inherit;
+  cursor: text;
+}
+
+.digits span {
+  display: grid;
+  place-items: center;
+  height: var(--space-56);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-field);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.digits input:focus ~ [data-active="true"] {
+  outline: 2px solid var(--color-state-success);
+  outline-offset: 1px;
+}
+
+.code [role="alert"],
+.digits input[aria-invalid="true"] ~ span {
+  color: var(--color-state-error);
+  border-color: var(--color-state-error);
+}
+
+@media (min-width: 1024px) {
+  .form {
+    gap: var(--space-24);
+  }
+}
+
+.form .deleted {
+  padding: var(--space-12);
+  background: var(--color-state-success-bg);
+  color: var(--color-state-success);
+  border-radius: var(--radius-field);
+}

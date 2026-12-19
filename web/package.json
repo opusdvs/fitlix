@@ -16,6 +16,8 @@
     "check": "pnpm api:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
+    "@fontsource/ibm-plex-mono": "5.3.2",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

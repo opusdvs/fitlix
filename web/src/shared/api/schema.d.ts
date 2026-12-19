@@ -21,14 +21,200 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отправить одноразовый код на почту */
+        post: operations["requestLoginCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Подтвердить код и войти, создав аккаунт при первом входе */
+        post: operations["createSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Проверить сессию и получить профиль текущего пользователя */
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        /** Выйти из аккаунта, завершив только текущую сессию */
+        delete: operations["deleteSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Изменить или очистить имя в своём профиле */
+        patch: operations["updateProfile"];
+        trace?: never;
+    };
+    "/api/v1/account/deletion-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отправить на почту аккаунта код удаления для текущей сессии
+         * @description Код действует 10 минут. Допускается пять попыток. Повторный запрос доступен через минуту, до пяти раз в час на адрес и до 30 с одного IP независимо от кодов входа.
+         */
+        post: operations["requestAccountDeletionCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Подтвердить безвозвратное удаление своего аккаунта и связанных данных */
+        post: operations["deleteAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
-    responses: never;
-    parameters: never;
+    schemas: {
+        /** Format: email */
+        Email: string;
+        /** @description Имя без управляющих символов. Пробелы по краям удаляются. Пустое имя или null очищает поле. */
+        ProfileName: string | null;
+        Profile: {
+            name: components["schemas"]["ProfileName"];
+            email: components["schemas"]["Email"];
+        };
+        /** @description Токен для изменения данных в рамках текущей сессии */
+        CSRFToken: string;
+        AuthError: {
+            /** @enum {string} */
+            code: "invalid_request" | "invalid_code" | "unauthorized" | "forbidden" | "rate_limited" | "unavailable";
+        };
+    };
+    responses: {
+        /** @description Сессия отсутствует, истекла или уже отозвана */
+        EndedSession: {
+            headers: {
+                "Set-Cookie": components["headers"]["ClearSession"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthError"];
+            };
+        };
+        /** @description Превышен лимит запросов кода */
+        RateLimited: {
+            headers: {
+                /** @description Сколько секунд ждать до следующего запроса */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthError"];
+            };
+        };
+        /** @description Некорректный JSON или недопустимое значение поля */
+        InvalidRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthError"];
+            };
+        };
+        /** @description Сессия отсутствует или истекла */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthError"];
+            };
+        };
+        /** @description Недопустимый источник запроса или неверный CSRF-токен */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthError"];
+            };
+        };
+        /** @description Сервис временно недоступен */
+        Unavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthError"];
+            };
+        };
+    };
+    parameters: {
+        CSRFToken: components["schemas"]["CSRFToken"];
+        /** @description Публичный адрес приложения с протоколом и портом */
+        Origin: string;
+    };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Удалить cookie __Host-fitlix_session с Max-Age=0, HttpOnly, Secure, SameSite=Lax и Path=/ без Domain. */
+        ClearSession: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -66,6 +252,238 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    requestLoginCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: components["schemas"]["Email"];
+                };
+            };
+        };
+        responses: {
+            /** @description Почтовый сервер принял письмо */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: components["schemas"]["Email"];
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Сессия открыта */
+            204: {
+                headers: {
+                    /** @description Cookie __Host-fitlix_session с Max-Age=2592000, HttpOnly, Secure, SameSite=Lax и Path=/ без Domain. Сессия действует 30 дней с момента входа без продления. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            /** @description Код неверен, истёк, использован или попытки исчерпаны */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthError"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сессия действительна */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        userId: string;
+                        name: components["schemas"]["ProfileName"];
+                        email: components["schemas"]["Email"];
+                        csrfToken: components["schemas"]["CSRFToken"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сессия отозвана */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["ClearSession"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["EndedSession"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: components["schemas"]["ProfileName"];
+                };
+            };
+        };
+        responses: {
+            /** @description Профиль сохранён */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    requestAccountDeletionCode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Почтовый сервер принял письмо с кодом удаления */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["EndedSession"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Аккаунт и связанные данные удалены, все сессии отозваны */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["ClearSession"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["EndedSession"];
+            403: components["responses"]["Forbidden"];
+            /** @description Код удаления неверен, истёк или попытки исчерпаны */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "invalid_code";
+                    };
+                };
+            };
+            503: components["responses"]["Unavailable"];
         };
     };
 }

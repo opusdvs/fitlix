@@ -8,7 +8,7 @@ python3 -B -m unittest discover -s ci -p 'test_*.py'
 docker compose --env-file /dev/null config --quiet
 (
     cd deploy
-    export POSTGRES_PASSWORD=test FITLIX_DB_PASSWORD=test FITLIX_MIGRATOR_PASSWORD=test
+    export FITLIX_CODE_KEY=test POSTGRES_PASSWORD=test FITLIX_DB_PASSWORD=test FITLIX_MIGRATOR_PASSWORD=test
     export FITLIX_API_IMAGE=api:test FITLIX_WEB_IMAGE=web:test
     docker compose -p fitlix-production -f compose.yaml -f compose.app.yaml config --quiet
     docker compose -p fitlix-staging -f compose.yaml -f compose.app.yaml -f compose.staging.yaml config --quiet
