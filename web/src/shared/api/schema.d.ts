@@ -21,6 +21,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить общие и свои личные упражнения в алфавитном порядке */
+        get: operations["listExercises"];
+        put?: never;
+        /** Создать личное упражнение */
+        post: operations["createExercise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{id}": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Изменить название, тип и группу мышц своего личного упражнения */
+        put: operations["updateExercise"];
+        post?: never;
+        /** Безвозвратно удалить своё личное упражнение */
+        delete: operations["deleteExercise"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/codes": {
         parameters: {
             query?: never;
@@ -131,6 +173,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ExerciseId: string;
+        ExerciseName: string;
+        /**
+         * @description Основная группа мышц силового упражнения
+         * @enum {string}
+         */
+        MuscleGroup: "chest" | "back" | "shoulders" | "arms" | "legs" | "glutes" | "abs";
+        /** @description Название без управляющих символов. После удаления лишних пробелов от 1 до 100 символов. Регистр и различия между «ё» и «е» при сравнении не учитываются. */
+        ExerciseNameInput: string;
+        CreateExercise: {
+            name: components["schemas"]["ExerciseNameInput"];
+            /** @enum {string} */
+            type: "strength";
+            muscleGroup: components["schemas"]["MuscleGroup"];
+        } | {
+            name: components["schemas"]["ExerciseNameInput"];
+            /** @enum {string} */
+            type: "cardio";
+        };
+        Exercise: {
+            id: components["schemas"]["ExerciseId"];
+            isPersonal: boolean;
+            name: components["schemas"]["ExerciseName"];
+            /** @enum {string} */
+            type: "strength";
+            muscleGroup: components["schemas"]["MuscleGroup"];
+        } | {
+            id: components["schemas"]["ExerciseId"];
+            isPersonal: boolean;
+            name: components["schemas"]["ExerciseName"];
+            /** @enum {string} */
+            type: "cardio";
+        };
         /** Format: email */
         Email: string;
         /** @description Имя без управляющих символов. Пробелы по краям удаляются. Пустое имя или null очищает поле. */
@@ -147,6 +222,18 @@ export interface components {
         };
     };
     responses: {
+        /** @description У пользователя нет личного упражнения с таким идентификатором */
+        ExerciseNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    code: "exercise_not_found";
+                };
+            };
+        };
         /** @description Сессия отсутствует, истекла или уже отозвана */
         EndedSession: {
             headers: {
@@ -252,6 +339,151 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    listExercises: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Все упражнения каталога, отсортированные по русскому названию */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        exercises: components["schemas"]["Exercise"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createExercise: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExercise"];
+            };
+        };
+        responses: {
+            /** @description Личное упражнение создано */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Exercise"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Такое название уже есть в общем или личном каталоге пользователя */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "exercise_exists";
+                        exercise: components["schemas"]["Exercise"];
+                    };
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateExercise: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateExercise"];
+            };
+        };
+        responses: {
+            /** @description Личное упражнение обновлено */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Exercise"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            /** @description Такое название уже есть у другого упражнения в каталоге пользователя */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "exercise_exists";
+                    };
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteExercise: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Личное упражнение удалено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
         };
     };
     requestLoginCode: {

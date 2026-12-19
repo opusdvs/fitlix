@@ -230,3 +230,71 @@ test("client navigation and history replace a layout from a different session", 
   await page.goForward();
   await expectSecond(page);
 });
+
+test("personal exercises and workout selections stay with their session", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(first.cookies);
+  const name = "Велозаезд Алисы";
+  const endpoint = "/api/v1/exercises";
+  await page.goto("/app/exercises?from=workout");
+  await page.getByRole("button", { name: "Создать упражнение" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Название").fill(name);
+  await dialog.getByRole("radio", { name: "Кардио" }).check();
+  await dialog.getByRole("button", { name: "Создать и добавить" }).click();
+  await expect(page).toHaveURL("/app/workouts/new");
+  await expect(page.getByRole("list", { name: "Упражнения" })).toContainText(name);
+  await page.getByRole("link", { name: "Добавить упражнение" }).click();
+  await page.getByRole("button", { name: "Создать упражнение" }).click();
+  await dialog.getByLabel("Название").fill("Черновик Алисы");
+  await dialog.getByRole("radio", { name: "Кардио" }).check();
+  await context.addCookies(second.cookies);
+  const forbidden = page.waitForResponse(
+    (response) => response.url().endsWith(endpoint) && response.request().method() === "POST",
+  );
+  await dialog.getByRole("button", { name: "Создать и добавить" }).click();
+  expect((await forbidden).status()).toBe(403);
+  await expect(page.getByRole("navigation")).toContainText(second.email);
+  await expect(dialog).toHaveCount(0);
+  const response = await page.goto("/app/exercises");
+  const html = await response!.text();
+  const json = await (await page.request.get(endpoint)).text();
+  for (const body of [html, json]) {
+    expect(body).not.toContain(name);
+    expect(body).not.toContain("Черновик Алисы");
+  }
+  await page.getByRole("link", { name: "Вернуться к тренировке", exact: true }).click();
+  await expect(page.getByText("Пока нет упражнений")).toBeVisible();
+});
+
+for (const method of ["PUT", "DELETE"]) {
+  test(`a stale exercise dialog cannot send ${method} for another account`, async ({
+    page,
+    context,
+  }) => {
+    await context.addCookies(first.cookies);
+    const name = `Упражнение Алисы ${method}`;
+    const dialog = page.getByRole("dialog");
+    await page.goto("/app/exercises");
+    await page.getByRole("button", { name: "Создать упражнение" }).click();
+    await dialog.getByLabel("Название").fill(name);
+    await dialog.getByRole("radio", { name: "Кардио" }).check();
+    await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+    const edit = method === "PUT";
+    const action = edit ? "Изменить" : "Удалить";
+    await page.getByRole("button", { name: `${action} упражнение «${name}»` }).click();
+    if (edit) await dialog.getByLabel("Название").fill("Черновик Алисы");
+    await context.addCookies(second.cookies);
+    const writes: number[] = [];
+    page.on("response", (response) => {
+      if (response.request().method() === method) writes.push(response.status());
+    });
+    await dialog.getByRole("button", { name: edit ? "Сохранить" : "Удалить", exact: true }).click();
+    await expect(page.getByRole("navigation")).toContainText(second.email);
+    expect(writes).toEqual([403]);
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(name)).toHaveCount(0);
+  });
+}

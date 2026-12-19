@@ -52,6 +52,10 @@ history() {
     sql fitlix 'SELECT * FROM migrations.goose_db_version ORDER BY id'
 }
 before=$(history)
+catalog=$(sql fitlix_api 'SELECT id, name, type, muscle_group FROM exercises.exercises ORDER BY id')
+[[ $(sql fitlix_api 'SELECT count(DISTINCT lower(name)) FROM exercises.exercises') == 40 ]]
+[[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'strength'") == 32 ]]
+[[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'cardio'") == 8 ]]
 [[ $(sql fitlix 'SELECT count(*) FROM migrations.goose_db_version WHERE version_id = 1 AND is_applied') == 1 ]]
 "${stack[@]}" up -d --wait --wait-timeout 60 api
 migrate up | grep -q 'No pending migrations'
@@ -59,11 +63,36 @@ status=$(migrate status)
 grep -q '^applied 00002_' <<< "$status"
 grep -q '^applied 00003_user_name.sql' <<< "$status"
 grep -q '^applied 00004_account_deletion.sql' <<< "$status"
+grep -q '^applied 00005_exercises.sql' <<< "$status"
+grep -q '^applied 00006_exercise_type.sql' <<< "$status"
+grep -q '^applied 00007_exercise_muscle_group.sql' <<< "$status"
+grep -q '^applied 00008_personal_exercises.sql' <<< "$status"
+grep -q '^applied 00009_edit_personal_exercises.sql' <<< "$status"
+[[ $(sql fitlix_api 'SELECT id, name, type, muscle_group FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
 if output=$(migrate down 2>&1); then exit 1; fi
 [[ $output == *'usage: fitlix-migrate up|status'* ]]
 echo 'Параллельное и повторное применение сохранили данные и историю.'
+
+forbidden "INSERT INTO exercises.exercises(name, type, muscle_group) VALUES ('Тест', 'strength', 'back')"
+forbidden "UPDATE exercises.exercises SET name = 'Тест'"
+forbidden 'DELETE FROM exercises.exercises'
+forbidden "INSERT INTO exercises.personal_exercises(id, owner_id, name, type) VALUES (1, 1, 'Тест', 'cardio')"
+forbidden 'UPDATE exercises.personal_exercises SET id = 1'
+forbidden 'UPDATE exercises.personal_exercises SET owner_id = 1'
+forbidden "SELECT setval('exercises.exercises_id_seq', 1)"
+duplicate=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type) VALUES ('БЕГ', 'cardio') ON CONFLICT DO NOTHING RETURNING id")
+[[ -z $duplicate ]]
+if output=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name) VALUES ('Тест')" 2>&1); then exit 1; fi
+[[ $output == *'violates not-null constraint'* ]]
+if output=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type) VALUES ('Тест', 'other')" 2>&1); then exit 1; fi
+[[ $output == *'violates check constraint'* ]]
+for pair in "'strength', NULL" "'strength', 'other'" "'cardio', 'back'"; do
+    if output=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type, muscle_group) VALUES ('Тест', $pair)" 2>&1); then exit 1; fi
+    [[ $output == *'violates check constraint "exercises_muscle_group_check"'* ]]
+done
+echo 'Общий каталог доступен только для чтения. Группа мышц обязательна для 32 силовых упражнений и исключена для 8 кардиоупражнений.'
 
 if output=$("${stack[@]}" exec -T api fitlix-migrate up 2>&1); then exit 1; fi
 [[ $output == *'expected PostgreSQL role fitlix_migrator'* ]]
@@ -92,4 +121,4 @@ echo 'Проверены права приложения во всех трёх 
 
 # Force a failure on the last DELETE to verify rollback of the whole operation.
 sql fitlix_migrator 'CREATE TABLE identity.deletion_blocker (user_id bigint PRIMARY KEY REFERENCES identity.users(id))'
-"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation)Postgres$' ./tests
+"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation|Exercises)Postgres$' ./tests

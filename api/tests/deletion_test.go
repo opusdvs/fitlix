@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	"github.com/opusdvs/fitlix/api/internal/identity/domain"
@@ -31,7 +32,7 @@ func TestAccountDeletionPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	store := postgres.Store{DB: db}
+	store := postgres.Store{DB: db, Exercises: exercisepg.Catalog{DB: db}}
 	mail := &inbox{}
 	auth := application.Auth{Store: store, Mailer: mail, Key: bytes.Repeat([]byte{1}, 32)}
 	ip := netip.MustParseAddr("192.0.2.88")
@@ -157,12 +158,14 @@ func TestAccountDeletionPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	exec("INSERT INTO exercises.personal_exercises(owner_id, name, type) VALUES ($1,'Спринт','cardio')", id)
 	// Fail the last statement of the transaction, then retry with the same code.
 	exec("INSERT INTO identity.deletion_blocker VALUES ($1)", id)
 	if err := auth.DeleteAccount(ctx, token, csrf, code); err == nil || errors.Is(err, domain.ErrInvalidCode) {
 		t.Fatalf("expected a foreign key violation, got %v", err)
 	}
 	count("SELECT count(*) FROM identity.sessions WHERE user_id=$1", id, 2)
+	count("SELECT count(*) FROM exercises.personal_exercises WHERE owner_id=$1", id, 1)
 	count("SELECT count(*) FROM identity.login_codes WHERE email=$1", email, 1)
 	count("SELECT count(*) FROM identity.code_requests WHERE email=$1", email, 9)
 	exec("DELETE FROM identity.deletion_blocker WHERE user_id=$1", id)
@@ -183,6 +186,7 @@ func TestAccountDeletionPostgres(t *testing.T) {
 		t.Fatalf("deleted account %d times", deleted)
 	}
 	count("SELECT count(*) FROM identity.users WHERE id=$1", id, 0)
+	count("SELECT count(*) FROM exercises.personal_exercises WHERE owner_id=$1", id, 0)
 	count("SELECT count(*) FROM identity.sessions WHERE user_id=$1", id, 0)
 	count("SELECT count(*) FROM identity.deletion_codes WHERE session_digest=$1", digest[:], 0)
 	count("SELECT count(*) FROM identity.code_requests WHERE email=$1", email, 0)

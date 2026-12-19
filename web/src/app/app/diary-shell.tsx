@@ -54,6 +54,7 @@ function PageHeader({ section, user }: { section: Section; user: Profile }) {
     <header className={styles.header}>
       <div className={styles.top}>
         <Brand />
+        {section === home && <NavigationLink href={exercises.href}>Упражнения</NavigationLink>}
         {section === workout ? (
           <Link className={styles.collapse} href={home.href}>
             Свернуть

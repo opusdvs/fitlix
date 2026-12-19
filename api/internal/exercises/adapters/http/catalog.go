@@ -1,0 +1,123 @@
+package exercisehttp
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/opusdvs/fitlix/api/internal/exercises/application"
+	"github.com/opusdvs/fitlix/api/internal/exercises/domain"
+	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
+)
+
+type Handler struct{ Catalog application.Catalog }
+
+type exercise struct {
+	ID          int64               `json:"id,string"`
+	Name        string              `json:"name"`
+	Type        domain.ExerciseType `json:"type"`
+	MuscleGroup *domain.MuscleGroup `json:"muscleGroup,omitempty"`
+	IsPersonal  bool                `json:"isPersonal"`
+}
+
+func response(item domain.Exercise) exercise {
+	return exercise{ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup, IsPersonal: item.IsPersonal}
+}
+
+func (h Handler) List(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	items, err := h.Catalog.List(r.Context(), ownerID)
+	if err != nil {
+		return err
+	}
+	result := make([]exercise, len(items))
+	for i, item := range items {
+		result[i] = response(item)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(struct {
+		Exercises []exercise `json:"exercises"`
+	}{Exercises: result})
+}
+
+func readDraft(w http.ResponseWriter, r *http.Request) (domain.Draft, bool) {
+	// An explicit null is invalid even for cardio, where the field must be absent.
+	var body map[string]*string
+	if !httpapi.DecodeJSON(w, r, &body) || body["name"] == nil || body["type"] == nil {
+		return domain.Draft{}, false
+	}
+	draft := domain.Draft{Name: *body["name"], Type: domain.ExerciseType(*body["type"])}
+	if len(body) == 3 && body["muscleGroup"] != nil {
+		draft.MuscleGroup = (*domain.MuscleGroup)(body["muscleGroup"])
+	} else if len(body) != 2 {
+		return domain.Draft{}, false
+	}
+	return draft, true
+}
+
+func writeError(w http.ResponseWriter, err error) error {
+	switch {
+	case errors.Is(err, domain.ErrInvalidExercise):
+		httpapi.WriteError(w, 400, "invalid_request")
+	case errors.Is(err, domain.ErrExerciseNotFound):
+		httpapi.WriteError(w, 404, "exercise_not_found")
+	case errors.Is(err, domain.ErrExerciseExists):
+		httpapi.WriteError(w, 409, "exercise_exists")
+	default:
+		return err
+	}
+	return nil
+}
+
+func (h Handler) Create(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	draft, ok := readDraft(w, r)
+	if !ok {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	item, created, err := h.Catalog.Create(r.Context(), ownerID, draft)
+	if err != nil {
+		return writeError(w, err)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if !created {
+		w.WriteHeader(http.StatusConflict)
+		return json.NewEncoder(w).Encode(struct {
+			Code     string   `json:"code"`
+			Exercise exercise `json:"exercise"`
+		}{Code: "exercise_exists", Exercise: response(item)})
+	}
+	w.WriteHeader(http.StatusCreated)
+	return json.NewEncoder(w).Encode(response(item))
+}
+
+func exerciseID(r *http.Request) (int64, bool) {
+	raw := r.PathValue("id")
+	id, err := strconv.ParseInt(raw, 10, 64)
+	return id, err == nil && id > 0 && raw == strconv.FormatInt(id, 10)
+}
+
+func (h Handler) Update(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := exerciseID(r)
+	draft, ok := readDraft(w, r)
+	if !valid || !ok {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	item, err := h.Catalog.Update(r.Context(), ownerID, id, draft)
+	if err != nil {
+		return writeError(w, err)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	return json.NewEncoder(w).Encode(response(item))
+}
+
+func (h Handler) Delete(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := exerciseID(r)
+	if !valid || r.ContentLength != 0 {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	if err := h.Catalog.Delete(r.Context(), ownerID, id); err != nil {
+		return writeError(w, err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

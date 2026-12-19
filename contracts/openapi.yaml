@@ -33,6 +33,140 @@ paths:
                   status:
                     type: string
                     enum: [unavailable]
+  /api/v1/exercises:
+    get:
+      operationId: listExercises
+      summary: Получить общие и свои личные упражнения в алфавитном порядке
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Все упражнения каталога, отсортированные по русскому названию
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [exercises]
+                properties:
+                  exercises:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Exercise'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: createExercise
+      summary: Создать личное упражнение
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExercise'
+      responses:
+        '201':
+          description: Личное упражнение создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Exercise'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Такое название уже есть в общем или личном каталоге пользователя
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code, exercise]
+                properties:
+                  code:
+                    type: string
+                    enum: [exercise_exists]
+                  exercise:
+                    $ref: '#/components/schemas/Exercise'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/exercises/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ExerciseId'
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRFToken'
+    put:
+      operationId: updateExercise
+      summary: Изменить название, тип и группу мышц своего личного упражнения
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateExercise'
+      responses:
+        '200':
+          description: Личное упражнение обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Exercise'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '409':
+          description: Такое название уже есть у другого упражнения в каталоге пользователя
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [exercise_exists]
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteExercise
+      summary: Безвозвратно удалить своё личное упражнение
+      security:
+        - session: []
+      responses:
+        '204':
+          description: Личное упражнение удалено
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/v1/auth/codes:
     post:
       operationId: requestLoginCode
@@ -284,6 +418,73 @@ components:
       schema:
         type: string
   schemas:
+    ExerciseId:
+      type: string
+      pattern: '^[1-9][0-9]*$'
+    ExerciseName:
+      type: string
+      minLength: 1
+      maxLength: 100
+    MuscleGroup:
+      type: string
+      description: Основная группа мышц силового упражнения
+      enum: [chest, back, shoulders, arms, legs, glutes, abs]
+    ExerciseNameInput:
+      type: string
+      description: Название без управляющих символов. После удаления лишних пробелов от 1 до 100 символов. Регистр и различия между «ё» и «е» при сравнении не учитываются.
+      minLength: 1
+    CreateExercise:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [name, type, muscleGroup]
+          properties:
+            name:
+              $ref: '#/components/schemas/ExerciseNameInput'
+            type:
+              type: string
+              enum: [strength]
+            muscleGroup:
+              $ref: '#/components/schemas/MuscleGroup'
+        - type: object
+          additionalProperties: false
+          required: [name, type]
+          properties:
+            name:
+              $ref: '#/components/schemas/ExerciseNameInput'
+            type:
+              type: string
+              enum: [cardio]
+    Exercise:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [id, isPersonal, name, type, muscleGroup]
+          properties:
+            id:
+              $ref: '#/components/schemas/ExerciseId'
+            isPersonal:
+              type: boolean
+            name:
+              $ref: '#/components/schemas/ExerciseName'
+            type:
+              type: string
+              enum: [strength]
+            muscleGroup:
+              $ref: '#/components/schemas/MuscleGroup'
+        - type: object
+          additionalProperties: false
+          required: [id, isPersonal, name, type]
+          properties:
+            id:
+              $ref: '#/components/schemas/ExerciseId'
+            isPersonal:
+              type: boolean
+            name:
+              $ref: '#/components/schemas/ExerciseName'
+            type:
+              type: string
+              enum: [cardio]
     Email:
       type: string
       format: email
@@ -315,6 +516,18 @@ components:
           type: string
           enum: [invalid_request, invalid_code, unauthorized, forbidden, rate_limited, unavailable]
   responses:
+    ExerciseNotFound:
+      description: У пользователя нет личного упражнения с таким идентификатором
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code:
+                type: string
+                enum: [exercise_not_found]
     EndedSession:
       description: Сессия отсутствует, истекла или уже отозвана
       headers:

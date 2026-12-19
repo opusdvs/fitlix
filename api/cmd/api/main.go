@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	exercisehttp "github.com/opusdvs/fitlix/api/internal/exercises/adapters/http"
+	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
+	exerciseapp "github.com/opusdvs/fitlix/api/internal/exercises/application"
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
@@ -46,9 +49,16 @@ func main() {
 	default:
 		log.Fatal("invalid FITLIX_MAIL_MODE")
 	}
-	store := postgres.Store{DB: db}
+	catalogStore := exercisepg.Catalog{DB: db}
+	store := postgres.Store{DB: db, Exercises: catalogStore}
 	mux := httpapi.NewHandler(db.Ping)
-	authhttp.Handler{Origin: origin, Auth: application.Auth{Store: store, Mailer: sender, Key: key}}.Register(mux)
+	auth := authhttp.Handler{Origin: origin, Auth: application.Auth{Store: store, Mailer: sender, Key: key}}
+	auth.Register(mux)
+	exercises := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalogStore}}
+	mux.HandleFunc("GET /api/v1/exercises", auth.RequireSession(exercises.List))
+	mux.HandleFunc("POST /api/v1/exercises", auth.RequireSession(exercises.Create))
+	mux.HandleFunc("PUT /api/v1/exercises/{id}", auth.RequireSession(exercises.Update))
+	mux.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Delete))
 	go cleanup(store)
 	server := &http.Server{
 		Addr:              ":8080",

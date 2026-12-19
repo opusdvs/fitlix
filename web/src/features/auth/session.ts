@@ -6,12 +6,17 @@ import { fetchSession } from "./fetch-session";
 
 const cookieName = "__Host-fitlix_session";
 
-// Layouts persist during navigation. Each page checks again, sharing only this render's result.
-export const readSession = cache(async () => {
+export async function sessionHeaders() {
   const token = (await cookies()).get(cookieName)?.value;
   if (!token || !/^[A-Z2-7]+$/.test(token)) return null;
+  return { Cookie: cookieName + "=" + token };
+}
 
-  const session = await fetchSession(process.env.API_ORIGIN, { Cookie: cookieName + "=" + token });
+// Layouts persist during navigation. Each page checks again, sharing only this render's result.
+export const readSession = cache(async () => {
+  const headers = await sessionHeaders();
+  if (!headers) return null;
+  const session = await fetchSession(process.env.API_ORIGIN, headers);
   if (!session || session === "unavailable") return session;
   return { ...session, sessionKey: hash("sha256", session.csrfToken) };
 });

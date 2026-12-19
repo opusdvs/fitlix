@@ -110,7 +110,7 @@ func (a Auth) Session(ctx context.Context, token string) (Session, error) {
 	return Session{User: user, CSRFToken: base64.RawURLEncoding.EncodeToString(mac.Sum(nil))}, nil
 }
 
-func (a Auth) authorizeChange(ctx context.Context, token, csrf string) (domain.User, error) {
+func (a Auth) AuthorizeChange(ctx context.Context, token, csrf string) (domain.User, error) {
 	session, err := a.Session(ctx, token)
 	if err != nil {
 		return domain.User{}, err
@@ -122,7 +122,7 @@ func (a Auth) authorizeChange(ctx context.Context, token, csrf string) (domain.U
 }
 
 func (a Auth) Logout(ctx context.Context, token, csrf string) error {
-	if _, err := a.authorizeChange(ctx, token, csrf); err != nil {
+	if _, err := a.AuthorizeChange(ctx, token, csrf); err != nil {
 		return err
 	}
 	digest := sha256.Sum256([]byte(token))
@@ -130,7 +130,7 @@ func (a Auth) Logout(ctx context.Context, token, csrf string) error {
 }
 
 func (a Auth) UpdateProfile(ctx context.Context, token, csrf string, input *string) (domain.User, error) {
-	user, err := a.authorizeChange(ctx, token, csrf)
+	user, err := a.AuthorizeChange(ctx, token, csrf)
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -142,7 +142,7 @@ func (a Auth) UpdateProfile(ctx context.Context, token, csrf string, input *stri
 }
 
 func (a Auth) deletionTarget(ctx context.Context, token, csrf string) (domain.CodeTarget, error) {
-	user, err := a.authorizeChange(ctx, token, csrf)
+	user, err := a.AuthorizeChange(ctx, token, csrf)
 	if err != nil {
 		return domain.CodeTarget{}, err
 	}
