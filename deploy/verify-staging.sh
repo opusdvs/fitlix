@@ -13,11 +13,14 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 trap 'echo "Ошибка проверки в verify-staging.sh, строка $LINENO" >&2' ERR
 
-host=staging.fitlix.ru
-[[ $(getent ahostsv4 "$host" | awk '{print $1}' | sort -u) == "$ip" ]] || {
-    echo "Проверьте DNS для $host. Ожидается $ip." >&2
-    exit 1
-}
+app_host=staging.fitlix.ru
+mail_host=mailpit-staging.fitlix.ru
+for host in "$app_host" "$mail_host"; do
+    [[ $(getent ahostsv4 "$host" | awk '{print $1}' | sort -u) == "$ip" ]] || {
+        echo "Проверьте DNS для $host. Ожидается $ip." >&2
+        exit 1
+    }
+done
 
 production_state() {
     "${remote[@]}" 'sudo -n bash -s' <<'CHECK'
@@ -76,21 +79,37 @@ request() {
     } | curl -q --config - --silent --show-error --max-time 20 --output "$tmp/body" \
         --dump-header "$tmp/headers" --write-out '%{http_code}' "$@" "https://$host$path"
 }
+require_basic_auth() {
+    local path auth
+    for path in "$@"; do
+        for auth in none invalid; do
+            [[ $(request "$path" "$auth") == 401 ]]
+            grep -qi '^www-authenticate: Basic' "$tmp/headers"
+        done
+    done
+}
+
+host=$app_host
 [[ $(request / valid) == 200 ]]
 grep -q '<h1>Все сервисы доступны</h1>' "$tmp/body"
 grep -q 'Проверено на сервере' "$tmp/body"
 asset=$(grep -oE '/_next/static/[^" ?]+\.css' "$tmp/body" | sed -n '1p')
 [[ $asset =~ ^/_next/static/[a-zA-Z0-9._/-]+\.css$ && $asset != *..* ]]
-for path in / "$asset" /api/v1/health /healthz; do
-    for auth in none invalid; do
-        [[ $(request "$path" "$auth") == 401 ]]
-        grep -qi '^www-authenticate: Basic' "$tmp/headers"
-    done
-done
+require_basic_auth / "$asset" /api/v1/health /healthz
 [[ $(request "$asset" valid) == 200 ]]
 "${remote[@]}" "sudo -n cat /opt/fitlix/staging/static/current/${asset#/_next/static/}" | cmp - "$tmp/body"
 [[ $(request /api/v1/health valid) == 200 && $(<"$tmp/body") == '{"status":"ok"}' ]]
-for name in production.localhost fitlix.ru 127.0.0.1; do
+for name in production.localhost fitlix.ru 127.0.0.1 "$mail_host"; do
     [[ $(request / valid -H "Host: $name") == 421 ]]
 done
 echo 'HTTPS, Basic Auth, SSR, CSS, API и защита от подмены Host проверены.'
+
+host=$mail_host
+require_basic_auth / /dist/app.js /api/v1/messages
+[[ $(request / valid) == 200 ]]
+grep -q '<title>Mailpit</title>' "$tmp/body"
+[[ $(request /api/v1/messages valid) == 200 ]]
+grep -qi '^cache-control: no-store' "$tmp/headers"
+python3 -c 'import json, sys; sys.exit(not isinstance(json.load(sys.stdin)["messages"], list))' < "$tmp/body"
+[[ $(request / valid -H "Host: $app_host") == 421 ]]
+echo 'Доступ к интерфейсу и API Mailpit через HTTPS с паролем staging проверен.'

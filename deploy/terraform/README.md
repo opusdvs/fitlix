@@ -48,7 +48,7 @@ ssh-add -T ~/.ssh/id_ed25519.pub
 terraform plan -out=fitlix.tfplan
 ```
 
-Для первого запуска ожидаются семь новых ресурсов — VPS на Ubuntu 26.04 LTS, IPv4 в той же зоне `spb-3`, файрвол с политикой `DROP`, входящие правила TCP/22, TCP/443 и UDP/51820 и A-запись `staging.fitlix.ru`. При добавлении staging на подготовленный VPS ожидаются только правило TCP/443 и A-запись. Корневую запись `fitlix.ru` оставьте без изменений. Убедитесь, что план сохраняет существующие ресурсы. Применяйте только проверенный план.
+Для первого запуска ожидаются восемь новых ресурсов — VPS на Ubuntu 26.04 LTS, IPv4 в той же зоне `spb-3`, файрвол с политикой `DROP`, входящие правила TCP/22, TCP/443 и UDP/51820 и две A-записи для `staging.fitlix.ru` и `mailpit-staging.fitlix.ru`. Для подключения Mailpit к существующему staging ожидается только создание `twc_dns_rr.staging_mailpit`. Корневую запись `fitlix.ru` оставьте без изменений. Убедитесь, что план сохраняет существующие ресурсы. Применяйте только проверенный план.
 
 ```bash
 terraform apply fitlix.tfplan
@@ -69,8 +69,9 @@ terraform output -raw public_ipv4 && echo
 for ns in $(dig +short NS fitlix.ru); do
   echo "$ns"
   dig +short @"$ns" staging.fitlix.ru A
+  dig +short @"$ns" mailpit-staging.fitlix.ru A
 done
-getent ahostsv4 staging.fitlix.ru
+getent ahostsv4 staging.fitlix.ru mailpit-staging.fitlix.ru
 ```
 
 Обновление записей и истечение отрицательного кеша занимают время. Если в журнале Caddy появилась ошибка `NXDOMAIN`, дождитесь согласованных ответов DNS и автоматического повтора выпуска сертификата. Не пересоздавайте запись и VPS.

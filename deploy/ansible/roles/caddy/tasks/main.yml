@@ -14,7 +14,8 @@
     dest: /opt/fitlix/caddy/compose.yaml
     mode: "0644"
 
-- name: Проверить и установить Caddyfile
+- name: Проверить и установить основной Caddyfile при подготовке production
+  when: fitlix_env == 'production'
   vars:
     caddy_compose: "{{ lookup('ansible.builtin.file', playbook_dir + '/../caddy/compose.yaml') | from_yaml }}"
   ansible.builtin.copy:
@@ -84,7 +85,7 @@
     - name: Запустить Caddy и дождаться готовности
       ansible.builtin.command: >-
         docker compose --progress plain up -d --wait --wait-timeout 120
-        {{ '--force-recreate' if caddy_config.changed or caddy_staging.changed else '' }}
+        {{ '--force-recreate' if caddy_config is changed or caddy_staging is changed else '' }}
       args:
         chdir: /opt/fitlix/caddy
       register: caddy_up

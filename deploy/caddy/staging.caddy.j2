@@ -1,16 +1,23 @@
-staging.fitlix.ru {
+staging.fitlix.ru, mailpit-staging.fitlix.ru {
 	tls {
 		issuer acme {
 			disable_http_challenge
 		}
 	}
 
+	@mailpit host mailpit-staging.fitlix.ru
 	route {
 		basic_auth bcrypt {
 			staging {{ staging_password_hash }}
 		}
 		request_header -Authorization
 		request_header -Proxy-Authorization
+
+		handle @mailpit {
+			reverse_proxy mailpit:8025 {
+				header_down Cache-Control "no-store"
+			}
+		}
 
 		handle /api/* {
 			reverse_proxy fitlix-staging-api:8080
