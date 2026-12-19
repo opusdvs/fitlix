@@ -1,0 +1,112 @@
+.week,
+.month {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border-subtle);
+  padding: var(--space-16);
+}
+
+.month {
+  padding: var(--space-12);
+  gap: var(--space-4);
+}
+
+.week h2,
+.month h2 {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.month h2 {
+  text-align: center;
+  padding-block: var(--space-8);
+}
+
+.summary,
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.summary span {
+  color: var(--color-text-secondary);
+  font: var(--font-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 44px));
+  justify-content: space-between;
+  justify-items: center;
+  row-gap: var(--space-4);
+}
+
+.days span {
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+  color: var(--color-text-secondary);
+}
+
+.week .days {
+  row-gap: 6px;
+}
+
+.total {
+  padding: var(--space-12) var(--space-8) var(--space-4);
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.total strong {
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  color: var(--color-brand-ink);
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  color: var(--color-brand-action);
+  background: var(--color-bg-soft);
+  border-radius: var(--radius-field);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.open::after {
+  content: "";
+  width: 18px;
+  height: 18px;
+  background: url("./chevron-right.svg") center no-repeat;
+}
+
+@media (hover: hover) {
+  .open:hover {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+}
+
+@media (min-width: 1024px) {
+  .week,
+  .month {
+    padding: var(--space-24);
+    gap: var(--space-16);
+  }
+
+  .month .days {
+    row-gap: var(--space-12);
+  }
+}

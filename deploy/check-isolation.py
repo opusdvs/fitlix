@@ -51,6 +51,7 @@ stage = root / "staging"
 project = "fitlix-staging"
 app = project + "_app"
 db = project + "_database"
+mail = project + "_mail"
 volume = project + "_postgres_data"
 prod_db = "fitlix-production_database"
 require(sys.argv[1:] in (["--check"], ["--reset-test-db"]), "Неизвестный режим")
@@ -75,19 +76,26 @@ check_db_access(prod, prod_ip, "open")
 def passwords(directory):
     path = directory / ".env"
     require(path.stat().st_uid == 0 and path.stat().st_mode & 0o777 == 0o600, "Права .env")
-    values = dict(line.split("=", 1) for line in path.read_text().splitlines())
+    values = dict(line.split("=", 1) for line in path.read_text().splitlines()
+                  if "=" in line and not line.lstrip().startswith("#"))
     keys = ["POSTGRES_PASSWORD", "FITLIX_DB_PASSWORD"]
     # До первого обновления production там остаётся исходная пара секретов.
     if directory == stage or "FITLIX_MIGRATOR_PASSWORD" in values:
         keys.append("FITLIX_MIGRATOR_PASSWORD")
+    if directory == stage or "FITLIX_CODE_KEY" in values:
+        keys.append("FITLIX_CODE_KEY")
     secrets = {key: values[key] for key in keys}
-    require(len(set(secrets.values())) == len(keys) and all(secrets.values()), "Проверьте пароли БД")
+    require(len(set(secrets.values())) == len(keys) and all(secrets.values()), "Проверьте секреты стенда")
+    if directory == stage:
+        require(not values.get("SMTP_PASSWORD"), "На staging не нужен пароль SMTP")
+    if values.get("SMTP_PASSWORD"):
+        secrets["SMTP_PASSWORD"] = values["SMTP_PASSWORD"]
     return secrets
 
 
 protected = set(passwords(root / "production").values())
 stage_secrets = passwords(stage)
-require(protected.isdisjoint(stage_secrets.values()), "Пароли БД должны быть разными")
+require(protected.isdisjoint(stage_secrets.values()), "Секреты стендов должны быть разными")
 
 # Одноразовый контейнер уже удалён. Проверяем его итоговую конфигурацию без вывода секретов.
 services = json.loads(run(
@@ -102,7 +110,8 @@ require(set(job["networks"]) == {"database"} and not job.get("ports") and
 require(job["environment"]["PGUSER"] == "fitlix_migrator" and
         job["environment"]["PGPASSWORD"] == stage_secrets["FITLIX_MIGRATOR_PASSWORD"] and
         all(secret not in str(job) for secret in protected | {stage_secrets["POSTGRES_PASSWORD"],
-                                                             stage_secrets["FITLIX_DB_PASSWORD"]}),
+                                                             stage_secrets["FITLIX_DB_PASSWORD"],
+                                                             stage_secrets["FITLIX_CODE_KEY"]}),
         "Проверьте доступ мигратора")
 
 for target in [root / "production/.env", root / "caddy/.env", stage / ".env",
@@ -110,8 +119,16 @@ for target in [root / "production/.env", root / "caddy/.env", stage / ".env",
     rc = subprocess.run(["runuser", "-u", project, "--", "test", "-r", target]).returncode
     require(rc == 1, f"Проверьте права на {target}")
 
+require(inspect(mail)["Internal"], "Сеть почты не закрыта")
+inbox = inspect("fitlix-staging-mailpit-1")
+require(set(inbox["NetworkSettings"]["Networks"]) == {mail} and
+        not inbox["HostConfig"]["PortBindings"] and inbox["State"]["Health"]["Status"] == "healthy" and
+        inbox["HostConfig"]["Memory"] == 64 * 2**20 and inbox["HostConfig"]["NanoCpus"] == 100 * 10**6 and
+        not inbox["Mounts"] and all(secret not in str(inbox["Config"])
+                                   for secret in protected | set(stage_secrets.values())),
+        "Проверьте изоляцию и лимиты Mailpit")
 for service, networks, cpu, memory in [
-    ("web", {app}, 300, 384), ("api", {app, db}, 100, 128), ("postgres", {db}, 200, 256)
+    ("web", {app}, 300, 384), ("api", {app, db, mail}, 100, 128), ("postgres", {db}, 200, 256)
 ]:
     obj = inspect(f"{project}-{service}-1")
     require(obj["Config"]["Labels"]["com.docker.compose.project"] == project, service)
@@ -128,7 +145,9 @@ for service, networks, cpu, memory in [
             env = dict(item.split("=", 1) for item in config["Env"])
             require(env["PGUSER"] == "fitlix" and env["PGPASSWORD"] == stage_secrets["FITLIX_DB_PASSWORD"],
                     "Неверная роль или пароль API")
-            allowed.add(env["PGPASSWORD"])
+            require(env["FITLIX_MAIL_MODE"] == "capture" and not env.get("SMTP_PASSWORD") and
+                    env["FITLIX_CODE_KEY"] == stage_secrets["FITLIX_CODE_KEY"], "Настройки почты staging")
+            allowed.update((env["PGPASSWORD"], env["FITLIX_CODE_KEY"]))
         require(all(secret not in str(config) for secret in set(stage_secrets.values()) - allowed), service)
     for mount in obj["Mounts"]:
         require(service == "postgres" and (mount.get("Name") == volume or

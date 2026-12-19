@@ -11,7 +11,8 @@ cp caddy/compose.yaml compose.caddy.yaml
 cp caddy/Caddyfile .
 mkdir -p static/current
 bash init-env.sh "$project"
-export FITLIX_PROJECT="$project" FITLIX_PROXY_PORT=''
+unset SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASSWORD SMTP_FROM
+export FITLIX_MAIL_MODE=capture FITLIX_PROJECT="$project" FITLIX_PROXY_PORT=''
 export FITLIX_WEB_IMAGE="$project-web:test" FITLIX_API_IMAGE="$project-api:test"
 stack=(docker compose -p "$project" -f compose.yaml -f compose.app.yaml -f compose.caddy.yaml)
 

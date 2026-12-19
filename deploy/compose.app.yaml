@@ -19,6 +19,14 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: fitlix
+      FITLIX_ORIGIN: ${FITLIX_ORIGIN:-https://fitlix.ru}
+      FITLIX_CODE_KEY: ${FITLIX_CODE_KEY:?}
+      FITLIX_MAIL_MODE: ${FITLIX_MAIL_MODE:-smtp}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       PGPASSWORD: ${FITLIX_DB_PASSWORD:?}
       PGDATABASE: fitlix
       PGSSLMODE: disable

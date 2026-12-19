@@ -1,6 +1,6 @@
 # Staging и production на VPS
 
-[Staging](https://staging.fitlix.ru) доступен через HTTPS по паролю. В проекте `fitlix-staging` работают Next.js, Go API и PostgreSQL. В `fitlix-production` до первого релиза запущен только PostgreSQL. Отдельный проект `fitlix-caddy` обслуживает оба стенда. Публичный домен production подключаем в M8.
+[Staging](https://staging.fitlix.ru) доступен через HTTPS по паролю. В проекте `fitlix-staging` работают Next.js, Go API, PostgreSQL и Mailpit. В `fitlix-production` до первого релиза запущен только PostgreSQL. Отдельный проект `fitlix-caddy` обслуживает оба стенда. Публичный домен production подключаем в M8.
 
 | Каталог на VPS | Содержимое |
 |---|---|
@@ -25,6 +25,22 @@ ansible-playbook -i "$ip," production.yml
 Ansible устанавливает недостающие пакеты. Обновление установленных версий планируйте отдельно с учётом возможного перезапуска Docker. Для журналов новых контейнеров установлен драйвер `local` с ротацией до трёх файлов по 10 МБ. Команды Docker выполняются через `sudo`.
 
 [Роль stack](ansible/roles/stack/tasks/main.yml) создаёт конфигурацию стенда, учётные данные и сеть приложений. [Роль production](ansible/roles/production/tasks/main.yml) запускает PostgreSQL. [Роль caddy](ansible/roles/caddy/tasks/main.yml) проверяет маршруты и запускает общий прокси. При повторном запуске она учитывает установленный на VPS файл `compose.override.yaml` для staging. Версии PostgreSQL и Caddy закреплены по digest. При повторном запуске без правок ожидаются `changed=0`, `unreachable=0`, `failed=0`.
+
+## Настройка входа для production
+
+Перед первой выкаткой версии с авторизацией обновите конфигурацию стенда через `production.yml`. [init-env.sh](init-env.sh) добавляет в закрытый `.env` отдельный случайный ключ `FITLIX_CODE_KEY` для HMAC одноразовых кодов. При повторном запуске ключ сохраняется. Его замена аннулирует неподтверждённые коды, действующие сессии сохраняются.
+
+Перед запуском приложений добавьте параметры внешнего почтового сервиса в `/opt/fitlix/production/.env` через `sudoedit` на VPS. Сохраните владельца `root:root` и права `0600`. Укажите по одной переменной на строку. Для паролей со знаками `$` и `#` используйте одинарные кавычки Compose.
+
+| Переменная | Значение |
+|---|---|
+| `FITLIX_ORIGIN` | Точный публичный HTTPS-адрес без пути и завершающего слеша. По умолчанию `https://fitlix.ru` |
+| `SMTP_HOST` | Имя SMTP-сервера из его сертификата |
+| `SMTP_PORT` | По умолчанию `587` с обязательным STARTTLS. Для TLS с начала соединения укажите `465` |
+| `SMTP_USER`, `SMTP_PASSWORD` | Учётная запись SMTP для AUTH PLAIN внутри TLS |
+| `SMTP_FROM` | Подтверждённый у провайдера адрес отправителя без отображаемого имени |
+
+В production режим отправки по умолчанию — `smtp`. Без параметров провайдера API завершит запуск с ошибкой. Сетевой сбой почты во время работы вернёт `503` при запросе кода. Проверка сессий и доступ к дневнику продолжат работать. Не копируйте секреты production на другие стенды.
 
 ## Проверка VPS
 
@@ -64,6 +80,20 @@ ssh "${options[@]}" "fitlix-admin@$ip" '
 ## Staging
 
 Откройте **[https://staging.fitlix.ru](https://staging.fitlix.ru)**. Логин — `staging`. Пароль хранится на `work` в `~/.config/fitlix/staging/password` с правами `0600`. Для просмотра в личном терминале выполните `cat ~/.config/fitlix/staging/password`. Вводите пароль в диалоге браузера. Caddy получает bcrypt-хеш. Для проверки выкатки Ansible также устанавливает пароль в закрытый файл `/opt/fitlix/staging/proxy-password` с правами `root:root 0600`. Не включайте пароль в URL, логи и команды с аргументами.
+
+### Получение кода на staging
+
+До первой выкатки API с авторизацией выполните `staging.yml` из раздела ниже. Для уже подготовленного стенда пропустите `prepare-staging.sh --init`. Ansible добавит собственный ключ `FITLIX_CODE_KEY`, загрузит закреплённый образ Mailpit и запустит его в закрытой сети `fitlix-staging_mail`. К этой сети из приложений подключён только API. Лимиты Mailpit — 0,10 CPU и 64 МиБ.
+
+После входа через Basic Auth откройте [форму Fitlix](https://staging.fitlix.ru/login) и запросите код на тестовый адрес. Для просмотра письма администратор может открыть SSH-туннель с `work` на внутренний IP Mailpit. Используйте `ip` и `options` из [инструкции Ansible](ansible/README.md#подготовка-на-work).
+
+```bash
+inbox=$(ssh "${options[@]}" "fitlix-admin@$ip" \
+  "sudo -n docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' fitlix-staging-mailpit-1")
+ssh "${options[@]}" -N -o ExitOnForwardFailure=yes -L "127.0.0.1:18025:$inbox:8025" "fitlix-admin@$ip"
+```
+
+Пока туннель открыт, перейдите на [локальный интерфейс почты staging](http://127.0.0.1:18025). После проверки закройте туннель нажатием Ctrl+C. Mailpit хранит до 100 последних писем в течение часа. Внешняя доставка отключена.
 
 ### Первая установка и обновление
 

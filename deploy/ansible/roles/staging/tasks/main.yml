@@ -85,10 +85,20 @@
       fitlix-staging ALL=(root) NOPASSWD: /usr/local/sbin/fitlix-update-staging ""
     validate: /usr/sbin/visudo -cf %s
 
+- name: Подготовить почтовый перехватчик перед запуском без скачивания образов
+  ansible.builtin.command: >-
+    docker compose --env-file .env --env-file images.env
+    -f compose.yaml -f compose.app.yaml -f compose.staging.yaml pull --policy missing mailpit
+  args:
+    chdir: /opt/fitlix/staging
+  when: not ansible_check_mode
+  register: staging_mail
+  changed_when: staging_mail.stderr is search('Pulled')
+
 - name: Запустить сервисы и обновить статику
   ansible.builtin.command: /usr/local/sbin/fitlix-update-staging
   when: not ansible_check_mode
   register: staging_up
   changed_when: >-
-    staging_up.stderr is search('fitlix-staging-(postgres|api|web)-1 (Created|Recreated|Started)')
+    staging_up.stderr is search('fitlix-staging-(postgres|api|web|mailpit)-1 (Created|Recreated|Started)')
     or 'обновлена' in staging_up.stdout or 'OK    up ' in staging_up.stdout

@@ -7,17 +7,20 @@ project=${1:?Укажите имя проекта Compose}
 if [[ -e .env ]]; then
     [[ ${2-} == --ensure && -f .env && ! -L .env ]]
     grep -Fxq "COMPOSE_PROJECT_NAME=$project" .env
-    if grep -q '^FITLIX_MIGRATOR_PASSWORD=' .env; then
-        grep -Eq '^FITLIX_MIGRATOR_PASSWORD=[0-9a-f]{64}$' .env
-        exit
-    fi
-    # Дополняем только исходную пару секретов. Пароли в кластере не меняем.
-    grep -Eq '^POSTGRES_PASSWORD=[0-9a-f]{64}$' .env
-    grep -Eq '^FITLIX_DB_PASSWORD=[0-9a-f]{64}$' .env
     tmp=$(mktemp .env.XXXXXXXX)
     trap 'rm -f "$tmp"' EXIT
     cat .env > "$tmp"
-    openssl rand -hex 32 | sed 's/^/FITLIX_MIGRATOR_PASSWORD=/' >> "$tmp"
+    for key in FITLIX_MIGRATOR_PASSWORD FITLIX_CODE_KEY; do
+        if grep -q "^${key}=" .env; then
+            grep -Eq "^${key}=[0-9a-f]{64}$" .env
+        else
+            grep -Eq '^POSTGRES_PASSWORD=[0-9a-f]{64}$' .env
+            grep -Eq '^FITLIX_DB_PASSWORD=[0-9a-f]{64}$' .env
+            secret=$(openssl rand -hex 32)
+            printf '%s=%s\n' "$key" "$secret" >> "$tmp"
+        fi
+    done
+    if cmp -s .env "$tmp"; then exit; fi
     mv -T "$tmp" .env
     echo changed
     exit
@@ -33,11 +36,13 @@ trap 'rm -f "$tmp"' EXIT
 admin_password=$(openssl rand -hex 32)
 app_password=$(openssl rand -hex 32)
 migrator_password=$(openssl rand -hex 32)
+code_key=$(openssl rand -hex 32)
 {
     printf 'COMPOSE_PROJECT_NAME=%s\n' "$project"
     printf 'POSTGRES_PASSWORD=%s\n' "$admin_password"
     printf 'FITLIX_DB_PASSWORD=%s\n' "$app_password"
     printf 'FITLIX_MIGRATOR_PASSWORD=%s\n' "$migrator_password"
+    printf 'FITLIX_CODE_KEY=%s\n' "$code_key"
 } > "$tmp"
 ln "$tmp" .env
 echo changed

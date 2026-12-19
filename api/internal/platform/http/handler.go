@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func NewHandler(ping func(context.Context) error) http.Handler {
+func NewHandler(ping func(context.Context) error) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

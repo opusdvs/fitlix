@@ -1,4 +1,4 @@
-# Применяется вместе с compose.yaml и compose.app.yaml только в fitlix-staging.
+# Настройки staging. Временный проект CI использует ту же конфигурацию Mailpit.
 services:
   migrate:
     cpus: 0.10
@@ -7,8 +7,36 @@ services:
     cpus: 0.30
     mem_limit: 384m
   api:
+    environment:
+      FITLIX_ORIGIN: https://staging.fitlix.ru
+      FITLIX_MAIL_MODE: capture
+      SMTP_HOST: ""
+      SMTP_PORT: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: ""
+    networks:
+      mail:
     cpus: 0.10
     mem_limit: 128m
   postgres:
     cpus: 0.20
     mem_limit: 256m
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    restart: unless-stopped
+    networks: [mail]
+    cpus: 0.10
+    mem_limit: 64m
+    environment:
+      MP_MAX_MESSAGES: 100
+      MP_MAX_AGE: 1h
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 15s
+      start_period: 10s
+      start_interval: 2s
+
+networks:
+  mail:
+    internal: true

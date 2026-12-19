@@ -1,0 +1,63 @@
+:root {
+  --color-bg-canvas: #f3f6f4;
+  --color-bg-surface: #fff;
+  --color-bg-soft: #e8f0ec;
+  --color-bg-hero: #143d35;
+  --color-text-primary: #162e29;
+  --color-text-secondary: #536d63;
+  --color-text-hero: #fff;
+  --color-text-meta: #c0d9cf;
+  --color-brand-action: #143d35;
+  --color-brand-on-action: #fff;
+  --color-brand-highlight: #bcf974;
+  --color-brand-on-highlight: #143d35;
+  --color-brand-tint: #e4f8e9;
+  --color-brand-ink: #116344;
+  --color-border-subtle: #d7e3dc;
+  --color-border-input: #80988d;
+  --color-state-success: #13744c;
+  --color-state-on-success: #fff;
+  --color-state-success-bg: #e4f8e9;
+  --color-state-error: #b43926;
+  --color-state-error-bg: #ffefeb;
+
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+  --font-title: 800 1.75rem / 2.25rem var(--font-sans);
+  --tracking-title: -0.0625rem;
+  --font-section: 800 1.1875rem / 1.625rem var(--font-sans);
+  --tracking-section: -0.0375rem;
+  --font-number: 800 1.125rem / 1.5rem var(--font-sans);
+  --tracking-number: -0.35px;
+  --font-body: 500 1rem / 1.5rem var(--font-sans);
+  --tracking-body: -0.3px;
+  --font-button: 800 1rem / 1.5rem var(--font-sans);
+  --tracking-button: -0.38px;
+  --font-label: 700 0.875rem / 1.25rem var(--font-sans);
+  --tracking-label: -0.26px;
+  --font-small: 600 0.8125rem / 1.125rem var(--font-sans);
+  --tracking-small: -0.13px;
+  --font-caption: 700 0.75rem / 1rem var(--font-sans);
+  --tracking-caption: 0;
+  --font-meta: 500 0.75rem / 1rem var(--font-mono);
+  --tracking-meta: 0.3px;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-56: 56px;
+  --space-64: 64px;
+
+  --radius-control: 14px;
+  --radius-field: 10px;
+  --radius-card: 20px;
+  --radius-check: 24px;
+  --radius-pill: 24px;
+}
