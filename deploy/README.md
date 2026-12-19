@@ -24,7 +24,7 @@ ansible-playbook -i "$ip," production.yml
 
 Ansible устанавливает недостающие пакеты. Обновление установленных версий планируйте отдельно с учётом возможного перезапуска Docker. Для журналов новых контейнеров установлен драйвер `local` с ротацией до трёх файлов по 10 МБ. Команды Docker выполняются через `sudo`.
 
-[Роль stack](ansible/roles/stack/tasks/main.yml) создаёт конфигурацию стенда, учётные данные и сеть приложений. [Роль production](ansible/roles/production/tasks/main.yml) запускает PostgreSQL. [Роль caddy](ansible/roles/caddy/tasks/main.yml) проверяет маршруты и запускает общий прокси. При повторном запуске она учитывает установленный на VPS файл `compose.override.yaml` для staging. Версии PostgreSQL и Caddy закреплены по digest. При повторном запуске без правок ожидаются `changed=0`, `unreachable=0`, `failed=0`.
+[Роль stack](ansible/roles/stack/tasks/main.yml) создаёт конфигурацию стенда, учётные данные и сеть приложений. [Роль production](ansible/roles/production/tasks/main.yml) запускает PostgreSQL. [Роль caddy](ansible/roles/caddy/tasks/main.yml) проверяет маршруты и запускает общий прокси. Основной `Caddyfile` обновляется через `production.yml`. При повторном запуске роль учитывает установленный на VPS файл `compose.override.yaml` для staging. Версии PostgreSQL и Caddy закреплены по digest. При повторном запуске без правок ожидаются `changed=0`, `unreachable=0`, `failed=0`.
 
 ## Настройка входа для production
 
@@ -83,21 +83,17 @@ ssh "${options[@]}" "fitlix-admin@$ip" '
 
 ### Получение кода на staging
 
-До первой выкатки API с авторизацией выполните `staging.yml` из раздела ниже. Для уже подготовленного стенда пропустите `prepare-staging.sh --init`. Ansible добавит собственный ключ `FITLIX_CODE_KEY`, загрузит закреплённый образ Mailpit и запустит его в закрытой сети `fitlix-staging_mail`. К этой сети из приложений подключён только API. Лимиты Mailpit — 0,10 CPU и 64 МиБ.
+1. Откройте [форму входа](https://staging.fitlix.ru/login) и запросите код на тестовый адрес.
+2. Перейдите в [Mailpit на staging](https://mailpit-staging.fitlix.ru/). В диалоге браузера введите логин `staging` и тот же пароль, что и для дневника. SSH-туннель не нужен.
+3. Найдите письмо по адресу получателя и введите шесть цифр в форме Fitlix.
 
-После входа через Basic Auth откройте [форму Fitlix](https://staging.fitlix.ru/login) и запросите код на тестовый адрес. Для просмотра письма администратор может открыть SSH-туннель с `work` на внутренний IP Mailpit. Используйте `ip` и `options` из [инструкции Ansible](ansible/README.md#подготовка-на-work).
+**Почтовый ящик общий.** Всем, кто знает пароль staging, доступны письма с кодами входа и удаления аккаунтов. Используйте только тестовые данные. Mailpit хранит до 100 последних писем в течение часа. Внешняя доставка отключена.
 
-```bash
-inbox=$(ssh "${options[@]}" "fitlix-admin@$ip" \
-  "sudo -n docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' fitlix-staging-mailpit-1")
-ssh "${options[@]}" -N -o ExitOnForwardFailure=yes -L "127.0.0.1:18025:$inbox:8025" "fitlix-admin@$ip"
-```
-
-Пока туннель открыт, перейдите на [локальный интерфейс почты staging](http://127.0.0.1:18025). После проверки закройте туннель нажатием Ctrl+C. Mailpit хранит до 100 последних писем в течение часа. Внешняя доставка отключена.
+До первой выкатки API с авторизацией выполните `staging.yml` из раздела ниже. Для уже подготовленного стенда пропустите `prepare-staging.sh --init`. Ansible добавит ключ `FITLIX_CODE_KEY` и запустит Mailpit в закрытой сети `fitlix-staging_mail`. В этой сети API отправляет письма на `mailpit:1025`, а Caddy направляет HTTPS-запросы к интерфейсу и API почты на `mailpit:8025`. Оба порта доступны только внутри сети Docker. Лимиты Mailpit — 0,10 CPU и 64 МиБ.
 
 ### Первая установка и обновление
 
-Сначала подготовьте production по инструкции выше и [проверьте DNS](terraform/README.md#dns-для-staging). Caddy получает сертификат через [TLS-ALPN-01](https://caddyserver.com/docs/automatic-https#tls-alpn-challenge) на TCP/443. Порт 80 в облачном файрволе закрыт. Веб-клиент, статика и API требуют [Basic Auth](https://caddyserver.com/docs/caddyfile/directives/basic_auth). После проверки Caddy удаляет `Authorization` и `Proxy-Authorization` перед передачей запросов приложениям.
+Сначала подготовьте production по инструкции выше и [проверьте DNS](terraform/README.md#dns-для-staging). Caddy получает сертификаты для обоих поддоменов через [TLS-ALPN-01](https://caddyserver.com/docs/automatic-https#tls-alpn-challenge) на TCP/443. Порт 80 в облачном файрволе закрыт. Дневник и Mailpit, включая их статику и API, требуют [Basic Auth](https://caddyserver.com/docs/caddyfile/directives/basic_auth). После проверки Caddy удаляет `Authorization` и `Proxy-Authorization` перед передачей запросов приложениям.
 
 Из корня репозитория на `work` с [подготовленным SSH-агентом](ansible/README.md#подготовка-на-work) выполните следующие команды.
 
@@ -116,14 +112,14 @@ ip=$(terraform -chdir=deploy/terraform output -raw public_ipv4)
 - При первой установке [prepare-staging.sh](prepare-staging.sh) создаёт закрытый каталог на `work`, случайный пароль, хеш и ключ Ed25519. Для начальной установки сценарий собирает оба production-образа для `linux/amd64`, присваивает теги по идентификаторам образов и передаёт недостающие образы по SSH. Ansible использует локальный `images.env` только при первой установке. Дальше версию выбирает GitHub Actions.
 - [Сценарий Ansible](ansible/staging.yml) устанавливает файлы от имени root. [Команда обновления](update-staging.sh) под блокировкой запускает только `fitlix-staging` и меняет ссылку `static/current` после копирования статики из образа Next.js. Параметры образов, конфигурацию и доступ к общему Caddy контролирует администратор.
 - Ключ `~/.config/fitlix/staging/id_ed25519` разрешает пользователю `fitlix-staging` только команду `deploy-staging` без аргументов. Порт 22 остаётся доступен только с `work`. Не используйте для выкатки ключ администратора. Внутри WireGuard CI использует отдельный SSH-сервис и ключ.
-- Caddy подключён к сетям `fitlix-staging_app` и `fitlix-production_app`. Он направляет запросы staging к `fitlix-staging-web:3000` и `fitlix-staging-api:8080`. Внутри staging API и PostgreSQL соединяет закрытая сеть `fitlix-staging_database`. Одноразовый контейнер `migrate` подключается только к этой сети. В production свои сеть БД и том.
+- Caddy подключён к сетям `fitlix-staging_app`, `fitlix-staging_mail` и `fitlix-production_app`. Он направляет запросы staging к `fitlix-staging-web:3000` и `fitlix-staging-api:8080`. Внутри staging API и PostgreSQL соединяет закрытая сеть `fitlix-staging_database`. Одноразовый контейнер `migrate` подключается только к этой сети. В production свои сеть БД и том.
 - Лимиты staging для Next.js, API и PostgreSQL составляют соответственно 0,30 CPU и 384 МиБ, 0,10 CPU и 128 МиБ, 0,20 CPU и 256 МиБ. Контролируйте использование диска через `df -h /`, `sudo docker system df` и `sudo du -sh /opt/fitlix/staging/static/*`. Удаляйте только проверенные неиспользуемые версии статики и образы staging.
 
 ### Проверка доступа и изоляции
 
 [verify-staging.sh](verify-staging.sh) сверяет DNS, повторяет обновление с ограниченным ключом, сравнивает историю миграций до и после, проверяет отказы для других команд и входа администратором. [Проверка на VPS](check-isolation.py) сверяет схемы модулей, права API, сети, тома, секреты и лимиты. Она пробует подключиться к PostgreSQL из сетевых пространств контейнеров и проверяет запрет доступа к локальному маршруту production. Проверка не выводит значения секретов.
 
-Без пароля и с неверным паролем страница, CSS и API должны вернуть `401`. С паролем ожидаются страница «Все сервисы доступны», CSS из текущей сборки и `200` с `{"status":"ok"}` для `GET /api/v1/health`. При подмене `Host` ожидается `421`. На компьютере и смартфоне откройте страницу и нажмите «Проверить ещё раз». Под заголовком должна появиться отметка времени проверки из браузера.
+Без пароля и с неверным паролем оба поддомена должны вернуть `401` для страниц, статики и API. С паролем проверьте интерфейс Mailpit и ответ `GET /api/v1/messages` со списком писем. В дневнике ожидаются страница «Все сервисы доступны», CSS из текущей сборки и `200` с `{"status":"ok"}` для `GET /api/v1/health`. При подмене `Host` ожидается `421`. На компьютере и смартфоне откройте страницу и нажмите «Проверить ещё раз». Под заголовком должна появиться отметка времени проверки из браузера.
 
 **Полный сброс удаляет все данные staging** и временно останавливает его приложения. Используйте только синтетические данные. Для проверки сброса выполните отдельно из корня репозитория на `work` следующую команду.
 

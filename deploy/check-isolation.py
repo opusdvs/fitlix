@@ -68,7 +68,7 @@ test_ip = pg["NetworkSettings"]["Networks"][db]["IPAddress"]
 require(prod_ip and test_ip and prod_ip != test_ip, "Проверьте сети БД")
 require(inspect(db)["Internal"] and inspect(prod_db)["Internal"], "Сеть БД не закрыта")
 proxy_networks = inspect("fitlix-caddy-caddy-1")["NetworkSettings"]["Networks"]
-require(set(proxy_networks) == {app, "fitlix-production_app"}, "Неверные сети Caddy")
+require(set(proxy_networks) == {app, mail, "fitlix-production_app"}, "Неверные сети Caddy")
 proxy = proxy_networks[app]["IPAddress"]
 check_db_access(prod, prod_ip, "open")
 
@@ -119,7 +119,11 @@ for target in [root / "production/.env", root / "caddy/.env", stage / ".env",
     rc = subprocess.run(["runuser", "-u", project, "--", "test", "-r", target]).returncode
     require(rc == 1, f"Проверьте права на {target}")
 
-require(inspect(mail)["Internal"], "Сеть почты не закрыта")
+mail_network = inspect(mail)
+require(mail_network["Internal"] and
+        {c["Name"] for c in mail_network["Containers"].values()} ==
+        {"fitlix-caddy-caddy-1", "fitlix-staging-api-1", "fitlix-staging-mailpit-1"},
+        "Проверьте изоляцию сети почты staging")
 inbox = inspect("fitlix-staging-mailpit-1")
 require(set(inbox["NetworkSettings"]["Networks"]) == {mail} and
         not inbox["HostConfig"]["PortBindings"] and inbox["State"]["Health"]["Status"] == "healthy" and

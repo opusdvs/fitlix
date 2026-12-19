@@ -3,7 +3,7 @@ services:
   caddy:
     ports:
       - "443:443/tcp"
-    networks: [staging]
+    networks: [staging, staging_mail]
     volumes:
       - ./sites:/etc/caddy/sites:ro
       - /opt/fitlix/staging/static:/srv/staging:ro
@@ -12,3 +12,6 @@ networks:
   staging:
     external: true
     name: fitlix-staging_app
+  staging_mail:
+    external: true
+    name: fitlix-staging_mail
