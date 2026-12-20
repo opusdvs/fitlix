@@ -65,6 +65,7 @@ func main() {
 	mux.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Delete))
 	workouts := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: workoutStore}}
 	mux.HandleFunc("POST /api/v1/workouts", auth.RequireSession(workouts.Start))
+	mux.HandleFunc("GET /api/v1/workouts/calendar", auth.RequireSession(workouts.Calendar))
 	mux.HandleFunc("GET /api/v1/workouts/active", auth.RequireSession(workouts.Active))
 	go cleanup(store)
 	server := &http.Server{

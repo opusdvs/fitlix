@@ -199,14 +199,34 @@ button.day,
   color: var(--color-brand-ink);
 }
 
-.day[data-marked="true"]::after {
+.day[data-marked="true"]::after,
+.day[data-planned="true"]::before {
   content: "";
   position: absolute;
-  bottom: 5px;
+  left: 50%;
+  bottom: 7px;
+  transform: translate(-50%, 50%);
+  border-radius: 50%;
+}
+
+.day[data-marked="true"]::after {
   width: var(--space-4);
   height: var(--space-4);
-  border-radius: 50%;
   background: currentColor;
+}
+
+.day[data-planned="true"]::before {
+  width: 6px;
+  height: 6px;
+  border: 1.5px solid currentColor;
+}
+
+.day[data-marked="true"][data-planned="true"]::after {
+  left: calc(50% - 5px);
+}
+
+.day[data-marked="true"][data-planned="true"]::before {
+  left: calc(50% + 4px);
 }
 
 .day[aria-current="date"] {

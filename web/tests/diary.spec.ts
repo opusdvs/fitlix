@@ -159,6 +159,107 @@ test("keyboard navigation and the local calendar at a UTC month boundary", async
   await expect(page.getByRole("heading", { name: "1 марта, пятница" })).toBeVisible();
 });
 
+const calendarURL = (url: URL) => url.pathname === "/api/v1/workouts/calendar";
+
+test("calendar counts every record and announces both kinds on the same day", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T10:00:00Z"));
+  const requests: string[] = [];
+  await page.route(calendarURL, async (route) => {
+    requests.push(new URL(route.request().url()).search);
+    await route.fulfill({
+      json: {
+        month: "2026-12",
+        completedCount: 3,
+        plannedCount: 4,
+        days: [
+          { date: "2026-12-19", completedCount: 1, plannedCount: 0 },
+          { date: "2026-12-21", completedCount: 2, plannedCount: 2 },
+          { date: "2026-12-22", completedCount: 0, plannedCount: 2 },
+        ],
+      },
+    });
+  });
+  await page.goto("/app/calendar");
+  const main = page.getByRole("main");
+  const total = main.getByText("3 занятия · 4 плана", { exact: true });
+  const today = main.locator('[aria-current="date"]');
+  await expect(total).toBeVisible();
+  await expect(today).toHaveAccessibleName(/21 декабря 2026.*завершено 2 занятия, 2 плана/);
+  await expect(today).toHaveAttribute("aria-pressed", "true");
+  await expect(today).toHaveAttribute("data-marked", "true");
+  await expect(today).toHaveAttribute("data-planned", "true");
+  await expect(main.getByText(/Завершено 2 занятия, 2 плана/)).toBeVisible();
+  const completed = main.getByRole("button", { name: /19 декабря.*завершено 1 занятие/ });
+  await expect(completed).toHaveAttribute("data-marked", "true");
+  await expect(completed).toHaveAttribute("data-planned", "false");
+  const planned = main.getByRole("button", { name: /22 декабря.*будущая дата, 2 плана/ });
+  await expect(planned).toHaveAttribute("data-marked", "false");
+  await expect(planned).toHaveAttribute("data-planned", "true");
+  for (const width of [320, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(total).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await planned.click();
+  await expect(main.getByText(/2 плана.*будущая дата/)).toBeVisible();
+  await expect(main.getByRole("button", { name: /^Начать/ })).toHaveCount(0);
+  await main.getByRole("button", { name: /20 декабря.*нет тренировок/ }).click();
+  await expect(main.getByText("На этот день записей нет.")).toBeVisible();
+  await expect(total).toBeVisible();
+  expect(requests).toEqual(["?month=2026-12"]);
+});
+
+test("calendar ignores late months and retries without reporting an empty month", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T10:00:00Z"));
+  const pending = Promise.withResolvers<void>();
+  const sent = Promise.withResolvers<void>();
+  let attempts = 0;
+  await page.route(calendarURL, async (route) => {
+    const month = new URL(route.request().url()).searchParams.get("month");
+    if (month === "2026-12") {
+      await pending.promise;
+      await route.fulfill({ json: { month, completedCount: 0, plannedCount: 0, days: [] } });
+      sent.resolve();
+    } else if (++attempts === 1) {
+      await route.fulfill({ status: 503 });
+    } else {
+      await route.fulfill({
+        json: {
+          month,
+          completedCount: 0,
+          plannedCount: 1,
+          days: [{ date: "2027-01-21", completedCount: 0, plannedCount: 1 }],
+        },
+      });
+    }
+  });
+  const first = page.waitForRequest((request) => calendarURL(new URL(request.url())));
+  await page.goto("/app/calendar");
+  await first;
+  const selected = page.getByRole("button", { pressed: true });
+  const empty = page.getByText("Нет тренировок", { exact: true });
+  try {
+    await expect(page.getByText("Загрузка…", { exact: true })).toBeVisible();
+    await expect(selected).not.toHaveAccessibleName(/нет тренировок/);
+    await page.getByRole("button", { name: "Следующий месяц" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+      "Не удалось загрузить тренировки",
+    );
+    await expect(empty).toHaveCount(0);
+    await page.getByRole("button", { name: "Повторить" }).click();
+    await expect(page.getByText("1 план", { exact: true })).toBeVisible();
+  } finally {
+    pending.resolve();
+  }
+  await sent.promise;
+  await expect(selected).toHaveAccessibleName(/21 января.*будущая дата, 1 план/);
+  await page.getByRole("button", { name: "Сегодня", exact: true }).click();
+  await expect(empty).toBeVisible();
+  await expect(selected).toHaveAccessibleName(/21 декабря.*нет тренировок/);
+});
+
 test("month navigation remembers the chosen day until another date is picked", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.clock.setFixedTime(new Date("2026-01-31T12:00:00Z"));

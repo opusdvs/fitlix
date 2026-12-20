@@ -24,7 +24,7 @@
 | `TextField`    | `label` и `error` связываются с полем автоматически. В таблице без видимой подписи укажите `aria-label`.                                                                                                                                              |
 | `NumberField`  | Поле сохраняет строку с точкой или запятой. Для целых неотрицательных чисел укажите `inputMode="numeric"`. Преобразование в число и проверка допустимых значений остаются в форме. `done` меняет оформление, поле остаётся доступным для исправлений. |
 | `Checkbox`     | Обычный флажок с областью нажатия 44 × 44 px. Задайте подпись через `label` с `htmlFor` или `aria-label`.                                                                                                                                             |
-| `DayCell`      | `today`, `future`, `selected` и `marked` задают вид дня. В `aria-label` укажите полную дату и наличие записи. При `future` добавьте «будущая дата». Для `time` вместо кнопки передайте `dateTime="2026-12-18"`.                                       |
+| `DayCell`      | `today`, `future`, `selected` задают вид даты. `marked` добавляет точку занятия, `planned` — кольцо плана. В `aria-label` укажите дату, «будущая дата» при `future` и число записей каждого вида. Для `time` передайте `dateTime`.                    |
 | `ButtonLink`   | Ссылка Next.js с обязательным `href` и теми же вариантами оформления, что у `Button`. Используйте для переходов между страницами.                                                                                                                     |
 | `EmptyState`   | Карточка с заголовком `title`, описанием `description` и необязательным действием `action`. Для акцентной карточки доступны `variant="hero"` и короткая подпись `eyebrow`.                                                                            |
 | `ErrorState`   | Передайте заголовок `title` и обработчик кнопки «Повторить» в `onRetry`.                                                                                                                                                                              |
@@ -36,7 +36,7 @@
 <NumberField label="Вес, кг" name="weight" defaultValue="62,5" />
 <NumberField label="Повторения" name="reps" inputMode="numeric" />
 <Checkbox aria-label="Подход выполнен" name="done" />
-<DayCell today marked aria-label="18 декабря 2026 года, есть тренировка">
+<DayCell today marked planned aria-label="18 декабря 2026 года, завершено 1 занятие, 2 плана">
   18
 </DayCell>
 ```

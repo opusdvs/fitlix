@@ -35,9 +35,14 @@ it("renders a native checkbox with its initial state", () => {
   expect(html).toContain('checked=""');
 });
 
-it("preserves today's date and the activity marker when a day is selected", () => {
+it.each([
+  [false, false],
+  [true, false],
+  [false, true],
+  [true, true],
+])("keeps both markers on selected today (completed %s, planned %s)", (marked, planned) => {
   const html = renderToStaticMarkup(
-    <DayCell aria-label="18 декабря, есть тренировка" today marked selected>
+    <DayCell aria-label="18 декабря" today marked={marked} planned={planned} selected>
       18
     </DayCell>,
   );
@@ -45,7 +50,8 @@ it("preserves today's date and the activity marker when a day is selected", () =
   expect(html).toContain('type="button"');
   expect(html).toContain('aria-current="date"');
   expect(html).toContain('aria-pressed="true"');
-  expect(html).toContain('data-marked="true"');
+  expect(html).toContain(`data-marked="${marked}"`);
+  expect(html).toContain(`data-planned="${planned}"`);
 });
 
 it("renders a non-interactive calendar date without a button", () => {

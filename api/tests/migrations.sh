@@ -69,6 +69,7 @@ grep -q '^applied 00007_exercise_muscle_group.sql' <<< "$status"
 grep -q '^applied 00008_personal_exercises.sql' <<< "$status"
 grep -q '^applied 00009_edit_personal_exercises.sql' <<< "$status"
 grep -q '^applied 00010_workouts.sql' <<< "$status"
+grep -q '^applied 00019_workout_calendar.sql' <<< "$status"
 [[ $(sql fitlix_api 'SELECT id, name, type, muscle_group FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
@@ -125,3 +126,25 @@ echo 'Проверены права приложения во всех трёх 
 # Force a failure on the last DELETE to verify rollback of the whole operation.
 sql fitlix_migrator 'CREATE TABLE identity.deletion_blocker (user_id bigint PRIMARY KEY REFERENCES identity.users(id))'
 "${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation|Exercises|Workouts)Postgres$' ./tests
+
+# Only the migrator can seed explicit statuses. The calendar reads as fitlix_api.
+athlete=$(sql fitlix_migrator "INSERT INTO identity.users(email) VALUES ('calendar@example.com') RETURNING id")
+other=$(sql fitlix_migrator "INSERT INTO identity.users(email) VALUES ('other-calendar@example.com') RETURNING id")
+sql fitlix_migrator "INSERT INTO workouts.workouts(owner_id, workout_date, status) VALUES
+    ($athlete, '2024-02-29', 'planned'), ($athlete, '2024-02-29', 'planned'),
+    ($athlete, '2024-02-12', 'planned'), ($athlete, '2024-03-01', 'planned'),
+    ($athlete, '2025-01-01', 'planned'), ($other, '2024-02-02', 'planned')"
+sql fitlix_migrator "INSERT INTO workouts.workouts(owner_id, workout_date, status, started_at, utc_offset_minutes) VALUES
+    ($athlete, '2024-02-01', 'completed', '2024-01-31 23:00Z', 180),
+    ($athlete, '2024-02-29', 'completed', '2024-03-01 01:00Z', -480),
+    ($athlete, '2024-02-29', 'completed', '2024-03-02 12:00Z', 0),
+    ($athlete, '2024-02-14', 'active', now(), 0),
+    ($athlete, '2024-12-31', 'completed', now(), 0),
+    ($other, '2024-02-29', 'completed', now(), 0)"
+for invalid in "'planned',now(),NULL" "'planned',NULL,0" "'planned',now(),0" "'active',NULL,0" "'completed',now(),NULL"; do
+    if output=$(sql fitlix_migrator "INSERT INTO workouts.workouts
+        (owner_id,workout_date,status,started_at,utc_offset_minutes)
+        VALUES ($other,current_date,$invalid)" 2>&1); then exit 1; fi
+    [[ $output == *'violates check constraint'* ]]
+done
+"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^TestCalendarPostgres$' ./tests

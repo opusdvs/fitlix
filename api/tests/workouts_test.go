@@ -29,6 +29,7 @@ func workoutHandler(auth application.Auth, store workoutapp.Store) http.Handler 
 	handler := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: store}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/workouts", identity.RequireSession(handler.Start))
+	mux.HandleFunc("GET /api/v1/workouts/calendar", identity.RequireSession(handler.Calendar))
 	mux.HandleFunc("GET /api/v1/workouts/active", identity.RequireSession(handler.Active))
 	return mux
 }

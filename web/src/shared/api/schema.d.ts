@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workouts/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить отметки и счётчики календаря за месяц */
+        get: operations["getWorkoutCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workouts/active": {
         parameters: {
             query?: never;
@@ -207,6 +224,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Календарный месяц в формате ГГГГ-ММ, год от 0001 до 9999
+         * @example 2026-12
+         */
+        CalendarMonth: string;
+        WorkoutCalendar: {
+            month: components["schemas"]["CalendarMonth"];
+            /** @description Число завершённых тренировок за месяц */
+            completedCount: number;
+            /** @description Число планов за месяц, включая пропущенные */
+            plannedCount: number;
+            /** @description Только даты с записями, по возрастанию, без повторов. Для пустого месяца массив пуст. */
+            days: components["schemas"]["WorkoutCalendarDay"][];
+        };
+        WorkoutCalendarDay: {
+            /** Format: date */
+            date: string;
+            completedCount: number;
+            plannedCount: number;
+        };
         StartWorkout: {
             /** @description Разница местного времени и UTC в минутах в момент старта (для Москвы 180) */
             utcOffsetMinutes: number;
@@ -432,6 +469,31 @@ export interface operations {
             400: components["responses"]["InvalidRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWorkoutCalendar: {
+        parameters: {
+            query: {
+                month: components["schemas"]["CalendarMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Занятия и планы текущего пользователя по локальной дате тренировки. Активные тренировки не учитываются. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutCalendar"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
             503: components["responses"]["Unavailable"];
         };
     };

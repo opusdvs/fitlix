@@ -69,6 +69,31 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/calendar:
+    get:
+      operationId: getWorkoutCalendar
+      summary: Получить отметки и счётчики календаря за месяц
+      security:
+        - session: []
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/CalendarMonth'
+      responses:
+        '200':
+          description: Занятия и планы текущего пользователя по локальной дате тренировки. Активные тренировки не учитываются.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutCalendar'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/v1/workouts/active:
     get:
       operationId: getActiveWorkout
@@ -473,6 +498,46 @@ components:
       schema:
         type: string
   schemas:
+    CalendarMonth:
+      type: string
+      description: Календарный месяц в формате ГГГГ-ММ, год от 0001 до 9999
+      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+      example: '2026-12'
+    WorkoutCalendar:
+      type: object
+      additionalProperties: false
+      required: [month, completedCount, plannedCount, days]
+      properties:
+        month:
+          $ref: '#/components/schemas/CalendarMonth'
+        completedCount:
+          type: integer
+          minimum: 0
+          description: Число завершённых тренировок за месяц
+        plannedCount:
+          type: integer
+          minimum: 0
+          description: Число планов за месяц, включая пропущенные
+        days:
+          type: array
+          description: Только даты с записями, по возрастанию, без повторов. Для пустого месяца массив пуст.
+          maxItems: 31
+          items:
+            $ref: '#/components/schemas/WorkoutCalendarDay'
+    WorkoutCalendarDay:
+      type: object
+      additionalProperties: false
+      required: [date, completedCount, plannedCount]
+      properties:
+        date:
+          type: string
+          format: date
+        completedCount:
+          type: integer
+          minimum: 0
+        plannedCount:
+          type: integer
+          minimum: 0
     StartWorkout:
       type: object
       additionalProperties: false

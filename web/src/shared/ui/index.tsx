@@ -103,6 +103,7 @@ type DayCellProps = {
   future?: boolean;
   selected?: boolean;
   marked?: boolean;
+  planned?: boolean;
 } & (
   | (Omit<ComponentProps<"button">, "type"> & { dateTime?: never })
   | (ComponentProps<"time"> & { dateTime: string })
@@ -113,6 +114,7 @@ export function DayCell({
   future = false,
   selected = false,
   marked = false,
+  planned = false,
   className,
   ...props
 }: DayCellProps) {
@@ -125,6 +127,7 @@ export function DayCell({
         data-future={future}
         data-selected={selected}
         data-marked={marked}
+        data-planned={planned}
       />
     );
   }
@@ -138,6 +141,7 @@ export function DayCell({
       aria-pressed={selected}
       data-future={future}
       data-marked={marked}
+      data-planned={planned}
     />
   );
 }
