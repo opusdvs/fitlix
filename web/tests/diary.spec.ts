@@ -259,15 +259,24 @@ test("an explicit calendar selection stays in place at midnight", async ({ page 
   await expect(page.getByRole("button", { pressed: true })).toHaveAccessibleName(/1 января 2027/);
 });
 
-test("returning to today with month arrows resumes following local midnight", async ({ page }) => {
-  await page.clock.install({ time: new Date("2026-01-31T20:59:00Z") });
+test("returning to today in February keeps the 31st only until midnight", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-02-28T20:59:00Z") });
   await page.goto("/app/calendar");
-  await page.getByRole("button", { name: "Следующий месяц" }).click();
-  await page.getByRole("button", { name: "Предыдущий месяц" }).click();
+  const previous = page.getByRole("button", { name: "Предыдущий месяц" });
+  const next = page.getByRole("button", { name: "Следующий месяц" });
   const selected = page.getByRole("button", { pressed: true });
+  await previous.click();
+  await page.getByRole("button", { name: /31 января 2026/ }).click();
+  await next.click();
+  await expect(selected).toHaveAttribute("aria-current", "date");
+  await next.click();
+  await expect(selected).toHaveAccessibleName(/31 марта 2026/);
+  await previous.click();
   await expect(selected).toHaveAttribute("aria-current", "date");
   await page.clock.fastForward(61_000);
-  await expect(selected).toHaveAccessibleName(/1 февраля 2026/);
+  await expect(selected).toHaveAccessibleName(/, 1 марта 2026/);
+  await next.click();
+  await expect(selected).toHaveAccessibleName(/, 1 апреля 2026/);
 });
 
 for (const width of [320, 1440]) {
