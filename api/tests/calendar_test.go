@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
@@ -48,9 +49,16 @@ func TestWorkoutCalendarContract(t *testing.T) {
 	handler := workoutHandler(auth, store)
 	const query = "month=2026-12"
 	checkContract(t, router, handler, calendarRequest("expired", query), 401)
-	for _, invalid := range []string{"", "month=2026-1", "month=2026-13", "month=0000-01", "month=2026-12-01", query + "&month=2027-01"} {
-		checkContract(t, router, handler, calendarRequest("valid", invalid), 400)
+	for _, invalid := range []string{"", "month=2026-1", "month=2026-13", "month=0000-01", "month=2026-12-01"} {
+		req := calendarRequest("valid", invalid)
+		if openapi3filter.ValidateRequest(t.Context(), contractInput(t, router, req)) == nil {
+			t.Errorf("OpenAPI accepts invalid month query %q", invalid)
+		}
+		checkContract(t, router, handler, req, 400)
 	}
+	checkContract(t, router, handler, calendarRequest("valid", query+"&month=2027-01"), 400)
+	checkContract(t, router, handler, calendarRequest("valid", "month=0001-01"), 200)
+	checkContract(t, router, handler, calendarRequest("valid", "month=9999-12"), 200)
 	w := checkContract(t, router, handler, calendarRequest("valid", query), 200)
 	var empty calendarResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &empty); err != nil || empty.Month != "2026-12" ||

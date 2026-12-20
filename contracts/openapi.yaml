@@ -501,7 +501,7 @@ components:
     CalendarMonth:
       type: string
       description: Календарный месяц в формате ГГГГ-ММ, год от 0001 до 9999
-      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+      pattern: '^([1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[1-9])-(0[1-9]|1[0-2])$'
       example: '2026-12'
     WorkoutCalendar:
       type: object
