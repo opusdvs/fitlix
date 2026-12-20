@@ -117,6 +117,16 @@
   background: var(--color-bg-soft);
 }
 
+.title .today[data-variant="secondary"] {
+  min-width: 96px;
+  min-height: 44px;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
 .shell[data-workout="true"] .header {
   grid-column: 1 / -1;
   margin: calc(-1 * max(var(--space-16), env(safe-area-inset-top))) calc(-1 * var(--space-16)) 0;

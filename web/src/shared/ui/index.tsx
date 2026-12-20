@@ -100,6 +100,7 @@ export function Checkbox({ className, ...props }: InputProps) {
 type DayCellProps = {
   "aria-label": string;
   today?: boolean;
+  future?: boolean;
   selected?: boolean;
   marked?: boolean;
 } & (
@@ -109,6 +110,7 @@ type DayCellProps = {
 
 export function DayCell({
   today = false,
+  future = false,
   selected = false,
   marked = false,
   className,
@@ -120,6 +122,7 @@ export function DayCell({
         {...props}
         className={classes(styles.day, className)}
         aria-current={today ? "date" : undefined}
+        data-future={future}
         data-selected={selected}
         data-marked={marked}
       />
@@ -133,6 +136,7 @@ export function DayCell({
       className={classes(styles.day, className)}
       aria-current={today ? "date" : undefined}
       aria-pressed={selected}
+      data-future={future}
       data-marked={marked}
     />
   );

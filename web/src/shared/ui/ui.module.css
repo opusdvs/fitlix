@@ -48,7 +48,7 @@ button.day,
 @media (hover: hover) {
   a.button:hover,
   .button:enabled:hover,
-  .day:enabled:hover {
+  .day:enabled[aria-pressed="false"]:hover {
     box-shadow: inset 0 0 0 2px currentColor;
   }
 }
@@ -186,6 +186,14 @@ button.day,
   letter-spacing: var(--tracking-label);
 }
 
+.day:focus-visible {
+  z-index: 1;
+}
+
+.day[data-future="true"] {
+  color: var(--color-text-secondary);
+}
+
 .day[data-marked="true"] {
   background: var(--color-brand-tint);
   color: var(--color-brand-ink);
@@ -211,7 +219,7 @@ button.day,
   color: var(--color-brand-on-action);
 }
 
-.day[aria-current="date"][data-selected="true"] {
+.day[aria-current="date"]:is([aria-pressed="true"], [data-selected="true"]) {
   box-shadow: inset 0 0 0 2px var(--color-brand-highlight);
 }
 

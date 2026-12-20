@@ -23,7 +23,26 @@
 
 .month h2 {
   text-align: center;
-  padding-block: var(--space-8);
+}
+
+.navigation {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.navigation button {
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-soft) url("./chevron-right.svg") center no-repeat;
+  cursor: pointer;
+  color: var(--color-brand-action);
+}
+
+.navigation button:first-child {
+  transform: rotate(180deg);
 }
 
 .summary,
@@ -60,8 +79,13 @@
   row-gap: 6px;
 }
 
+.month .days span {
+  padding-block: var(--space-2);
+}
+
 .total {
-  padding: var(--space-12) var(--space-8) var(--space-4);
+  min-height: 24px;
+  padding-inline: var(--space-8);
   color: var(--color-text-secondary);
   font: var(--font-small);
   letter-spacing: var(--tracking-small);
@@ -94,7 +118,8 @@
 }
 
 @media (hover: hover) {
-  .open:hover {
+  .open:hover,
+  .navigation button:hover {
     box-shadow: inset 0 0 0 2px currentColor;
   }
 }

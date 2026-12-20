@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { CalendarProvider, useCalendar } from "../../features/calendar/calendar";
 import type { Profile } from "../../features/profile/api";
 import { Avatar } from "../../features/profile/avatar";
 import type { ActiveWorkout } from "../../features/workouts/api";
-import { ButtonLink } from "../../shared/ui";
+import { Button, ButtonLink } from "../../shared/ui";
 import { StartWorkoutButton, StartWorkoutError } from "./start-workout";
 import { calendar, exercises, home, profile, sectionFor, workout, type Section } from "./sections";
 import { shortDate, monthYear } from "./dates";
@@ -81,10 +82,18 @@ function NavigationLink({ href, children }: { href: string; children: string }) 
   );
 }
 
-function PageHeader({ section, user }: { section: Section; user: Profile }) {
-  const today = useToday();
+function PageHeader({
+  section,
+  user,
+  today,
+}: {
+  section: Section;
+  user: Profile;
+  today: Date | null;
+}) {
+  const month = useCalendar();
   const date = today ? shortDate(today) : "";
-  const caption = section === calendar && today ? monthYear(today) : (section.caption ?? date);
+  const caption = month ? monthYear(month.selected) : (section.caption ?? date);
 
   return (
     <header className={styles.header}>
@@ -100,6 +109,16 @@ function PageHeader({ section, user }: { section: Section; user: Profile }) {
       <div className={styles.title} data-profile={section === profile}>
         <h1>{section.title}</h1>
         {section === home && <span>{date}</span>}
+        {section === calendar && (
+          <Button
+            variant="secondary"
+            className={styles.today}
+            onClick={month?.goToToday}
+            disabled={!month}
+          >
+            Сегодня
+          </Button>
+        )}
         {section === exercises && (
           <Link
             href={workout.href}
@@ -116,6 +135,18 @@ function PageHeader({ section, user }: { section: Section; user: Profile }) {
 
 export default function DiaryShell({ children, user }: { children: ReactNode; user: Profile }) {
   const section = sectionFor(usePathname());
+  const today = useToday();
+
+  const content = (
+    <>
+      {section !== workout && <PageHeader section={section} user={user} today={today} />}
+      <div className={styles.content}>
+        {section !== workout && <StartWorkoutError />}
+        {children}
+      </div>
+    </>
+  );
+
   return (
     <div className={styles.shell} data-workout={section === workout}>
       <nav className={styles.sidebar} aria-label="Основная навигация">
@@ -133,11 +164,11 @@ export default function DiaryShell({ children, user }: { children: ReactNode; us
         <ProfileLink active={section === profile} user={user} />
       </nav>
       <main className={styles.main}>
-        {section !== workout && <PageHeader section={section} user={user} />}
-        <div className={styles.content}>
-          {section !== workout && <StartWorkoutError />}
-          {children}
-        </div>
+        {section === calendar ? (
+          <CalendarProvider today={today}>{content}</CalendarProvider>
+        ) : (
+          content
+        )}
       </main>
       {section !== workout && section !== exercises && (
         <nav className={styles.bottom} aria-label="Основная навигация">

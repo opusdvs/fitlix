@@ -152,19 +152,122 @@ test("keyboard navigation and the local calendar at a UTC month boundary", async
   await expect(open).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Март 2024" })).toBeVisible();
-  await expect(page.locator("time")).toHaveCount(31);
-  await expect(page.locator('time[aria-current="date"]')).toHaveText("1");
+  await expect(page.locator("button[aria-pressed]")).toHaveCount(31);
+  const selected = page.getByRole("button", { pressed: true });
+  await expect(selected).toHaveAttribute("aria-current", "date");
+  await expect(selected).toHaveText("1");
   await expect(page.getByRole("heading", { name: "1 марта, пятница" })).toBeVisible();
+});
+
+test("month navigation remembers the chosen day until another date is picked", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(new Date("2026-01-31T12:00:00Z"));
+  await page.goto("/app/calendar");
+  const previous = page.getByRole("button", { name: "Предыдущий месяц" });
+  const next = page.getByRole("button", { name: "Следующий месяц" });
+  const selected = page.getByRole("button", { pressed: true });
+  const today = page.getByRole("button", { name: "Сегодня", exact: true });
+
+  await next.click();
+  await expect(page.locator("header")).toContainText("Февраль 2026");
+  await expect(page.getByRole("heading", { name: "Февраль 2026" })).toBeVisible();
+  await expect(selected).toHaveText("28");
+  await expect(page.locator('[aria-current="date"]')).toHaveCount(0);
+  await next.click();
+  await expect(selected).toHaveAccessibleName(/31 марта 2026/);
+  await previous.click();
+  await page.getByRole("button", { name: /14 февраля 2026/ }).click();
+  await previous.click();
+  await expect(selected).toHaveAccessibleName(/14 января 2026/);
+  await expect(page.getByRole("heading", { name: "14 января, среда" })).toBeVisible();
+  await expect(page.locator('[aria-current="date"]')).toHaveText("31");
+  await previous.click();
+  await expect(selected).toHaveAccessibleName(/14 декабря 2025/);
+  await today.click();
+  await expect(selected).toHaveAccessibleName(/31 января 2026/);
+  await expect(selected).toHaveAttribute("aria-current", "date");
+});
+
+test("calendar distinguishes future days and resets to today when reopened", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date("2026-12-18T10:00:00Z"));
+  await page.goto("/app/calendar");
+  const main = page.getByRole("main");
+  const current = main.locator('[aria-current="date"]');
+  const future = main.getByRole("button", { name: /21 декабря 2026/ });
+  await expect(current).toHaveAttribute("aria-pressed", "true");
+  await expect(future).toHaveAccessibleName(/будущая дата/);
+  await expect(future).toBeEnabled();
+  await future.click();
+  await expect(future).toHaveAttribute("aria-pressed", "true");
+  await expect(current).toHaveAttribute("aria-pressed", "false");
+  await expect(current).toHaveText("18");
+  await expect(main.getByRole("heading", { name: "21 декабря, понедельник" })).toBeVisible();
+  await expect(main.getByText(/будущая дата/i)).toBeVisible();
+  await expect(main.getByRole("button", { name: /^Начать/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation").getByRole("button", { name: /^Начать/ })).toBeEnabled();
+
+  await page.getByRole("link", { name: "Главная" }).click();
+  await page.getByRole("link", { name: "Открыть календарь" }).click();
+  await expect(current).toHaveAttribute("aria-pressed", "true");
+  await expect(main.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
+});
+
+test("keyboard users can reach the selected day and move by day or week", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.clock.setFixedTime(new Date("2026-12-18T10:00:00Z"));
+  await page.goto("/app/calendar");
+  await page.getByRole("button", { name: "Следующий месяц" }).focus();
+  await page.keyboard.press("Tab");
+  const selected = page.getByRole("button", { pressed: true });
+  await expect(selected).toBeFocused();
+  await expect(selected).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: /12 декабря 2026/ })).toBeFocused();
+  await expect(selected).toHaveText("18");
+  await page.keyboard.press("Enter");
+  await expect(selected).toHaveText("12");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await expect(selected).toHaveAttribute("aria-current", "date");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Начать тренировку" }),
+  ).toBeFocused();
 });
 
 test("updates the open calendar at local midnight", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-31T20:59:00Z") });
   await page.goto("/app/calendar");
-  const currentDay = page.locator('time[aria-current="date"]');
-  await expect(currentDay).toHaveAttribute("datetime", "2026-12-31");
+  const currentDay = page.locator('button[aria-current="date"][aria-pressed="true"]');
+  await expect(currentDay).toHaveAccessibleName(/31 декабря 2026/);
   await page.clock.fastForward(61_000);
-  await expect(currentDay).toHaveAttribute("datetime", "2027-01-01");
+  await expect(currentDay).toHaveAccessibleName(/1 января 2027/);
   await expect(page.getByRole("heading", { name: "Январь 2027" })).toBeVisible();
+});
+
+test("an explicit calendar selection stays in place at midnight", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-31T20:59:00Z") });
+  await page.goto("/app/calendar");
+  await page.getByRole("button", { name: /30 декабря 2026/ }).click();
+  await page.clock.fastForward(61_000);
+  await expect(page.locator('[aria-current="date"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { pressed: true })).toHaveAccessibleName(/30 декабря 2026/);
+  await page.getByRole("button", { name: "Сегодня", exact: true }).click();
+  await expect(page.getByRole("button", { pressed: true })).toHaveAccessibleName(/1 января 2027/);
+});
+
+test("returning to today with month arrows resumes following local midnight", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-31T20:59:00Z") });
+  await page.goto("/app/calendar");
+  await page.getByRole("button", { name: "Следующий месяц" }).click();
+  await page.getByRole("button", { name: "Предыдущий месяц" }).click();
+  const selected = page.getByRole("button", { pressed: true });
+  await expect(selected).toHaveAttribute("aria-current", "date");
+  await page.clock.fastForward(61_000);
+  await expect(selected).toHaveAccessibleName(/1 февраля 2026/);
 });
 
 for (const width of [320, 1440]) {
