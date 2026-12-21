@@ -17,12 +17,12 @@ function joints({ hip, shoulder, arm, leg, farArm, farLeg }: Pose) {
   ];
 }
 
-it("provides 40 distinct static previews", () => {
+it("provides a distinct static preview for every exercise", () => {
   const previews = Array.from(motions.values(), ({ pose, preview }) =>
     renderToStaticMarkup(<Figure pose={pose(preview)} />),
   );
-  expect(previews).toHaveLength(40);
-  expect(new Set(previews).size).toBe(40);
+  expect(previews).toHaveLength(42);
+  expect(new Set(previews).size).toBe(previews.length);
   expect(previews.join("")).not.toMatch(/NaN|Infinity|undefined/);
 });
 

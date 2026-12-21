@@ -1,0 +1,61 @@
+.dialog {
+  width: min(358px, 100% - 2 * var(--space-16));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--space-16));
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  padding: var(--space-24);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 57%);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.dialog h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+  outline: none;
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.dialog [role="alert"] {
+  color: var(--color-state-error);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+button.secondary[data-variant] {
+  min-height: 44px;
+  border-radius: var(--radius-field);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+button.secondary[data-variant]:enabled {
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
+}
+
+@media (min-width: 1024px) {
+  .dialog[data-wide="true"] {
+    width: 472px;
+    padding: var(--space-32);
+  }
+}

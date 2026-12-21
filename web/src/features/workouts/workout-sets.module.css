@@ -1,0 +1,114 @@
+.sets {
+  --index-width: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  padding-block: var(--space-4) var(--space-12);
+}
+
+.heading,
+.row {
+  display: grid;
+  grid-template-columns: var(--index-width) repeat(2, minmax(0, 1fr)) 44px;
+  gap: var(--space-8);
+  align-items: start;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.sets[data-active="true"] :is(.heading, .row) {
+  grid-template-columns: 24px minmax(60px, 1fr) repeat(2, minmax(0, 1fr)) repeat(2, 44px);
+  column-gap: var(--space-4);
+}
+
+.index,
+.hint {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text-secondary);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.sets .remove,
+.sets .add {
+  min-height: 44px;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.sets .remove:enabled {
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 0;
+}
+
+.sets .remove:enabled:hover {
+  background: var(--color-state-error-bg);
+  color: var(--color-state-error);
+}
+
+@media (max-width: 389px) {
+  .sets {
+    --index-width: 24px;
+  }
+  .heading,
+  .row {
+    gap: var(--space-4);
+  }
+  .heading {
+    font: var(--font-caption);
+    letter-spacing: var(--tracking-caption);
+  }
+
+  .sets[data-active="true"] :is(.heading, .row) {
+    grid-template-columns: 16px minmax(50px, 1fr) repeat(2, minmax(0, 1fr)) repeat(2, 44px);
+  }
+}
+
+@media (min-width: 480px) {
+  .sets[data-active="true"] :is(.heading, .row) {
+    column-gap: var(--space-8);
+  }
+}
+
+.sets[data-combined="true"] .row {
+  align-items: center;
+}
+
+.sets[data-combined="true"] .hint {
+  container-type: inline-size;
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+  gap: var(--space-4);
+}
+
+.hint > span {
+  display: grid;
+  justify-content: center;
+}
+
+.hint > span > :last-child {
+  color: var(--color-text-primary);
+}
+
+@container (min-width: 100px) {
+  .hint > span {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    column-gap: var(--space-4);
+    text-align: left;
+  }
+}

@@ -17,6 +17,7 @@ import (
 	"github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
+	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 )
 
 type catalogStub struct {
@@ -60,6 +61,8 @@ func TestExercisesPostgres(t *testing.T) {
 		"Приседания":                       domain.Legs,
 		"Приседания с гантелями":           domain.Legs,
 		"Приседания со штангой":            domain.Legs,
+		"Фронтальный присед со штангой":    domain.Legs,
+		"Доброе утро":                      domain.Legs,
 		"Выпады вперёд":                    domain.Legs,
 		"Выпады назад":                     domain.Legs,
 		"Болгарские выпады":                domain.Legs,
@@ -72,7 +75,17 @@ func TestExercisesPostgres(t *testing.T) {
 		"Скручивания":                      domain.Abs,
 		"Подъём ног в висе":                domain.Abs,
 	}
+	bodyweight := map[string]bool{
+		"Отжимания от пола": true, "Отжимания на брусьях": true,
+		"Подтягивания": true, "Гиперэкстензия": true,
+		"Приседания": true, "Выпады вперёд": true, "Выпады назад": true,
+		"Болгарские выпады": true, "Подъёмы на носки стоя": true,
+		"Ягодичный мост": true, "Скручивания": true, "Подъём ног в висе": true,
+	}
 	for _, item := range items {
+		if item.IsBodyweight != bodyweight[item.Name] {
+			t.Errorf("%s: unexpected isBodyweight=%t", item.Name, item.IsBodyweight)
+		}
 		if item.Type == domain.Cardio {
 			if item.MuscleGroup != nil {
 				t.Errorf("%s: unexpected muscle group for cardio", item.Name)
@@ -94,7 +107,11 @@ func TestExercisesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Exec(t.Context(), "DELETE FROM identity.users WHERE id=$1", owner)
-	catalog := exerciseapp.Catalog{Store: exercisepg.Catalog{DB: db}}
+	catalog := exerciseapp.Catalog{Store: exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}}
+	match, inserted, err := catalog.Create(t.Context(), owner, domain.Draft{Name: "подтягивания", Type: domain.Cardio})
+	if err != nil || inserted || match.IsPersonal || !match.IsBodyweight || match.MuscleGroup == nil || *match.MuscleGroup != domain.Back {
+		t.Fatalf("duplicate must return the shared exercise: %+v, %v", match, err)
+	}
 	type result struct {
 		item    domain.Exercise
 		created bool
@@ -112,7 +129,7 @@ func TestExercisesPostgres(t *testing.T) {
 	created := 0
 	for range cap(results) {
 		r := <-results
-		if r.err != nil || !r.item.IsPersonal || r.item.ID <= 40 || (id != 0 && id != r.item.ID) || r.item.MuscleGroup == nil || *r.item.MuscleGroup != domain.Shoulders {
+		if r.err != nil || !r.item.IsPersonal || r.item.ID <= int64(len(items)) || (id != 0 && id != r.item.ID) || r.item.MuscleGroup == nil || *r.item.MuscleGroup != domain.Shoulders {
 			t.Errorf("wrong insert result: %v, %v", r.item, r.err)
 		}
 		id = r.item.ID
@@ -141,6 +158,54 @@ func TestExercisesPostgres(t *testing.T) {
 	}
 	if firstEdit != nil || !errors.Is(secondEdit, domain.ErrExerciseExists) {
 		t.Fatalf("concurrent renames: %v, %v", firstEdit, secondEdit)
+	}
+}
+
+func TestArchiveHistoryPostgres(t *testing.T) {
+	if os.Getenv("FITLIX_TEST_POSTGRES") != "1" {
+		t.Skip("requires temporary database")
+	}
+	ctx := t.Context()
+	db, err := pgxpool.New(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var owner, workout int64
+	if err := db.QueryRow(ctx, `
+        SELECT owner_id, w.id FROM workouts.workouts w JOIN identity.users u ON u.id=w.owner_id
+        WHERE u.email='archive@example.com' AND w.status='completed'`).Scan(&owner, &workout); err != nil {
+		t.Fatal(err)
+	}
+	catalog := exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}
+	draft := domain.Draft{Name: "Тяга с резинкой", Type: domain.Strength, MuscleGroup: new(domain.Back)}
+	item, created, err := catalog.Insert(ctx, owner, draft)
+	if err != nil || !created {
+		t.Fatal("create exercise", err)
+	}
+	if _, err := db.Exec(ctx, `
+        WITH block AS (
+            INSERT INTO workouts.workout_exercises(workout_id, id, exercise_id, position)
+            VALUES ($1, gen_random_uuid(), $2, 1) RETURNING workout_id, id
+        ) INSERT INTO workouts.workout_sets(workout_id, block_id, id, position, weight_grams, reps, completed)
+          SELECT workout_id, id, gen_random_uuid(), 1, 12500, 8, true FROM block`, workout, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.Archive(ctx, owner, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if next, created, err := catalog.Insert(ctx, owner, draft); err != nil || !created || next.ID == item.ID {
+		t.Fatal("reusing a name must create a separate exercise", err)
+	}
+	var name string
+	err = db.QueryRow(ctx, `
+        SELECT e.name FROM workouts.workout_exercises b
+        JOIN workouts.workout_sets s ON s.workout_id=b.workout_id AND s.block_id=b.id
+        JOIN exercises.personal_exercises e ON e.id=b.exercise_id
+        WHERE b.workout_id=$1 AND e.id=$2 AND e.archived_at IS NOT NULL
+          AND s.weight_grams=12500 AND s.reps=8 AND s.completed`, workout, item.ID).Scan(&name)
+	if err != nil || name != draft.Name {
+		t.Fatal("missing archived result", name, err)
 	}
 }
 
@@ -178,9 +243,9 @@ func TestExercisesContract(t *testing.T) {
 	}
 	catalog.items = []domain.Exercise{
 		{ID: 9007199254740993, Name: "Бег", Type: domain.Cardio},
-		{ID: 11, Name: "Подтягивания", Type: domain.Strength, MuscleGroup: new(domain.Back)},
+		{ID: 11, Name: "Подтягивания", Type: domain.Strength, MuscleGroup: new(domain.Back), IsBodyweight: true},
 	}
-	const want = `{"exercises":[{"id":"9007199254740993","name":"Бег","type":"cardio","isPersonal":false},{"id":"11","name":"Подтягивания","type":"strength","muscleGroup":"back","isPersonal":false}]}`
+	const want = `{"exercises":[{"id":"9007199254740993","name":"Бег","type":"cardio","isPersonal":false},{"id":"11","name":"Подтягивания","type":"strength","muscleGroup":"back","isPersonal":false,"isBodyweight":true}]}`
 	if got := get("valid", 200); got != want {
 		t.Fatalf("unexpected catalog: %s", got)
 	}
@@ -200,7 +265,7 @@ func (c *catalogStub) Update(context.Context, int64, int64, domain.Draft) error 
 	return c.err
 }
 
-func (c *catalogStub) Delete(context.Context, int64, int64) error {
+func (c *catalogStub) Archive(context.Context, int64, int64) error {
 	c.calls++
 	return c.err
 }
@@ -221,7 +286,8 @@ func TestExerciseWritesContract(t *testing.T) {
 	handler := http.NewServeMux()
 	handler.HandleFunc("POST /api/v1/exercises", auth.RequireSession(exercises.Create))
 	handler.HandleFunc("PUT /api/v1/exercises/{id}", auth.RequireSession(exercises.Update))
-	handler.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Delete))
+	handler.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Archive))
+	handler.HandleFunc("PUT /api/v1/exercises/{id}/archive", auth.RequireSession(exercises.Archive))
 	write := func(method, path, token, from, csrf, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/exercises"+path, strings.NewReader(body))
@@ -238,19 +304,22 @@ func TestExerciseWritesContract(t *testing.T) {
 	csrf := session.CSRFToken
 	const valid = `{"name":"  Жим    Арнольда  ","type":"strength","muscleGroup":"shoulders"}`
 	const path = "/9007199254740993"
-	for _, op := range []struct{ method, suffix, body string }{{"POST", "", valid}, {"PUT", path, valid}, {"DELETE", path, ""}} {
+	for _, op := range []struct{ method, suffix, body string }{{"POST", "", valid}, {"PUT", path, valid}, {"DELETE", path, ""}, {"PUT", path + "/archive", ""}} {
 		write(op.method, op.suffix, "expired", origin, csrf, op.body, 401)
 		write(op.method, op.suffix, "valid", "https://other.test", csrf, op.body, 403)
 		write(op.method, op.suffix, "valid", origin, "", op.body, 403)
 	}
 	for _, id := range []string{"0", "-1", "01", "+1", "abc", "9223372036854775808"} {
 		write("PUT", "/"+id, "valid", origin, csrf, valid, 400)
+		write("PUT", "/"+id+"/archive", "valid", origin, csrf, "", 400)
 		write("DELETE", "/"+id, "valid", origin, csrf, "", 400)
 	}
 	write("DELETE", path, "valid", origin, csrf, valid, 400)
+	write("PUT", path+"/archive", "valid", origin, csrf, valid, 400)
 	for _, body := range []string{
 		`{}`, `null`, `{"type":"cardio","name":null}`, `{"name":"   ","type":"cardio"}`,
 		`{"name":"Тест","type":"strength"}`, `{"name":"Тест","type":"strength","muscleGroup":"other"}`,
+		`{"name":"Тест","type":"strength","muscleGroup":"back","isBodyweight":true}`,
 		`{"name":"Тест","type":"cardio","muscleGroup":"abs"}`, `{"name":"Тест","type":"cardio","muscleGroup":null}`,
 		`{"name":"Тест","type":"other"}`, `{"name":"Тест","type":"cardio","isPersonal":false}`,
 		`{"name":"Тест\n","type":"cardio"}`, `{"name":"` + strings.Repeat("я", 101) + `","type":"cardio"}`,
@@ -270,13 +339,16 @@ func TestExerciseWritesContract(t *testing.T) {
 		t.Fatal(got)
 	}
 	write("DELETE", path, "valid", origin, csrf, "", 204)
+	write("PUT", path+"/archive", "valid", origin, csrf, "", 204)
 	catalog.err = domain.ErrExerciseExists
 	write("PUT", path, "valid", origin, csrf, valid, 409)
 	catalog.err = domain.ErrExerciseNotFound
 	write("PUT", path, "valid", origin, csrf, valid, 404)
 	write("DELETE", path, "valid", origin, csrf, "", 404)
+	write("PUT", path+"/archive", "valid", origin, csrf, "", 404)
 	catalog.err = errors.New("offline")
 	post("valid", origin, csrf, valid, 503)
 	write("PUT", path, "valid", origin, csrf, valid, 503)
 	write("DELETE", path, "valid", origin, csrf, "", 503)
+	write("PUT", path+"/archive", "valid", origin, csrf, "", 503)
 }

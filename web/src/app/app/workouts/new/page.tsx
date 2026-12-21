@@ -1,6 +1,7 @@
 import { SessionPage } from "../../../../features/auth/session-sync";
 import { requireSession } from "../../../../features/auth/session";
 import { fetchActiveWorkout } from "../../../../features/workouts/active";
+import { WorkoutEntry } from "../../../../features/workouts/workout";
 import { workout } from "../../sections";
 import { WorkoutScreen } from "./workout-screen";
 
@@ -11,7 +12,9 @@ export default async function NewWorkout() {
   const active = await fetchActiveWorkout();
   return (
     <SessionPage sessionKey={sessionKey}>
-      <WorkoutScreen initial={active} />
+      <WorkoutEntry initial={active}>
+        <WorkoutScreen initial={active} />
+      </WorkoutEntry>
     </SessionPage>
   );
 }

@@ -31,6 +31,42 @@ function squat(phase: number, load?: "bar" | "bells"): Pose {
   };
 }
 
+function frontSquat(phase: number): Pose {
+  const t = repeat(phase);
+  const ankle: Point = [121, 218];
+  const hip = shift(ankle, -20 * t, -94 + 62 * t);
+  const shoulder = polar(hip, -90 + 20 * t, 60);
+  const bar = shift(shoulder, 10, -5);
+  return {
+    hip,
+    shoulder,
+    headAngle: 6 * t,
+    leg: plant(hip, ankle),
+    arm: { joint: polar(shoulder, 6, 33), end: bar },
+    behind: <Barbell at={bar} far radius={17} />,
+    foreground: <Barbell at={bar} radius={17} />,
+  };
+}
+
+function goodMorning(phase: number): Pose {
+  const t = repeat(phase);
+  const lean = 65 * t;
+  const ankle: Point = [118, 218];
+  const knee = polar(ankle, -90 - 12 * t, 46);
+  const hip = polar(knee, -90 - 41 * t, 48);
+  const shoulder = polar(hip, -90 + lean, 60);
+  const bar = polar(shoulder, -180 + lean, 8);
+  return {
+    hip,
+    shoulder,
+    headAngle: 55 * t,
+    leg: { joint: knee, end: ankle, shoe: 0 },
+    arm: { joint: polar(shoulder, 110 + 35 * t, 33), end: bar },
+    behind: <Barbell at={shift(bar, -22, 3)} far radius={19} />,
+    foreground: <Barbell at={bar} radius={19} />,
+  };
+}
+
 // Pivot around the tip of the sole instead of sliding the supporting foot.
 function ankleAtToe(toe: Point, shoe: number) {
   const theta = (shoe * turn) / 360;
@@ -238,6 +274,14 @@ export const lower = {
   "Приседания со штангой": motion(
     "Штанга лежит на плечах. Атлет приседает, сохраняя опору на всю стопу, и встаёт.",
     (p) => squat(p, "bar"),
+  ),
+  "Фронтальный присед со штангой": motion(
+    "Штанга лежит на плечах спереди. Атлет держит локти высоко, приседает и встаёт.",
+    frontSquat,
+  ),
+  "Доброе утро": motion(
+    "Штанга лежит на верхней части спины. Атлет слегка сгибает колени, отводит таз назад, наклоняет корпус и выпрямляется.",
+    goodMorning,
   ),
   "Выпады вперёд": motion(
     "Атлет шагает вперёд, сгибает обе ноги и отталкивается передней стопой, возвращаясь на место.",

@@ -13,10 +13,11 @@ async function sessionHeaders() {
   return { Cookie: cookieName + "=" + token };
 }
 
-export async function fetchWithSession(endpoint: keyof paths) {
+export async function fetchWithSession(endpoint: keyof paths, id?: string) {
   const headers = await sessionHeaders();
   if (!headers) redirect("/login");
-  const response = await fetch(process.env.API_ORIGIN + endpoint, {
+  const path = id === undefined ? endpoint : endpoint.replace("{id}", encodeURIComponent(id));
+  const response = await fetch(process.env.API_ORIGIN + path, {
     headers,
     cache: "no-store",
     redirect: "error",

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { testAccount, testOptions } from "./auth";
+import { addExercise } from "./picker";
 
 test.use(testOptions);
 let account: Awaited<ReturnType<typeof testAccount>>;
@@ -11,6 +12,94 @@ test.beforeEach(async ({ context }) => context.addCookies(account.cookies));
 const workout = "/app/workouts/new";
 const picker = "/app/exercises?from=workout";
 const endpoint = "**/api/v1/exercises";
+
+for (const width of [390, 1440]) {
+  test(`confirms only the last visible exercise at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto(picker);
+    const select = (name: string) =>
+      page.getByRole("button", { name: `Выбрать упражнение «${name}»` });
+    const confirm = page.getByRole("button", { name: "Добавить в тренировку", exact: true });
+    const create = page.getByRole("button", { name: "Создать упражнение" });
+    const back = page.getByRole("link", { name: "Вернуться к записи" });
+    const search = page.getByRole("searchbox");
+    const card = page.getByRole("complementary", { name: "Запись тренировки" });
+    await expect(create).toBeInViewport();
+    await expect(confirm).toHaveCount(0);
+    if (width >= 1024) {
+      await expect(card).toContainText("Новая тренировка");
+      await expect(back).toBeVisible();
+    } else {
+      await expect(card.getByRole("heading")).toBeHidden();
+    }
+
+    await search.fill("жим лёжа");
+    await select("Жим штанги лёжа").press("Enter");
+    await expect(page).toHaveURL(picker);
+    await expect(select("Жим штанги лёжа")).toHaveAttribute("aria-pressed", "true");
+    await expect(confirm).toBeInViewport();
+    await expect(back).toBeHidden();
+    if (width >= 1024) {
+      await expect(card).toContainText("Жим штанги лёжа");
+      await expect(create).toBeVisible();
+    } else {
+      await expect(create).toBeHidden();
+    }
+    await select("Жим гантелей лёжа").click();
+    await expect(select("Жим штанги лёжа")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByText("Выбрано", { exact: true })).toHaveCount(1);
+    await search.fill("гантелей");
+    await expect(confirm).toBeVisible();
+    await select("Жим гантелей лёжа").click();
+    await expect(confirm).toHaveCount(0);
+    await expect(create).toBeVisible();
+    await select("Жим гантелей лёжа").click();
+    await page.getByRole("radio", { name: "Кардио" }).check();
+    await expect(confirm).toHaveCount(0);
+    await page.getByRole("button", { name: "Сбросить" }).click();
+    await expect(page.getByText("Выбрано", { exact: true })).toHaveCount(0);
+
+    await select("Бег").click();
+    await page.getByRole("link", { name: "Закрыть и вернуться к тренировке" }).click();
+    await expect(page.getByText("Пока нет упражнений")).toBeVisible();
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await expect(create).toBeInViewport();
+    await expect(confirm).toHaveCount(0);
+    await select("Бег").click();
+    await select("Приседания").click();
+    await confirm.dblclick();
+    await expect(page).toHaveURL(workout);
+    const list = page.getByRole("list", { name: "Упражнения" });
+    await expect(list.locator("strong")).toHaveText(["Приседания"]);
+  });
+}
+
+test("locks the picker while returning to the workout", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 0, 5));
+  await page.goto(picker);
+  const card = page.getByRole("complementary", { name: "Запись тренировки" });
+  await expect(card.locator("time")).toHaveAttribute("datetime", "2026-12-19");
+  await page.getByRole("button", { name: "Выбрать упражнение «Бег»" }).click();
+  const delivery = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === workout,
+    async (route) => {
+      await delivery.promise;
+      await route.continue();
+    },
+  );
+  try {
+    await card.getByRole("button", { name: "Добавить в тренировку" }).click();
+    // The router may already have replaced the picker with the loading screen.
+    await expect(card.getByRole("button", { disabled: false })).toHaveCount(0);
+  } finally {
+    delivery.resolve();
+  }
+  await expect(page).toHaveURL(workout);
+  await expect(page.getByRole("list", { name: "Упражнения" }).locator("strong")).toHaveText([
+    "Бег",
+  ]);
+});
 
 for (const width of [320, 1440]) {
   test(`creates, selects and removes exercises during a workout at ${width}px`, async ({
@@ -44,7 +133,8 @@ for (const width of [320, 1440]) {
     await expect(list).toContainText("Плечи");
     await expect(list).toContainText("Личное");
     await open.click();
-    await expect(button(`Уже в тренировке «${name}»`)).toBeDisabled();
+    await expect(button(`Выбрать упражнение «${name}»`)).toBeEnabled();
+    await expect(page.getByText("В тренировке ×1")).toBeVisible();
     await page.getByRole("searchbox").fill("жим штанги лежа");
     await button("Создать упражнение").click();
     await dialog.getByRole("combobox").selectOption("chest");
@@ -53,7 +143,7 @@ for (const width of [320, 1440]) {
     await dialog.getByRole("button", { name: "Добавить в тренировку" }).click();
     await expect(list.locator("strong")).toHaveText([name, "Жим штанги лёжа"]);
     await open.click();
-    await button("Добавить в тренировку «Бег»").click();
+    await addExercise(page, "Бег");
     await expect(list.locator("strong")).toHaveText([name, "Жим штанги лёжа", "Бег"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await button(`Убрать из тренировки «${name}»`).click();
@@ -61,8 +151,12 @@ for (const width of [320, 1440]) {
     await page.reload();
     await expect(page.getByText("Пока нет упражнений")).toBeVisible();
     await page.getByRole("link", { name: "Открыть каталог" }).click();
-    await page.getByRole("searchbox").fill(name);
-    await button(`Добавить в тренировку «${name}»`).click();
+    await page.getByRole("searchbox").fill("жим");
+    await page.getByRole("checkbox", { name: "Только мои" }).check();
+    await expect(button("Выбрать упражнение «Жим штанги лёжа»")).toHaveCount(0);
+    await page.getByRole("combobox").selectOption("shoulders");
+    await expect(page.getByRole("searchbox")).toHaveValue("жим");
+    await addExercise(page, name);
     await expect(list.locator("strong")).toHaveText([name]);
     await button(`Убрать из тренировки «${name}»`).click();
     await expect(page.getByText("Пока нет упражнений")).toBeVisible();
@@ -123,7 +217,7 @@ test("keeps a workout and its form intact on a rejected save and disables repeat
   page,
 }) => {
   await page.goto(picker);
-  await page.getByRole("button", { name: "Добавить в тренировку «Бег»" }).click();
+  await addExercise(page, "Бег");
   await page.getByRole("link", { name: "Добавить упражнение" }).click();
   await page.getByRole("button", { name: "Создать упражнение" }).click();
   const dialog = page.getByRole("dialog");
@@ -147,7 +241,7 @@ test("keeps a workout and its form intact on a rejected save and disables repeat
   await expect(dialog.getByLabel("Название")).toHaveValue("Жим в тренажёре");
   await expect(dialog.getByRole("combobox")).toHaveValue("chest");
   await dialog.getByRole("button", { name: "Отмена" }).click();
-  await page.getByRole("link", { name: "Вернуться к тренировке", exact: true }).click();
+  await page.getByRole("link", { name: "Вернуться к записи", exact: true }).click();
   await expect(page.getByRole("list", { name: "Упражнения" }).locator("strong")).toHaveText([
     "Бег",
   ]);
@@ -177,11 +271,16 @@ for (const width of [320, 1440]) {
     await dialog.getByRole("combobox").selectOption("back");
     await button("Создать и добавить").click();
     await expect(list.locator("strong")).toHaveText([name]);
+    const addSet = list.getByRole("button", { name: /Добавить подход/ });
+    const reps = list.getByLabel(/Повторения, подход 1/);
+    await addSet.click();
+    await reps.fill("12");
     await page.getByRole("link", { name: "Добавить упражнение" }).click();
-    await expect(button(`Уже в тренировке «${name}»`)).toBeDisabled();
+    await expect(button(`Выбрать упражнение «${name}»`)).toBeEnabled();
+    await expect(page.getByText("В тренировке ×1")).toBeVisible();
     await expect(button(`Изменить упражнение «${name}»`)).toHaveCount(0);
     await expect(button(`Удалить упражнение «${name}»`)).toHaveCount(0);
-    await button("Добавить в тренировку «Бег»").click();
+    await addExercise(page, "Бег");
     await expect(list.locator("strong")).toHaveText([name, "Бег"]);
 
     await openCatalog();
@@ -197,6 +296,7 @@ for (const width of [320, 1440]) {
     await expect(button("Сохранить")).toBeDisabled();
     await dialog.getByLabel("Название").fill(renamed);
     await dialog.getByRole("radio", { name: "Кардио" }).check();
+    await expect(dialog).toContainText(/подход/i);
     await expect(dialog.getByRole("combobox")).toHaveCount(0);
     await dialog.getByRole("radio", { name: "Силовое" }).check();
     await expect(dialog.getByRole("combobox")).toHaveValue("");
@@ -210,29 +310,72 @@ for (const width of [320, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await back.click();
     await expect(list.locator("strong")).toHaveText([renamed, "Бег"]);
+    await expect(addSet).toHaveCount(0);
     await expect(list.locator("small")).toHaveCount(0);
+    const time = list.getByLabel(`Время, мин, «${renamed}», позиция 1`);
+    await time.fill("25");
+    await expect(list.locator("strong").first()).toBeVisible();
+    expect(
+      await list
+        .locator("strong")
+        .first()
+        .evaluate(
+          (element) => element.clientHeight / parseFloat(getComputedStyle(element).lineHeight),
+        ),
+    ).toBeLessThanOrEqual(2);
 
     await openCatalog();
     await button(`Изменить упражнение «${renamed}»`).click();
     await expect(dialog.getByRole("radio", { name: "Кардио" })).toBeChecked();
     await dialog.getByRole("radio", { name: "Силовое" }).check();
+    await expect(dialog).toContainText("будут удалены время, дистанция и отметки выполнения");
     await dialog.getByRole("combobox").selectOption("arms");
     await button("Сохранить").click();
     await expect(dialog).toHaveCount(0);
     await back.click();
     await expect(list).toContainText("Руки");
+    await expect(time).toHaveCount(0);
+    await expect(reps).toHaveCount(0);
+    await addSet.click();
+    await reps.fill("6");
 
     await openCatalog();
-    const remove = button(`Удалить упражнение «${renamed}»`);
-    await remove.click();
-    await expect(dialog).toContainText(renamed);
-    await expect(button("Отмена")).toBeFocused();
+    const edit = button(`Изменить упражнение «${renamed}»`);
+    await expect(button(`Удалить упражнение «${renamed}»`)).toHaveCount(0);
+    await page.getByRole("checkbox", { name: "Только мои" }).check();
+    await page.getByRole("searchbox").fill(renamed);
+    await edit.click();
+    await dialog.getByLabel("Название").fill("Несохранённое название");
+    const archive = button("Архивировать");
+    const confirm = page.getByRole("dialog", { name: "Архивировать упражнение?" });
+    const cancel = confirm.getByRole("button", { name: "Оставить в каталоге" });
+    let requests = 0;
+    page.on("request", (request) => {
+      if (request.url().endsWith("/archive")) requests++;
+    });
+    await archive.click();
+    await expect(confirm).toContainText(
+      `«${renamed}» исчезнет из каталога. Выполненные подходы останутся в истории тренировок.`,
+    );
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+    await expect(archive).toBeFocused();
+    await expect(dialog.getByLabel("Название")).toHaveValue("Несохранённое название");
+    await archive.click();
+    await page.keyboard.press("Escape");
+    await expect(archive).toBeFocused();
     await button("Отмена").click();
-    await expect(remove).toBeFocused();
-    await remove.click();
-    await button("Удалить").click();
+    await expect(edit).toBeVisible();
+    expect(requests).toBe(0);
+    await edit.click();
+    await archive.click();
+    await confirm.getByRole("button", { name: "Архивировать" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(remove).toHaveCount(0);
+    expect(requests).toBe(1);
+    await expect(edit).toHaveCount(0);
+    await expect(page.getByRole("searchbox")).toHaveValue(renamed);
+    await expect(page.getByRole("checkbox", { name: "Только мои" })).toBeChecked();
+    await expect(page.getByText("Ничего не найдено")).toBeVisible();
     await back.click();
     await expect(list.locator("strong")).toHaveText(["Бег"]);
     await page.getByRole("link", { name: "Добавить упражнение" }).click();
@@ -245,7 +388,7 @@ for (const width of [320, 1440]) {
   });
 }
 
-test("retries an edit and reconciles a lost delete response", async ({ page }) => {
+test("retries an edit and reconciles a lost archive response", async ({ page }) => {
   const name = "Ходьба в гору";
   const renamed = "Ходьба по лесу";
   const dialog = page.getByRole("dialog");
@@ -262,17 +405,22 @@ test("retries an edit and reconciles a lost delete response", async ({ page }) =
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog.getByLabel("Название")).toHaveValue(renamed);
   await button("Повторить сохранение").click();
-  await button(`Удалить упражнение «${renamed}»`).click();
-  await page.route(endpoint + "/*", (route) => route.fulfill({ status: 404, body: "Not Found" }), {
-    times: 1,
-  });
-  await button("Удалить").click();
-  await expect(dialog.getByRole("alert")).toBeVisible();
-  await button("Отмена").click();
-  await button(`Удалить упражнение «${renamed}»`).click();
+  await button(`Изменить упражнение «${renamed}»`).click();
+  const confirm = page.getByRole("dialog", { name: "Архивировать упражнение?" });
+  const archive = confirm.getByRole("button", { name: "Архивировать" });
+  await button("Архивировать").click();
+  await page.route(
+    endpoint + "/*/archive",
+    (route) => route.fulfill({ status: 404, json: { code: "exercise_not_found" } }),
+    { times: 1 },
+  );
+  await archive.click();
+  await expect(confirm.getByRole("alert")).toBeVisible();
+  await button("Оставить в каталоге").click();
+  await button("Архивировать").click();
   const pending = Promise.withResolvers<void>();
   await page.route(
-    endpoint + "/*",
+    endpoint + "/*/archive",
     async (route) => {
       await pending.promise;
       expect((await route.fetch()).status()).toBe(204);
@@ -280,13 +428,44 @@ test("retries an edit and reconciles a lost delete response", async ({ page }) =
     },
     { times: 1 },
   );
-  await button("Удалить").click();
-  await expect(button("Удаляем…")).toBeDisabled();
+  await archive.click();
+  await expect(button("Архивируем…")).toBeDisabled();
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
+  await expect(confirm).toBeVisible();
   pending.resolve();
-  await expect(dialog.getByRole("alert")).toBeVisible();
-  await button("Удалить").click();
+  await expect(confirm.getByRole("alert")).toBeVisible();
+  await archive.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("Ничего не найдено")).toBeVisible();
+});
+
+test.describe("touch workout selection", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("moves a block by its handle without starting a workout", async ({ page, context }) => {
+    await page.goto(picker);
+    await page.getByRole("button", { name: "Выбрать упражнение «Бег»" }).tap();
+    await page.getByRole("button", { name: "Добавить в тренировку", exact: true }).tap();
+    await page.getByRole("link", { name: "Добавить упражнение" }).tap();
+    await page.getByRole("button", { name: "Выбрать упражнение «Приседания»" }).tap();
+    await page.getByRole("button", { name: "Добавить в тренировку", exact: true }).tap();
+    const list = page.getByRole("list", { name: "Упражнения" });
+    await expect(list.locator("strong")).toHaveText(["Бег", "Приседания"]);
+    const handles = list.getByRole("button", { name: /Изменить порядок/ });
+    const first = (await handles.first().boundingBox())!;
+    const last = (await handles.last().boundingBox())!;
+    const screen = await context.newCDPSession(page);
+    const x = first.x + 20;
+    await screen.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y: first.y + 20 }],
+    });
+    await screen.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y: last.y + 32 }],
+    });
+    await screen.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(list.locator("strong")).toHaveText(["Приседания", "Бег"]);
+    await page.reload();
+    await expect(page.getByText("Пока нет упражнений")).toBeVisible();
+  });
 });

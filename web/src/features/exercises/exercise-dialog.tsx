@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
-import { Button, TextField } from "../../shared/ui";
+import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
+import { Button, ButtonLink, TextField } from "../../shared/ui";
 import { useSession } from "../auth/session-sync";
-import { deleteExercise, saveExercise, type Exercise } from "./api";
-import type { Selection } from "./exercise-list";
+import { archiveExercise, saveExercise, type Exercise } from "./api";
 import type { ExerciseFilter } from "./filter-exercises";
+import { historyHref, loadWorkoutCount, workoutCountLabel } from "./history";
 import { muscleGroupLabels, muscleGroups } from "./muscle-groups";
 import styles from "./exercise-dialog.module.css";
 
@@ -12,9 +12,9 @@ type Props = {
   query: string;
   filter: ExerciseFilter;
   csrfToken: string;
-  selection?: Selection;
+  counts?: ReadonlyMap<string, number>;
   onConfirm: (item: Exercise) => void;
-  onMissing: (id: string) => void;
+  onRemoveFromCatalog: (id: string) => void;
   onClose: () => void;
 };
 
@@ -28,18 +28,45 @@ function useDialog() {
   return dialog;
 }
 
+function DiaryHistory({ id, locked }: { id: string; locked: boolean }) {
+  const { endSession, sessionSignal } = useSession();
+  const [label, setLabel] = useState("…");
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, sessionSignal]);
+    void loadWorkoutCount(id, signal).then((count) => {
+      if (signal.aborted) return;
+      if (count === "unauthorized") return endSession();
+      setLabel(count === "unavailable" ? "—" : workoutCountLabel(count));
+    });
+    return () => controller.abort();
+  }, [id, endSession, sessionSignal]);
+
+  return (
+    <div className={styles.history}>
+      <p>
+        В дневнике <span aria-live="polite">{label}</span>
+      </p>
+      <ButtonLink variant="secondary" prefetch={false} href={historyHref(id)} inert={locked}>
+        История упражнения
+      </ButtonLink>
+    </div>
+  );
+}
+
 export function ExerciseDialog({
   item,
   query,
   filter,
   csrfToken,
-  selection,
+  counts,
   onConfirm,
-  onMissing,
+  onRemoveFromCatalog,
   onClose,
 }: Props) {
   const dialog = useDialog();
   const { checkSession, endSession } = useSession();
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const initial = item ?? filter;
   const [name, setName] = useState(item?.name ?? query);
   const [type, setType] = useState<Exercise["type"]>(
@@ -79,7 +106,7 @@ export function ExerciseDialog({
     const result = await saveExercise(draft, csrfToken, item?.id);
     if (result === "unauthorized") return endSession();
     if (result === "forbidden") checkSession();
-    if (result === "missing" && item) onMissing(item.id);
+    if (result === "missing" && item) onRemoveFromCatalog(item.id);
     if (typeof result === "string") {
       setStatus(result);
     } else if (result.status === "exists") {
@@ -91,148 +118,191 @@ export function ExerciseDialog({
   }
 
   return (
-    <dialog
-      className={styles.dialog}
-      ref={dialog}
-      aria-labelledby="exercise-title"
-      onClose={onClose}
-      onCancel={(event) => {
-        if (pending) event.preventDefault();
-      }}
-    >
-      <form onSubmit={submit} aria-busy={pending}>
-        <h2 id="exercise-title">{item ? "Изменить упражнение" : "Личное упражнение"}</h2>
-        <TextField
-          label="Название"
-          placeholder="Например, жим Арнольда"
-          value={name}
-          readOnly={locked}
-          required
-          error={error}
-          onChange={(event) => {
-            setName(event.target.value);
-            setExisting(undefined);
-            setStatus("idle");
-          }}
-        />
-        <fieldset disabled={locked}>
-          <legend>Тип упражнения</legend>
-          <div className={styles.types}>
-            {(["strength", "cardio"] as const).map((value) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="draft-type"
-                  checked={type === value}
-                  onChange={() => {
-                    setType(value);
-                    if (value === "cardio") setGroup(undefined);
-                  }}
-                />
-                {value === "strength" ? "Силовое" : "Кардио"}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {type === "strength" && (
-          <label className={styles.group}>
-            Группа мышц
-            <select
-              required
-              disabled={locked}
-              value={group ?? ""}
-              onChange={(event) => setGroup(muscleGroups.find((key) => key === event.target.value))}
-            >
-              <option value="">Выберите группу</option>
-              {muscleGroups.map((key) => (
-                <option value={key} key={key}>
-                  {muscleGroupLabels[key]}
-                </option>
+    <>
+      <dialog
+        className={styles.dialog}
+        ref={dialog}
+        aria-labelledby="exercise-title"
+        onClose={onClose}
+        onCancel={(event) => {
+          if (pending) event.preventDefault();
+        }}
+      >
+        <form onSubmit={submit} aria-busy={pending}>
+          <h2 id="exercise-title">{item ? "Изменить упражнение" : "Личное упражнение"}</h2>
+          <TextField
+            label="Название"
+            placeholder="Например, жим Арнольда"
+            value={name}
+            readOnly={locked}
+            required
+            error={error}
+            onChange={(event) => {
+              setName(event.target.value);
+              setExisting(undefined);
+              setStatus("idle");
+            }}
+          />
+          <fieldset disabled={locked}>
+            <legend>Тип упражнения</legend>
+            <div className={styles.types}>
+              {(["strength", "cardio"] as const).map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="draft-type"
+                    checked={type === value}
+                    onChange={() => {
+                      setType(value);
+                      if (value === "cardio") setGroup(undefined);
+                    }}
+                  />
+                  {value === "strength" ? "Силовое" : "Кардио"}
+                </label>
               ))}
-            </select>
-          </label>
-        )}
-        {status === "invalid" && <p role="alert">Проверьте название, тип и группу мышц.</p>}
-        {status === "missing" && (
-          <p role="alert">Упражнения больше нет в каталоге. Изменения не сохранены.</p>
-        )}
-        {status === "forbidden" && (
-          <p role="alert">Не удалось подтвердить запрос. Обновите страницу и попробуйте ещё раз.</p>
-        )}
-        {status === "unavailable" && (
-          <p role="alert">
-            Не удалось подтвердить сохранение. Проверьте подключение и повторите попытку.
-          </p>
-        )}
-        {existing ? (
-          <>
-            <p role="status">
-              В каталоге уже есть «{existing.name}» (
-              {existing.type === "cardio"
-                ? "кардио"
-                : `силовое, ${muscleGroupLabels[existing.muscleGroup]}`}
-              ).
+            </div>
+          </fieldset>
+          {item?.type === "strength" && type === "cardio" && (
+            <p role="alert">
+              При сохранении будут удалены все подходы этого упражнения в текущей тренировке.
+              Отменить удаление нельзя.
             </p>
-            <Button onClick={() => confirm(existing)}>
-              {!selection
-                ? "Показать в каталоге"
-                : selection.selected.has(existing.id)
-                  ? "Вернуться к тренировке"
-                  : "Добавить в тренировку"}
+          )}
+          {item?.type === "cardio" && type === "strength" && (
+            <p role="alert">
+              При сохранении будут удалены время, дистанция и отметки выполнения этого упражнения в
+              текущей тренировке. Отменить удаление нельзя.
+            </p>
+          )}
+          {type === "strength" && (
+            <label className={styles.group}>
+              Группа мышц
+              <select
+                required
+                disabled={locked}
+                value={group ?? ""}
+                onChange={(event) =>
+                  setGroup(muscleGroups.find((key) => key === event.target.value))
+                }
+              >
+                <option value="">Выберите группу</option>
+                {muscleGroups.map((key) => (
+                  <option value={key} key={key}>
+                    {muscleGroupLabels[key]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {item && <DiaryHistory key={item.id} id={item.id} locked={locked} />}
+          {status === "invalid" && <p role="alert">Проверьте название, тип и группу мышц.</p>}
+          {status === "missing" && (
+            <p role="alert">Упражнения больше нет в каталоге. Изменения не сохранены.</p>
+          )}
+          {status === "forbidden" && (
+            <p role="alert">
+              Не удалось подтвердить запрос. Обновите страницу и попробуйте ещё раз.
+            </p>
+          )}
+          {status === "unavailable" && (
+            <p role="alert">
+              Не удалось подтвердить сохранение. Проверьте подключение и повторите попытку.
+            </p>
+          )}
+          {existing ? (
+            <>
+              <p role="status">
+                В каталоге уже есть «{existing.name}» (
+                {existing.type === "cardio"
+                  ? "кардио"
+                  : `силовое, ${muscleGroupLabels[existing.muscleGroup]}`}
+                ).
+              </p>
+              <Button onClick={() => confirm(existing)}>
+                {!counts
+                  ? "Показать в каталоге"
+                  : counts.has(existing.id)
+                    ? "Добавить ещё раз"
+                    : "Добавить в тренировку"}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="submit"
+              disabled={locked || Boolean(error) || !normalized || (type === "strength" && !group)}
+            >
+              {pending
+                ? "Сохраняем…"
+                : status === "unavailable"
+                  ? "Повторить сохранение"
+                  : item
+                    ? "Сохранить"
+                    : counts
+                      ? "Создать и добавить"
+                      : "Создать"}
             </Button>
-          </>
-        ) : (
-          <Button
-            type="submit"
-            disabled={locked || Boolean(error) || !normalized || (type === "strength" && !group)}
-          >
-            {pending
-              ? "Сохраняем…"
-              : status === "unavailable"
-                ? "Повторить сохранение"
-                : item
-                  ? "Сохранить"
-                  : selection
-                    ? "Создать и добавить"
-                    : "Создать"}
+          )}
+          {item && (
+            <Button
+              className={styles.archiveAction}
+              disabled={locked}
+              aria-haspopup="dialog"
+              onClick={() => setConfirmingArchive(true)}
+            >
+              Архивировать
+            </Button>
+          )}
+          <Button variant="secondary" disabled={pending} onClick={() => dialog.current?.close()}>
+            Отмена
           </Button>
-        )}
-        <Button variant="secondary" disabled={pending} onClick={() => dialog.current?.close()}>
-          Отмена
-        </Button>
-      </form>
-    </dialog>
+        </form>
+      </dialog>
+      {item && confirmingArchive && (
+        <ArchiveExerciseDialog
+          item={item}
+          csrfToken={csrfToken}
+          onArchive={() => {
+            dialog.current?.close();
+            onRemoveFromCatalog(item.id);
+          }}
+          onClose={() => setConfirmingArchive(false)}
+        />
+      )}
+    </>
   );
 }
 
-export function DeleteExerciseDialog({
+function ArchiveExerciseDialog({
   item,
   csrfToken,
-  onDelete,
+  onArchive,
   onClose,
 }: {
   item: Exercise;
   csrfToken: string;
-  onDelete: (id: string) => void;
+  onArchive: () => void;
   onClose: () => void;
 }) {
   const dialog = useDialog();
+  const cancel = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    cancel.current?.focus();
+  }, []);
   const { checkSession, endSession } = useSession();
-  const [status, setStatus] = useState<"idle" | "deleting" | "forbidden" | "unavailable">("idle");
-  const pending = status === "deleting";
+  const [status, setStatus] = useState<"idle" | "archiving" | "forbidden" | "unavailable">("idle");
+  const pending = status === "archiving";
 
-  async function remove() {
+  async function archive() {
     if (pending) return;
-    setStatus("deleting");
-    const result = await deleteExercise(item.id, csrfToken);
+    setStatus("archiving");
+    const result = await archiveExercise(item.id, csrfToken);
     if (result === "unauthorized") return endSession();
     if (result === "forbidden") {
       setStatus("forbidden");
       checkSession();
-    } else if (result === "deleted" || result === "missing") {
-      // A retry can get 404 if the first response was lost.
+    } else if (result === "archived") {
       dialog.current?.close();
-      onDelete(item.id);
+      onArchive();
     } else {
       setStatus("unavailable");
     }
@@ -240,33 +310,39 @@ export function DeleteExerciseDialog({
 
   return (
     <dialog
-      className={styles.dialog}
+      className={`${styles.dialog} ${styles.archiveDialog}`}
       ref={dialog}
-      aria-labelledby="delete-title"
-      aria-describedby="delete-warning"
+      aria-labelledby="archive-title"
+      aria-describedby="archive-warning"
       aria-busy={pending}
       onClose={onClose}
       onCancel={(event) => {
         if (pending) event.preventDefault();
       }}
     >
-      <h2 id="delete-title">Удалить упражнение?</h2>
-      <p id="delete-warning">
-        «{item.name}» исчезнет из каталога и текущей тренировки. Отменить удаление нельзя.
+      <h2 id="archive-title">Архивировать упражнение?</h2>
+      <p id="archive-warning">
+        «{item.name}» исчезнет из каталога. Выполненные подходы останутся в истории тренировок.
       </p>
       {status === "forbidden" && (
         <p role="alert">Не удалось подтвердить запрос. Обновите страницу и попробуйте ещё раз.</p>
       )}
       {status === "unavailable" && (
         <p role="alert">
-          Не удалось подтвердить удаление. Проверьте подключение и повторите попытку.
+          Не удалось подтвердить архивирование. Проверьте подключение и повторите попытку.
         </p>
       )}
-      <Button variant="secondary" disabled={pending} onClick={() => dialog.current?.close()}>
-        Отмена
+      <Button className={styles.confirmArchive} disabled={pending} onClick={archive}>
+        {pending ? "Архивируем…" : "Архивировать"}
       </Button>
-      <Button className={styles.confirmDeletion} disabled={pending} onClick={remove}>
-        {pending ? "Удаляем…" : "Удалить"}
+      <Button
+        ref={cancel}
+        variant="secondary"
+        className={styles.keep}
+        disabled={pending}
+        onClick={() => dialog.current?.close()}
+      >
+        Оставить в каталоге
       </Button>
     </dialog>
   );

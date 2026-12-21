@@ -16,6 +16,7 @@ import (
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
+	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 )
 
 // Exercise the actual cookie, CSRF and SQL ownership checks together.
@@ -37,8 +38,9 @@ func TestIsolationPostgres(t *testing.T) {
 		confirm = "/api/v1/account/deletion"
 	)
 	mail := &inbox{}
-	catalogStore := exercisepg.Catalog{DB: db}
-	auth := application.Auth{Store: postgres.Store{DB: db, Exercises: catalogStore}, Mailer: mail, Key: bytes.Repeat([]byte{7}, 32)}
+	workoutStore := workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}}
+	catalogStore := exercisepg.Catalog{DB: db, Workouts: workoutStore}
+	auth := application.Auth{Store: postgres.Store{DB: db, Exercises: catalogStore, Workouts: workoutStore}, Mailer: mail, Key: bytes.Repeat([]byte{7}, 32)}
 	mux := http.NewServeMux()
 	identity := authhttp.Handler{Origin: origin, Auth: auth}
 	identity.Register(mux)
@@ -46,7 +48,8 @@ func TestIsolationPostgres(t *testing.T) {
 	mux.HandleFunc("GET "+catalog, identity.RequireSession(exercises.List))
 	mux.HandleFunc("POST "+catalog, identity.RequireSession(exercises.Create))
 	mux.HandleFunc("PUT "+catalog+"/{id}", identity.RequireSession(exercises.Update))
-	mux.HandleFunc("DELETE "+catalog+"/{id}", identity.RequireSession(exercises.Delete))
+	mux.HandleFunc("DELETE "+catalog+"/{id}", identity.RequireSession(exercises.Archive))
+	mux.HandleFunc("PUT "+catalog+"/{id}/archive", identity.RequireSession(exercises.Archive))
 	router := contractRouter(t)
 	request := func(method, path string, cookie *http.Cookie, csrf, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -154,9 +157,11 @@ func TestIsolationPostgres(t *testing.T) {
 	const edit = `{"name":"  Бег по    склону ","type":"strength","muscleGroup":"legs"}`
 	for _, inaccessible := range []string{catalog + "/1", path} {
 		request("PUT", inaccessible, b, boris.CSRFToken, edit, 404)
+		request("PUT", inaccessible+"/archive", b, boris.CSRFToken, "", 404)
 		request("DELETE", inaccessible, b, boris.CSRFToken, "", 404)
 	}
 	request("PUT", path, a, boris.CSRFToken, edit, 403)
+	request("PUT", path+"/archive", a, boris.CSRFToken, "", 403)
 	request("DELETE", path, a, boris.CSRFToken, "", 403)
 	request("PUT", path, a, alice.CSRFToken, `{"name":"ЖИМ штанги лежа","type":"cardio"}`, 409)
 	if request("GET", catalog, a, "", "", 200).Body.String() != own {
@@ -173,12 +178,16 @@ func TestIsolationPostgres(t *testing.T) {
 	if !strings.Contains(request("GET", catalog, a, "", "", 200).Body.String(), `"name":"Мой забег","type":"cardio","isPersonal":true`) {
 		t.Fatal("rename or type change did not persist")
 	}
+	request("PUT", path+"/archive", a, alice.CSRFToken, "", 204)
+	request("PUT", path+"/archive", a, alice.CSRFToken, "", 204)
 	request("DELETE", path, a, alice.CSRFToken, "", 204)
-	request("DELETE", path, a, alice.CSRFToken, "", 404)
+	if strings.Contains(request("GET", catalog, a, "", "", 200).Body.String(), "Мой забег") {
+		t.Fatal("archived exercise still visible")
+	}
 	request("PUT", path, a, alice.CSRFToken, renamed, 404)
 	recreated := request("POST", catalog, a, alice.CSRFToken, renamed, 201)
 	if strings.Contains(recreated.Body.String(), `"id":"`+target.ID+`"`) {
-		t.Fatal("recreated exercise reused the deleted id")
+		t.Fatal("recreated exercise reused the archived id")
 	}
 	request("PATCH", profile, b, boris.CSRFToken, `{"name":"X","userId":"`+alice.UserID+`"}`, 400)
 	request("PATCH", profile, b, boris.CSRFToken, `{"name":"X","email":"`+first+`"}`, 400)

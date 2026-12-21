@@ -52,10 +52,11 @@ history() {
     sql fitlix 'SELECT * FROM migrations.goose_db_version ORDER BY id'
 }
 before=$(history)
-catalog=$(sql fitlix_api 'SELECT id, name, type, muscle_group FROM exercises.exercises ORDER BY id')
-[[ $(sql fitlix_api 'SELECT count(DISTINCT lower(name)) FROM exercises.exercises') == 40 ]]
-[[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'strength'") == 32 ]]
+catalog=$(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FROM exercises.exercises ORDER BY id')
+[[ $(sql fitlix_api 'SELECT count(DISTINCT lower(name)) FROM exercises.exercises') == 42 ]]
+[[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'strength'") == 34 ]]
 [[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'cardio'") == 8 ]]
+[[ $(sql fitlix_api 'SELECT count(*) FROM exercises.exercises WHERE is_bodyweight') == 12 ]]
 [[ $(sql fitlix 'SELECT count(*) FROM migrations.goose_db_version WHERE version_id = 1 AND is_applied') == 1 ]]
 "${stack[@]}" up -d --wait --wait-timeout 60 api
 migrate up | grep -q 'No pending migrations'
@@ -69,8 +70,24 @@ grep -q '^applied 00007_exercise_muscle_group.sql' <<< "$status"
 grep -q '^applied 00008_personal_exercises.sql' <<< "$status"
 grep -q '^applied 00009_edit_personal_exercises.sql' <<< "$status"
 grep -q '^applied 00010_workouts.sql' <<< "$status"
+grep -q '^applied 00011_workout_details.sql' <<< "$status"
+grep -q '^applied 00012_workout_exercises.sql' <<< "$status"
+grep -q '^applied 00013_workout_sets.sql' <<< "$status"
+grep -q '^applied 00014_workout_set_completion.sql' <<< "$status"
+grep -q '^applied 00015_exercise_bodyweight.sql' <<< "$status"
+grep -q '^applied 00016_archive_personal_exercises.sql' <<< "$status"
+grep -q '^applied 00017_workout_cardio_results.sql' <<< "$status"
+grep -q '^applied 00018_workout_completion.sql' <<< "$status"
 grep -q '^applied 00019_workout_calendar.sql' <<< "$status"
-[[ $(sql fitlix_api 'SELECT id, name, type, muscle_group FROM exercises.exercises ORDER BY id') == "$catalog" ]]
+grep -q '^applied 00020_workout_plans.sql' <<< "$status"
+grep -q '^applied 00021_plan_goals.sql' <<< "$status"
+grep -q '^applied 00022_plan_start.sql' <<< "$status"
+grep -q '^applied 00023_workout_summary.sql' <<< "$status"
+grep -q '^applied 00024_workout_repeat.sql' <<< "$status"
+grep -q '^applied 00025_previous_results.sql' <<< "$status"
+grep -q '^applied 00026_summary_comparison.sql' <<< "$status"
+grep -q '^applied 00027_leg_exercises.sql' <<< "$status"
+[[ $(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
 if output=$(migrate down 2>&1); then exit 1; fi
@@ -83,8 +100,54 @@ forbidden 'DELETE FROM exercises.exercises'
 forbidden "INSERT INTO exercises.personal_exercises(id, owner_id, name, type) VALUES (1, 1, 'Тест', 'cardio')"
 forbidden 'UPDATE exercises.personal_exercises SET id = 1'
 forbidden 'UPDATE exercises.personal_exercises SET owner_id = 1'
+forbidden 'UPDATE workouts.workout_exercises SET exercise_id = 1'
+forbidden 'UPDATE workouts.workout_exercises SET workout_id = 1'
+forbidden 'UPDATE workouts.repeat_blocks SET duration_minutes = 2'
+forbidden 'UPDATE workouts.repeat_sets SET reps = 2'
+forbidden 'UPDATE workouts.workout_sets SET id = gen_random_uuid()'
+forbidden 'UPDATE workouts.workout_sets SET workout_id = 1'
+forbidden 'UPDATE workouts.workout_sets SET block_id = gen_random_uuid()'
+forbidden 'UPDATE workouts.workout_cardio_results SET workout_id = 1'
+forbidden 'UPDATE workouts.workout_cardio_results SET block_id = gen_random_uuid()'
+for invalid in '0,NULL,false' '1,0,false' 'NULL,1,true'; do
+    if output=$(sql fitlix_api "INSERT INTO workouts.workout_cardio_results
+        (workout_id,block_id,duration_minutes,distance_meters,completed)
+        VALUES (0,gen_random_uuid(),$invalid)" 2>&1); then exit 1; fi
+    [[ $output == *'violates check constraint'* ]]
+done
+for invalid in '0,NULL,NULL,false' '1,-1,NULL,false' '1,NULL,0,false' '1,NULL,NULL,true'; do
+    if output=$(sql fitlix_api "INSERT INTO workouts.workout_sets
+        (workout_id,block_id,id,position,weight_grams,reps,completed)
+        VALUES (0,gen_random_uuid(),gen_random_uuid(),$invalid)" 2>&1); then exit 1; fi
+    [[ $output == *'violates check constraint'* ]]
+done
 forbidden 'UPDATE workouts.workouts SET owner_id = 1'
+forbidden 'UPDATE workouts.workouts SET started_at = now()'
+forbidden 'UPDATE workouts.workouts SET utc_offset_minutes = 0'
+sql fitlix_api "UPDATE workouts.workouts SET status = 'completed' WHERE false"
 forbidden "INSERT INTO workouts.workouts(owner_id, status) VALUES (1, 'completed')"
+forbidden "INSERT INTO workouts.workouts(owner_id, active_workout_id) VALUES (1, 2)"
+forbidden "INSERT INTO workouts.plans(owner_id, status) VALUES (1, 'completed')"
+forbidden "UPDATE workouts.plans SET status = 'active' WHERE false"
+forbidden 'UPDATE workouts.workouts SET plan_request_id = gen_random_uuid()'
+forbidden 'DELETE FROM workouts.plans WHERE false'
+forbidden 'UPDATE workouts.plan_set_goals SET id = gen_random_uuid()'
+for table in plan_set_goals plan_cardio_goals; do
+    forbidden "UPDATE workouts.$table SET workout_id = 1"
+    forbidden "UPDATE workouts.$table SET block_id = gen_random_uuid()"
+done
+for invalid in '0,NULL,NULL' '1,-1,NULL' '1,NULL,0'; do
+    if output=$(sql fitlix_api "INSERT INTO workouts.plan_set_goals
+        (workout_id,block_id,id,position,weight_grams,reps)
+        VALUES (0,gen_random_uuid(),gen_random_uuid(),$invalid)" 2>&1); then exit 1; fi
+    [[ $output == *'violates check constraint'* ]]
+done
+for invalid in '0,NULL' 'NULL,0'; do
+    if output=$(sql fitlix_api "INSERT INTO workouts.plan_cardio_goals
+        (workout_id,block_id,duration_minutes,distance_meters)
+        VALUES (0,gen_random_uuid(),$invalid)" 2>&1); then exit 1; fi
+    [[ $output == *'violates check constraint'* ]]
+done
 forbidden "SELECT setval('exercises.exercises_id_seq', 1)"
 duplicate=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type) VALUES ('БЕГ', 'cardio') ON CONFLICT DO NOTHING RETURNING id")
 [[ -z $duplicate ]]
@@ -96,7 +159,9 @@ for pair in "'strength', NULL" "'strength', 'other'" "'cardio', 'back'"; do
     if output=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type, muscle_group) VALUES ('Тест', $pair)" 2>&1); then exit 1; fi
     [[ $output == *'violates check constraint "exercises_muscle_group_check"'* ]]
 done
-echo 'Общий каталог доступен только для чтения. Группа мышц обязательна для 32 силовых упражнений и исключена для 8 кардиоупражнений.'
+if output=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type, is_bodyweight) VALUES ('Тест', 'cardio', true)" 2>&1); then exit 1; fi
+[[ $output == *'violates check constraint "exercises_bodyweight_check"'* ]]
+echo 'Общий каталог доступен только для чтения. У 34 силовых упражнений есть группа мышц, у 12 из них есть метка «Свой вес». У 8 кардиоупражнений нет группы и метки.'
 
 if output=$("${stack[@]}" exec -T api fitlix-migrate up 2>&1); then exit 1; fi
 [[ $output == *'expected PostgreSQL role fitlix_migrator'* ]]
@@ -125,7 +190,7 @@ echo 'Проверены права приложения во всех трёх 
 
 # Force a failure on the last DELETE to verify rollback of the whole operation.
 sql fitlix_migrator 'CREATE TABLE identity.deletion_blocker (user_id bigint PRIMARY KEY REFERENCES identity.users(id))'
-"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation|Exercises|Workouts)Postgres$' ./tests
+"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^Test(Identity|AccountDeletion|Isolation|Exercises|Workouts|PlanStart|Repeat|Previous|History|Overview)Postgres$' ./tests
 
 # Only the migrator can seed explicit statuses. The calendar reads as fitlix_api.
 athlete=$(sql fitlix_migrator "INSERT INTO identity.users(email) VALUES ('calendar@example.com') RETURNING id")
@@ -141,10 +206,20 @@ sql fitlix_migrator "INSERT INTO workouts.workouts(owner_id, workout_date, statu
     ($athlete, '2024-02-14', 'active', now(), 0),
     ($athlete, '2024-12-31', 'completed', now(), 0),
     ($other, '2024-02-29', 'completed', now(), 0)"
-for invalid in "'planned',now(),NULL" "'planned',NULL,0" "'planned',now(),0" "'active',NULL,0" "'completed',now(),NULL"; do
+for invalid in "'planned',now(),NULL" "'planned',NULL,0" "'planned',now(),0" "'active',NULL,0" "'completed',now(),NULL" "'started_plan',NULL,NULL"; do
     if output=$(sql fitlix_migrator "INSERT INTO workouts.workouts
         (owner_id,workout_date,status,started_at,utc_offset_minutes)
         VALUES ($other,current_date,$invalid)" 2>&1); then exit 1; fi
     [[ $output == *'violates check constraint'* ]]
 done
+# Fail the final write of a mixed workout edit after updating the date and sets.
+sql fitlix_migrator 'ALTER TABLE workouts.workout_cardio_results ADD CONSTRAINT rollback_probe CHECK (duration_minutes <> 2147483647)'
 "${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^TestCalendarPostgres$' ./tests
+sql fitlix_migrator 'ALTER TABLE workouts.workout_cardio_results DROP CONSTRAINT rollback_probe'
+
+# Seed the archive test independently of the completion flow.
+sql fitlix_migrator "WITH athlete AS (
+    INSERT INTO identity.users(email) VALUES ('archive@example.com') RETURNING id
+) INSERT INTO workouts.workouts(owner_id, workout_date, started_at, utc_offset_minutes, status)
+  SELECT id, current_date, now(), 0, 'completed' FROM athlete"
+"${stack[@]}" exec -T -e FITLIX_TEST_POSTGRES=1 api go test -count=1 -run '^TestArchiveHistoryPostgres$' ./tests

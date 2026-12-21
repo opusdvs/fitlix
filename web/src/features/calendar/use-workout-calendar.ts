@@ -6,13 +6,15 @@ import { readCalendar, type WorkoutCalendar } from "./api";
 
 type MonthState = {
   month: string | null;
+  revision: number;
   result: WorkoutCalendar | "unavailable" | null;
 };
 
-export function useWorkoutCalendar(month: string | null) {
+export function useWorkoutCalendar(month: string | null, revision = 0) {
   const { checkSession } = useSession();
-  const [state, setState] = useState<MonthState>({ month, result: null });
-  if (state.month !== month) setState({ month, result: null });
+  const [state, setState] = useState<MonthState>({ month, revision, result: null });
+  if (state.month !== month || state.revision !== revision)
+    setState({ month, revision, result: null });
 
   const loading = state.result === null;
   useEffect(() => {
@@ -22,13 +24,13 @@ export function useWorkoutCalendar(month: string | null) {
       if (controller.signal.aborted) return;
       if (result === "unauthorized") {
         checkSession();
-        setState({ month, result: "unavailable" });
+        setState({ month, revision, result: "unavailable" });
       } else {
-        setState({ month, result });
+        setState({ month, revision, result });
       }
     });
     return () => controller.abort();
-  }, [month, loading, checkSession]);
+  }, [month, revision, loading, checkSession]);
 
-  return { result: state.result, retry: () => setState({ month, result: null }) };
+  return { result: state.result, retry: () => setState({ month, revision, result: null }) };
 }

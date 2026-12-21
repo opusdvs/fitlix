@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { useRef, type KeyboardEvent } from "react";
-import type { WorkoutCalendar } from "../../features/calendar/api";
 import { useCalendar } from "../../features/calendar/calendar";
-import { dayRecords, monthTotal } from "../../features/calendar/labels";
+import { calendarTotal, dayRecords, type Counts } from "../../features/calendar/labels";
 import { useWorkoutCalendar } from "../../features/calendar/use-workout-calendar";
-import { DayCell, EmptyState, ErrorState, SkeletonCard } from "../../shared/ui";
-import { calendar } from "./sections";
+import type { WorkoutOverview } from "../../features/workouts/overview";
+import { ButtonLink, DayCell, EmptyState, ErrorState, SkeletonCard } from "../../shared/ui";
+import { DayWorkouts } from "./calendar/day-workouts";
+import dayStyles from "./calendar/day-workouts.module.css";
+import CalendarLoading from "./calendar/loading";
+import { calendar, newPlan } from "./sections";
 import { StartWorkoutButton } from "./start-workout";
 import {
+  emptyDay,
   localDateKey,
   longDate,
   mondayIndex,
@@ -19,11 +23,13 @@ import {
   weekDays,
   weekRange,
 } from "./dates";
-import { useToday } from "./use-today";
 import styles from "./date-grid.module.css";
 
 const fullDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full" });
-type RecordsByDate = ReadonlyMap<string, WorkoutCalendar["days"][number]>;
+
+function recordsByDate<T extends Counts & { date: string }>(days?: T[]) {
+  return days && new Map(days.map((day) => [day.date, day]));
+}
 
 const dayOffsets: Record<string, number> = {
   ArrowLeft: -1,
@@ -41,7 +47,7 @@ function Days({
   days: Date[];
   today: Date;
   selection?: { selected: Date; select: (date: Date) => void };
-  records?: RecordsByDate;
+  records?: ReadonlyMap<string, Counts>;
 }) {
   const grid = useRef<HTMLDivElement>(null);
 
@@ -66,7 +72,7 @@ function Days({
         const record = records?.get(key);
         const label = [selection ? fullDate.format(date) : longDate(date)];
         if (future) label.push("будущая дата");
-        if (!selection || records) label.push(dayRecords(record));
+        if (records) label.push(dayRecords(record));
         const props = selection
           ? {
               tabIndex: selected ? 0 : -1,
@@ -94,18 +100,24 @@ function Days({
   );
 }
 
-export function WeekOverview() {
-  const today = useToday();
-  if (!today) return <SkeletonCard />;
+export function WeekOverview({
+  today,
+  overview,
+}: {
+  today: Date;
+  overview?: Pick<WorkoutOverview, "week" | "lastCompletedId">;
+}) {
   const days = weekDays(today);
+  const records = recordsByDate(overview?.week.days);
+  const empty = overview?.lastCompletedId ? "На этой неделе нет тренировок" : "Нет тренировок";
 
   return (
     <section className={styles.week} aria-label="Текущая неделя">
       <div className={styles.summary}>
-        <h2>Нет тренировок</h2>
+        <h2>{overview ? calendarTotal(overview.week, empty) : "Текущая неделя"}</h2>
         <span>{weekRange(days)}</span>
       </div>
-      <Days days={days} today={today} />
+      <Days days={days} today={today} records={records} />
       <Link href={calendar.href} className={styles.open}>
         Открыть календарь
       </Link>
@@ -113,27 +125,17 @@ export function WeekOverview() {
   );
 }
 
-function dayDescription(records: RecordsByDate | undefined, date: string, future: boolean) {
-  const record = records?.get(date);
-  const note = "Это будущая дата. Результаты можно записать за сегодня или прошедший день.";
-  if (record) {
-    const text = dayRecords(record);
-    return text[0].toUpperCase() + text.slice(1) + "." + (future ? " " + note : "");
-  }
-  if (future) return note;
-  if (!records) return "Загружаем тренировки…";
-  return records.size ? "На этот день записей нет." : "В этом месяце пока нет тренировок.";
-}
-
-export function MonthOverview() {
+export function MonthOverview({ csrfToken }: { csrfToken: string }) {
   const month = useCalendar();
   const date = month && localDateKey(month.selected);
-  const { result, retry } = useWorkoutCalendar(date && date.slice(0, 7));
-  if (!month || !date) return <SkeletonCard rows={5} />;
+  const { result, retry } = useWorkoutCalendar(date && date.slice(0, 7), month?.revision);
+  if (!month || !date) return <CalendarLoading />;
   const { today, selected, move } = month;
-  const future = selected > today;
+  const loading = result === null;
   const data = result === "unavailable" ? null : result;
-  const records = data ? new Map(data.days.map((day) => [day.date, day])) : undefined;
+  const records = recordsByDate(data?.days);
+  const day = records?.get(date);
+  const empty = data && !day ? emptyDay(selected, today, data) : null;
 
   return (
     <>
@@ -146,27 +148,47 @@ export function MonthOverview() {
           <button type="button" aria-label="Следующий месяц" onClick={() => move(1)} />
         </div>
         <Days days={monthDays(selected)} today={today} selection={month} records={records} />
-        <div className={styles.total} role="status">
+        <div
+          className={styles.total}
+          role="status"
+          aria-label={loading ? "Загрузка календаря" : undefined}
+          aria-busy={loading}
+        >
           <span>За месяц</span>
-          <strong>
-            {data ? monthTotal(data) : result === "unavailable" ? "Нет данных" : "Загрузка…"}
-          </strong>
+          {loading ? (
+            <span className={styles.placeholder} aria-hidden="true" />
+          ) : (
+            <strong>{data ? calendarTotal(data) : "Нет данных"}</strong>
+          )}
         </div>
       </section>
       {result === "unavailable" ? (
         <ErrorState title="Не удалось загрузить тренировки" onRetry={retry} />
-      ) : (
+      ) : day ? (
+        <DayWorkouts
+          key={date}
+          csrfToken={csrfToken}
+          workouts={day.workouts}
+          selected={selected}
+          today={today}
+        />
+      ) : empty ? (
         <EmptyState
+          className={dayStyles.card}
           title={longDate(selected)}
-          description={dayDescription(records, date, future)}
+          description={empty.description}
           action={
-            !future && (
-              <StartWorkoutButton>
-                {selected < today ? "Начать сегодня" : "Начать тренировку"}
-              </StartWorkoutButton>
+            empty.action.kind === "plan" ? (
+              <ButtonLink href={`${newPlan.href}?date=${empty.action.date}`}>
+                {empty.action.label}
+              </ButtonLink>
+            ) : (
+              <StartWorkoutButton date={empty.action.date}>{empty.action.label}</StartWorkoutButton>
             )
           }
         />
+      ) : (
+        <SkeletonCard />
       )}
     </>
   );

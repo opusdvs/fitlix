@@ -27,11 +27,13 @@ const (
 )
 
 type Exercise struct {
-	IsPersonal  bool
-	ID          int64
-	Name        string
-	Type        ExerciseType
-	MuscleGroup *MuscleGroup
+	IsPersonal   bool
+	IsArchived   bool
+	IsBodyweight bool
+	ID           int64
+	Name         string
+	Type         ExerciseType
+	MuscleGroup  *MuscleGroup
 }
 
 var (

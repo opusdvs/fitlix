@@ -14,11 +14,15 @@ func WriteError(w http.ResponseWriter, status int, code string) {
 }
 
 func DecodeJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	return DecodeJSONLimit(w, r, target, 4096)
+}
+
+func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, target any, maxBytes int64) bool {
 	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || kind != "application/json" {
 		return false
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(target) != nil || decoder.Decode(new(any)) != io.EOF {
 		return false

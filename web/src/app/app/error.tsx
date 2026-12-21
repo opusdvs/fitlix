@@ -2,16 +2,20 @@
 
 import { usePathname } from "next/navigation";
 import { EmptyState, ErrorState } from "../../shared/ui";
-import { WorkoutHeader } from "./diary-shell";
-import { home, sectionFor, workout } from "./sections";
+import { PlanHeader, WorkoutHeader } from "./diary-shell";
+import { ProfileError } from "./profile/profile-error";
+import { editPlan, home, newPlan, profile, sectionFor, workout } from "./sections";
 import styles from "./layout.module.css";
 
 export default function DiaryError({ retry }: { retry: () => void }) {
   const section = sectionFor(usePathname());
+  if (section === profile) return <ProfileError onRetry={retry} />;
 
   return (
     <>
       {section === workout && <WorkoutHeader />}
+      {section === newPlan && <PlanHeader />}
+      {section === editPlan && <PlanHeader name={editPlan.title} />}
       <ErrorState title={section.error} onRetry={retry} />
       {section === home && (
         <div className={styles.errorDetails}>

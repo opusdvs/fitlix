@@ -1,0 +1,26 @@
+.finish::before {
+  content: "";
+  width: 17px;
+  height: 13px;
+  background: url("../../shared/ui/check.svg") center no-repeat;
+}
+
+.results {
+  margin: 0;
+  padding-left: var(--space-20);
+  overflow-y: auto;
+  min-height: 1.5rem;
+}
+
+.results:has(li + li) {
+  min-height: 3rem;
+}
+
+.results li {
+  text-wrap: balance;
+}
+
+.results span {
+  display: inline-block;
+  max-width: 100%;
+}

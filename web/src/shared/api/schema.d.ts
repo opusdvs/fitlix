@@ -38,6 +38,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workouts/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Запланировать тренировку на будущий день без запуска занятия */
+        post: operations["createWorkoutPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить сводку для главной страницы дневника */
+        get: operations["getWorkoutOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workouts/calendar": {
         parameters: {
             query?: never;
@@ -45,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Получить отметки и счётчики календаря за месяц */
+        /** Получить занятия, планы и счётчики календаря за месяц */
         get: operations["getWorkoutCalendar"];
         put?: never;
         post?: never;
@@ -65,6 +99,166 @@ export interface paths {
         /** Получить активную тренировку текущего пользователя */
         get: operations["getActiveWorkout"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Получить состав и цели сохранённого плана текущего пользователя */
+        get: operations["getWorkoutPlan"];
+        /**
+         * Изменить план вместе с упражнениями и целями или перенести его
+         * @description Исходную дату можно оставить. Для переноса выберите будущую дату по местному времени.
+         */
+        put: operations["updateWorkoutPlan"];
+        post?: never;
+        /** Удалить план и все его цели */
+        delete: operations["deleteWorkoutPlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/plan/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Начать сегодняшнюю или пропущенную тренировку за сегодня
+         * @description Дату определяет сервер по смещению устройства. До отмены или завершения исходный план недоступен. Цели не заполняют поля результатов.
+         */
+        post: operations["startWorkoutPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/repeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Повторить завершённую тренировку за сегодня
+         * @description Дату определяет сервер по смещению устройства. Копируются название, все упражнения и подходы в исходном порядке, включая пропущенные. Заметки и результаты пусты, отметки сняты. Исходная запись сохраняется.
+         */
+        post: operations["repeatWorkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить итоги завершённой тренировки текущего пользователя */
+        get: operations["getWorkoutSummary"];
+        /**
+         * Изменить завершённую тренировку
+         * @description Передайте все выполненные результаты в исходном порядке с исходными позициями упражнений и номерами подходов. Дата занятия не может быть позже сегодняшнего дня по смещению устройства.
+         */
+        put: operations["updateWorkoutSummary"];
+        post?: never;
+        /** Удалить завершённую тренировку и её результаты */
+        delete: operations["deleteWorkoutSummary"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Сохранить название, дату и заметки активной тренировки */
+        put: operations["updateWorkoutDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Завершить тренировку с сохранёнными результатами
+         * @description Требуется хотя бы один отмеченный подход или кардио. В результаты входят только отмеченные записи. Исходный план удаляется. Повтор с той же версией возвращает подтверждение без изменения данных.
+         */
+        put: operations["completeWorkout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Отменить активную тренировку и удалить её результаты
+         * @description Отмена доступна и для пустой тренировки. Исходный план с прежней датой и целями снова доступен с новой версией. Если запись больше не активна, запрос возвращает 404 и не затрагивает другие тренировки.
+         */
+        put: operations["cancelWorkout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workouts/{id}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Заменить упорядоченный список упражнений активной тренировки */
+        put: operations["updateWorkoutExercises"];
         post?: never;
         delete?: never;
         options?: never;
@@ -107,8 +301,54 @@ export interface paths {
         /** Изменить название, тип и группу мышц своего личного упражнения */
         put: operations["updateExercise"];
         post?: never;
-        /** Безвозвратно удалить своё личное упражнение */
+        /**
+         * Архивировать личное упражнение (для старых клиентов)
+         * @deprecated
+         */
         delete: operations["deleteExercise"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить историю общего или своего личного упражнения, в том числе архивного */
+        get: operations["getExerciseHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exercises/{id}/archive": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Архивировать личное упражнение
+         * @description Упражнение исчезает из каталога. Блоки и результаты в тренировках сохраняются. Повторный запрос возвращает 204.
+         */
+        put: operations["archiveExercise"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -224,6 +464,166 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CreateWorkoutPlan: {
+            /**
+             * Format: uuid
+             * @description UUID нового плана в пределах аккаунта. При повторной отправке сохраняется.
+             */
+            requestId: string;
+            /**
+             * Format: date
+             * @description Дата позднее сегодняшней по местному времени пользователя
+             */
+            date: string;
+            /** @description Смещение от UTC в момент отправки для проверки будущей даты */
+            utcOffsetMinutes: number;
+            name?: components["schemas"]["WorkoutName"];
+            notes?: components["schemas"]["WorkoutNotes"];
+            /** @description Упражнения по порядку, включая повторы. Без этого поля план создаётся пустым. */
+            exercises?: components["schemas"]["PlanExerciseInput"][];
+        };
+        UpdateWorkoutPlan: {
+            version: components["schemas"]["WorkoutVersion"];
+            /** Format: date */
+            date: string;
+            utcOffsetMinutes: number;
+            name: components["schemas"]["WorkoutName"];
+            notes: components["schemas"]["WorkoutNotes"];
+            exercises: components["schemas"]["PlanExerciseInput"][];
+        };
+        PlanSetGoal: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Для упражнений с собственным весом укажите только дополнительный вес.
+             */
+            weightGrams: number | null;
+            /** Format: int32 */
+            reps: number | null;
+        };
+        PlanCardioGoal: {
+            /** Format: int32 */
+            durationMinutes: number | null;
+            /** Format: int32 */
+            distanceMeters: number | null;
+        };
+        /** @description Для силового упражнения передайте массив sets, в том числе пустой. Для кардио передайте cardio. Любую цель можно оставить пустой. */
+        PlanExerciseInput: {
+            id: components["schemas"]["WorkoutExerciseId"];
+            exerciseId: components["schemas"]["ExerciseId"];
+            sets: components["schemas"]["PlanSetGoal"][];
+        } | {
+            id: components["schemas"]["WorkoutExerciseId"];
+            exerciseId: components["schemas"]["ExerciseId"];
+            cardio: components["schemas"]["PlanCardioGoal"];
+        };
+        PlanExercise: {
+            id: components["schemas"]["WorkoutExerciseId"];
+            exerciseId: components["schemas"]["ExerciseId"];
+            name: components["schemas"]["ExerciseName"];
+            isBodyweight: boolean;
+            sets: components["schemas"]["PlanSetGoal"][];
+        } | {
+            id: components["schemas"]["WorkoutExerciseId"];
+            exerciseId: components["schemas"]["ExerciseId"];
+            name: components["schemas"]["ExerciseName"];
+            isBodyweight: boolean;
+            cardio: components["schemas"]["PlanCardioGoal"];
+        };
+        WorkoutPlan: {
+            id: string;
+            /** @enum {string} */
+            status: "planned";
+            /** Format: date */
+            date: string;
+            name: components["schemas"]["WorkoutName"];
+            notes: components["schemas"]["WorkoutNotes"];
+            version: components["schemas"]["WorkoutVersion"];
+            exercises: components["schemas"]["PlanExercise"][];
+        };
+        WorkoutOverview: {
+            date: components["schemas"]["WorkoutDate"];
+            /** @description Истина, если activeWorkout содержит запись за любую дату. */
+            hasActiveWorkout: boolean;
+            activeWorkout: components["schemas"]["OverviewActive"];
+            /** @description Число ещё не начатых планов на запрошенную дату */
+            plannedCount: number;
+            /** @description Не начатые планы на запрошенную дату по возрастанию id. Число элементов равно plannedCount. */
+            plans: components["schemas"]["OverviewPlan"][];
+            /** @description Идентификатор последней завершённой тренировки за всю историю или null. При совпадении дат выбирается больший идентификатор. */
+            lastCompletedId: string | null;
+            lastCompleted: components["schemas"]["OverviewCompleted"];
+            week: components["schemas"]["WorkoutWeek"];
+        };
+        /** @description Подтверждённая активная тренировка владельца или null. */
+        OverviewActive: {
+            id: string;
+            version: components["schemas"]["WorkoutVersion"];
+            date: components["schemas"]["WorkoutDate"];
+            name: components["schemas"]["WorkoutName"];
+            /** @description Все блоки в порядке записи, включая упражнения без результатов. */
+            exercises: {
+                position: number;
+                name: components["schemas"]["ExerciseName"];
+                /** @enum {string} */
+                type: "strength" | "cardio";
+                /** @description Все подходы блока, включая пустые. Для кардио равно нулю. */
+                setCount: number;
+                /** @description Число отмеченных подходов, не больше setCount. */
+                completedSetCount: number;
+                /** @description У кардио отражает отметку выполнения. У силовых всегда false. */
+                cardioCompleted: boolean;
+            }[];
+        } | null;
+        /** @description Краткие результаты тренировки с идентификатором lastCompletedId. Если завершённых тренировок нет, оба поля равны null. */
+        OverviewCompleted: {
+            id: string;
+            version: components["schemas"]["WorkoutVersion"];
+            date: components["schemas"]["WorkoutDate"];
+            name: components["schemas"]["WorkoutName"];
+            /** @description Только выполненные блоки в исходном порядке. Повторы упражнения сохраняют свои позиции. */
+            exercises: {
+                position: number;
+                name: components["schemas"]["ExerciseName"];
+                /** @description Число выполненных подходов. Для кардио равно нулю, тогда обязательна длительность. */
+                setCount: number;
+                /** @description Выполненные подходы по возрастанию номера. Длина равна setCount. */
+                sets: components["schemas"]["WorkoutSummarySet"][];
+                /** Format: int32 */
+                durationMinutes: number | null;
+                /** Format: int32 */
+                distanceMeters: number | null;
+            }[];
+        } | null;
+        OverviewPlan: {
+            id: string;
+            version: components["schemas"]["WorkoutVersion"];
+            name: components["schemas"]["WorkoutName"];
+            /** @description Блоки в порядке плана, включая повторы. У плана без упражнений массив пуст. */
+            exercises: {
+                name: components["schemas"]["ExerciseName"];
+                /** @description Число запланированных подходов. Для кардио равно нулю. */
+                setCount: number;
+                /** Format: int32 */
+                durationMinutes: number | null;
+                /** Format: int32 */
+                distanceMeters: number | null;
+            }[];
+        };
+        /** @description Неделя запрошенной локальной даты с понедельника по воскресенье включительно. */
+        WorkoutWeek: {
+            /** @description Число завершённых тренировок за неделю */
+            completedCount: number;
+            /** @description Число планов за неделю, включая пропущенные */
+            plannedCount: number;
+            /** @description Только даты с записями, по возрастанию, без повторов. Для пустой недели массив пуст. */
+            days: {
+                date: components["schemas"]["WorkoutDate"];
+                completedCount: number;
+                plannedCount: number;
+            }[];
+        };
         /**
          * @description Календарный месяц в формате ГГГГ-ММ, год от 0001 до 9999
          * @example 2026-12
@@ -243,20 +643,261 @@ export interface components {
             date: string;
             completedCount: number;
             plannedCount: number;
+            /** @description Сначала планы, затем завершённые занятия. В каждой группе записи идут по возрастанию идентификатора. */
+            workouts: components["schemas"]["CalendarWorkout"][];
         };
+        CalendarWorkout: {
+            id: string;
+            /** @enum {string} */
+            status: "planned";
+            name: components["schemas"]["WorkoutName"];
+            notes: components["schemas"]["WorkoutNotes"];
+            version: components["schemas"]["WorkoutVersion"];
+            /** @description Краткие цели в порядке exercises. У силового блока указано число подходов, у кардио — длительность, если она задана. */
+            goals: {
+                setCount: number;
+                durationMinutes: number | null;
+            }[];
+            /** @description Названия упражнений в порядке плана, включая повторы. У плана без упражнений массив пуст. */
+            exercises: components["schemas"]["ExerciseName"][];
+        } | {
+            id: string;
+            /** @enum {string} */
+            status: "completed";
+            name: components["schemas"]["WorkoutName"];
+            version: components["schemas"]["WorkoutVersion"];
+            result: {
+                /** @description Число блоков хотя бы с одним выполненным подходом или кардио */
+                exerciseCount: number;
+                /** @description Число выполненных силовых подходов */
+                setCount: number;
+                /** @description Суммарная длительность выполненного кардио */
+                durationMinutes: number;
+                /** @description Сумма указанных дистанций выполненного кардио. Если дистанций нет, возвращается null. */
+                distanceMeters: number | null;
+            };
+        };
+        StartFromWorkout: {
+            version: components["schemas"]["WorkoutVersion"];
+            utcOffsetMinutes: number;
+        };
+        /** @description Если date не передана, новая тренировка получает сегодняшнюю дату по utcOffsetMinutes. До старта можно подготовить подходы и показатели кардио. Передавать completed со значением true нельзя. */
         StartWorkout: {
             /** @description Разница местного времени и UTC в минутах в момент старта (для Москвы 180) */
             utcOffsetMinutes: number;
+            date?: components["schemas"]["WorkoutDate"];
+            exercises?: components["schemas"]["WorkoutExerciseList"];
+        };
+        /**
+         * Format: uuid
+         * @description UUID отдельного вхождения упражнения. Клиент создаёт его один раз при добавлении.
+         */
+        WorkoutExerciseId: string;
+        WorkoutSetInput: {
+            /**
+             * Format: uuid
+             * @description UUID подхода, создаётся клиентом один раз и уникален внутри блока.
+             */
+            id: string;
+            /**
+             * Format: int32
+             * @description Вес в граммах. Для упражнений с собственным весом указывается дополнительный вес.
+             */
+            weightGrams: number | null;
+            /** Format: int32 */
+            reps: number | null;
+            /** @description Отметка выполнения доступна после старта при наличии повторений. Без этого поля сохраняется прежняя отметка, а для нового подхода или при очистке повторений используется false. */
+            completed?: boolean;
+        };
+        WorkoutSet: components["schemas"]["WorkoutSetInput"] & {
+            completed: boolean;
+        };
+        /** @description Упорядоченные подходы силового упражнения. Оба показателя могут быть пустыми. У кардио массив всегда пуст. */
+        WorkoutSets: components["schemas"]["WorkoutSet"][];
+        /** @description Показатели одного блока кардио. Отметить выполнение можно после старта при наличии времени. Дистанция необязательна. */
+        CardioResult: {
+            /** Format: int32 */
+            durationMinutes: number | null;
+            /** Format: int32 */
+            distanceMeters: number | null;
+            completed: boolean;
+        };
+        /** @description Порядок элементов задаёт порядок блоков. Идентификаторы блоков уникальны внутри тренировки, упражнения могут повторяться. Архивное упражнение допустимо только в уже сохранённом блоке этой тренировки. Поле cardio допустимо только для кардио. При его пропуске сохраняется прежний результат, для очистки передайте оба показателя null и completed false. */
+        WorkoutExerciseList: {
+            id: components["schemas"]["WorkoutExerciseId"];
+            exerciseId: components["schemas"]["ExerciseId"];
+            cardio?: components["schemas"]["CardioResult"];
+            /** @description Полный список подходов блока. Пустой массив удаляет подходы. При отсутствии поля существующие подходы сохраняются, новый блок создаётся без подходов. */
+            sets?: components["schemas"]["WorkoutSetInput"][];
+        }[];
+        WorkoutExercises: {
+            version: components["schemas"]["WorkoutVersion"];
+            exercises: components["schemas"]["WorkoutExerciseList"];
+        };
+        /** @description У кардио всегда есть объект cardio и пустой массив sets. У силовых упражнений поля cardio нет. */
+        WorkoutExercise: {
+            id: components["schemas"]["WorkoutExerciseId"];
+            exercise: components["schemas"]["Exercise"];
+            sets: components["schemas"]["WorkoutSets"];
+            cardio?: components["schemas"]["CardioResult"];
+        };
+        /** @description Однострочное название. Пустая строка очищает название. */
+        WorkoutName: string;
+        /**
+         * Format: date
+         * @description Локальная дата занятия. При записи действует смещение на момент старта, при правке завершённой тренировки — смещение устройства.
+         */
+        WorkoutDate: string;
+        /** @description Заметки с переносами строк. Пустая строка очищает заметки. */
+        WorkoutNotes: string;
+        /**
+         * Format: int32
+         * @description Последняя подтверждённая версия тренировки
+         */
+        WorkoutVersion: number;
+        CancelWorkout: {
+            version: components["schemas"]["WorkoutVersion"];
+        };
+        CompleteWorkout: {
+            version: components["schemas"]["WorkoutVersion"];
+        };
+        WorkoutCompletion: {
+            id: string;
+            /** @enum {string} */
+            status: "completed";
+            date: components["schemas"]["WorkoutDate"];
+            version: components["schemas"]["WorkoutVersion"];
+        };
+        WorkoutSummary: {
+            version: components["schemas"]["WorkoutVersion"];
+            id: string;
+            /** @enum {string} */
+            status: "completed";
+            date: components["schemas"]["WorkoutDate"];
+            name: components["schemas"]["WorkoutName"];
+            notes: components["schemas"]["WorkoutNotes"];
+            /** @description Первая завершённая запись в аккаунте независимо от даты занятия. */
+            isFirstWorkout: boolean;
+            exercises: components["schemas"]["WorkoutSummaryExercise"][];
+        };
+        /** @description Для силового упражнения передаются выполненные подходы, для кардио — объект cardio. Номера упражнений и подходов сохранены до фильтрации. */
+        WorkoutSummaryExercise: {
+            exerciseId: components["schemas"]["ExerciseId"];
+            position: number;
+            name: components["schemas"]["ExerciseName"];
+            isBodyweight: boolean;
+            sets: components["schemas"]["WorkoutSummarySet"][];
+            /** @description Предыдущие результаты из снимка повтора или последнего подходящего занятия владельца. Только совпавшие выполненные подходы в порядке текущей тренировки. Разница равна текущему значению минус предыдущее. */
+            comparison?: {
+                date: components["schemas"]["WorkoutDate"];
+                sets: {
+                    previous: components["schemas"]["WorkoutSummarySet"];
+                    /**
+                     * Format: int32
+                     * @description null, если хотя бы один вес не указан.
+                     */
+                    weightGramsDelta: number | null;
+                    /** Format: int32 */
+                    repsDelta: number;
+                }[];
+            };
+        } | {
+            exerciseId: components["schemas"]["ExerciseId"];
+            position: number;
+            name: components["schemas"]["ExerciseName"];
+            cardio: components["schemas"]["WorkoutSummaryCardio"];
+            /** @description Предыдущее выполнение из снимка повтора или последнего подходящего занятия владельца. Разница равна текущему значению минус предыдущее. */
+            comparison?: {
+                date: components["schemas"]["WorkoutDate"];
+                cardio: {
+                    previous: components["schemas"]["WorkoutSummaryCardio"];
+                    /** Format: int32 */
+                    durationMinutesDelta: number;
+                    /**
+                     * Format: int32
+                     * @description null, если хотя бы одна дистанция не указана.
+                     */
+                    distanceMetersDelta: number | null;
+                };
+            };
+        };
+        WorkoutSummarySet: {
+            number: number;
+            /** Format: int32 */
+            weightGrams: number | null;
+            /** Format: int32 */
+            reps: number;
+        };
+        WorkoutSummaryCardio: {
+            /** Format: int32 */
+            durationMinutes: number;
+            /** Format: int32 */
+            distanceMeters: number | null;
+        };
+        UpdateWorkoutSummary: {
+            version: components["schemas"]["WorkoutVersion"];
+            date: components["schemas"]["WorkoutDate"];
+            utcOffsetMinutes: number;
+            name: components["schemas"]["WorkoutName"];
+            notes: components["schemas"]["WorkoutNotes"];
+            exercises: components["schemas"]["WorkoutBlockResult"][];
+        };
+        /** @description Выполненные результаты блока с исходной позицией в тренировке и номерами подходов до фильтрации пропусков. */
+        WorkoutBlockResult: {
+            position: number;
+            sets: components["schemas"]["WorkoutSummarySet"][];
+        } | {
+            position: number;
+            cardio: components["schemas"]["WorkoutSummaryCardio"];
+        };
+        WorkoutDetails: {
+            name: components["schemas"]["WorkoutName"];
+            date: components["schemas"]["WorkoutDate"];
+            notes: components["schemas"]["WorkoutNotes"];
+            version: components["schemas"]["WorkoutVersion"];
+        };
+        /** @description Показатели одного блока. Идентификаторы блока и подходов относятся к активной тренировке. Пропущенные подходы отсутствуют. */
+        PreviousWorkoutResult: {
+            blockId: components["schemas"]["WorkoutExerciseId"];
+            date: components["schemas"]["WorkoutDate"];
+            sets: {
+                /** Format: uuid */
+                id: string;
+                /** Format: int32 */
+                weightGrams: number | null;
+                /** Format: int32 */
+                reps: number;
+            }[];
+        } | {
+            blockId: components["schemas"]["WorkoutExerciseId"];
+            date: components["schemas"]["WorkoutDate"];
+            cardio: components["schemas"]["WorkoutSummaryCardio"];
         };
         ActiveWorkout: {
             id: string;
             /** @enum {string} */
             status: "active";
-            /**
-             * Format: date
-             * @description Локальная дата тренировки
-             */
-            date: string;
+            name: components["schemas"]["WorkoutName"];
+            date: components["schemas"]["WorkoutDate"];
+            notes: components["schemas"]["WorkoutNotes"];
+            version: components["schemas"]["WorkoutVersion"];
+            exercises: components["schemas"]["WorkoutExercise"][];
+            /** @description Подсказки из последнего выполнения упражнения на дату занятия включительно. Для скопированных при повторе блоков берутся только результаты выбранной записи на момент старта. Блоки без совпавших результатов отсутствуют. */
+            readonly previousResults?: components["schemas"]["PreviousWorkoutResult"][];
+            /** @description Исходная завершённая тренировка на момент повтора. Дата сохраняется после изменения или удаления оригинала. Возвращается только для повтора. */
+            readonly sourceWorkout?: {
+                id: string;
+                version: components["schemas"]["WorkoutVersion"];
+                date: components["schemas"]["WorkoutDate"];
+            };
+            /** @description Название и дата исходного плана до старта. Возвращаются вместе с planGoals, в том числе для плана без упражнений. Изменения активной тренировки на них не влияют. */
+            readonly sourcePlan?: {
+                name: components["schemas"]["WorkoutName"];
+                /** Format: date */
+                date: string;
+            };
+            /** @description Исходные цели в порядке плана. Сопоставляйте упражнения и подходы по UUID блоков и подходов. Для пустого плана массив пуст, при старте без плана поле отсутствует. */
+            readonly planGoals?: components["schemas"]["PlanExerciseInput"][];
             /**
              * Format: date-time
              * @description Время начала по часам сервера с исходным смещением пользователя от UTC
@@ -282,9 +923,24 @@ export interface components {
             /** @enum {string} */
             type: "cardio";
         };
+        ExerciseHistory: {
+            exercise: components["schemas"]["Exercise"];
+            /** @description Число тренировок с выполненным подходом или кардио. Повторные блоки в одном занятии учитываются один раз. */
+            workoutCount: number;
+            /** @description От новых к старым по дате и идентификатору. Поле отсутствует только при countOnly=true. */
+            workouts?: {
+                id: string;
+                date: components["schemas"]["WorkoutDate"];
+                name: components["schemas"]["WorkoutName"];
+                /** @description Все выполненные блоки выбранного упражнения в порядке записи. Тип результата сохраняется при смене типа упражнения в каталоге. */
+                results: components["schemas"]["WorkoutBlockResult"][];
+            }[];
+        };
         Exercise: {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
+            /** @description Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается. */
+            isBodyweight?: boolean;
             name: components["schemas"]["ExerciseName"];
             /** @enum {string} */
             type: "strength";
@@ -312,7 +968,58 @@ export interface components {
         };
     };
     responses: {
-        /** @description У пользователя нет личного упражнения с таким идентификатором */
+        /** @description У пользователя нет тренировки с таким идентификатором в требуемом состоянии */
+        WorkoutNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    code: "workout_not_found";
+                };
+            };
+        };
+        /** @description Запись изменилась. Ответ содержит актуальную версию. */
+        SummaryConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    code: "summary_conflict";
+                    summary: components["schemas"]["WorkoutSummary"];
+                };
+            };
+        };
+        /** @description План изменился. Ответ содержит актуальную версию. */
+        PlanConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    code: "plan_conflict";
+                    plan: components["schemas"]["WorkoutPlan"];
+                };
+            };
+        };
+        /** @description Тренировка изменилась. Ответ содержит актуальную версию. */
+        WorkoutConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    code: "workout_conflict";
+                    workout: components["schemas"]["ActiveWorkout"];
+                };
+            };
+        };
+        /** @description Упражнение не найдено или недоступно для этой операции */
         ExerciseNotFound: {
             headers: {
                 [name: string]: unknown;
@@ -448,7 +1155,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description У пользователя уже есть активная тренировка */
+            /** @description У пользователя уже есть активная тренировка. Её дата, время начала и состав сохраняются. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -469,6 +1176,85 @@ export interface operations {
             400: components["responses"]["InvalidRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createWorkoutPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkoutPlan"];
+            };
+        };
+        responses: {
+            /** @description План уже сохранён с этим requestId, в том числе если его дата уже наступила */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlan"];
+                };
+            };
+            /** @description Создан новый план */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlan"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description С этим requestId уже сохранён план с другими сведениями, составом, порядком или целями */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "plan_request_conflict";
+                    };
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWorkoutOverview: {
+        parameters: {
+            query: {
+                /** @description Сегодняшняя дата по местному времени устройства */
+                date: components["schemas"]["WorkoutDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сводка текущего пользователя, включая пустой дневник */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutOverview"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -526,6 +1312,448 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getWorkoutPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description План с упражнениями и целями в порядке записи */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlan"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkoutNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateWorkoutPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkoutPlan"];
+            };
+        };
+        responses: {
+            /** @description Обновлённый план */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlan"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["PlanConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteWorkoutPlan: {
+        parameters: {
+            query: {
+                version: components["schemas"]["WorkoutVersion"];
+            };
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description План удалён */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["PlanConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startWorkoutPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartFromWorkout"];
+            };
+        };
+        responses: {
+            /** @description По этой версии плана уже идёт занятие. Возвращена текущая запись без изменений. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkout"];
+                };
+            };
+            /** @description Создана активная тренировка по плану */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkout"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            /** @description План изменён, другая тренировка уже идёт или тип упражнения больше не соответствует целям. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "plan_changed" | "workout_active" | "plan_exercise_changed";
+                    };
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    repeatWorkout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartFromWorkout"];
+            };
+        };
+        responses: {
+            /** @description Повтор этой версии записи уже идёт. Возвращена текущая запись без изменений. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkout"];
+                };
+            };
+            /** @description Создана новая активная тренировка */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkout"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            /** @description Запись изменена, другая тренировка уже идёт или тип упражнения несовместим с исходной структурой. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "workout_changed" | "workout_active" | "workout_exercise_changed";
+                    };
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWorkoutSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Выполненные упражнения и подходы в порядке записи. При наличии предыдущих результатов включает сравнение по каждому упражнению. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutSummary"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkoutNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateWorkoutSummary: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkoutSummary"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая тренировка с новой версией */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutSummary"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["SummaryConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteWorkoutSummary: {
+        parameters: {
+            query: {
+                version: components["schemas"]["WorkoutVersion"];
+            };
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Тренировка удалена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["SummaryConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateWorkoutDetails: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkoutDetails"];
+            };
+        };
+        responses: {
+            /** @description Сведения сохранены, версия увеличена */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkout"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["WorkoutConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    completeWorkout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteWorkout"];
+            };
+        };
+        responses: {
+            /** @description Тренировка завершена за указанную в ней дату */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutCompletion"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["WorkoutConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    cancelWorkout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelWorkout"];
+            };
+        };
+        responses: {
+            /** @description Тренировка отменена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["WorkoutConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateWorkoutExercises: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkoutExercises"];
+            };
+        };
+        responses: {
+            /** @description Состав сохранён, версия увеличена */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveWorkout"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["WorkoutNotFound"];
+            409: components["responses"]["WorkoutConflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listExercises: {
         parameters: {
             query?: never;
@@ -535,7 +1763,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Все упражнения каталога, отсортированные по русскому названию */
+            /** @description Общие и личные упражнения без архивных, отсортированные по русскому названию */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -657,7 +1885,65 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Личное упражнение удалено */
+            /** @description Личное упражнение архивировано */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getExerciseHistory: {
+        parameters: {
+            query?: {
+                /** @description При true вернуть упражнение и число тренировок без списка workouts. */
+                countOnly?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Завершённые тренировки владельца с выполненными результатами упражнения */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseHistory"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    archiveExercise: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный адрес приложения с протоколом и портом */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Личное упражнение архивировано */
             204: {
                 headers: {
                     [name: string]: unknown;

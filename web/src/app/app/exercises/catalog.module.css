@@ -2,3 +2,7 @@
   display: grid;
   gap: var(--space-16);
 }
+
+.picker {
+  display: contents;
+}

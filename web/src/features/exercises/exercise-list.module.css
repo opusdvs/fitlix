@@ -37,6 +37,22 @@ button.row {
   gap: var(--space-2);
 }
 
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.title .tag {
+  padding-inline: var(--space-8);
+}
+
+.row:has(.tag) {
+  grid-template-columns: var(--space-48) minmax(0, 1fr) auto;
+  gap: var(--space-8);
+}
+
 .label strong {
   font-weight: inherit;
 }
@@ -133,6 +149,21 @@ button.row {
   min-width: 0;
 }
 
+.history {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  color: var(--color-brand-ink);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.list .history:hover {
+  text-decoration: underline;
+}
+
 .label .personal {
   justify-self: start;
   padding-inline: var(--space-8);
@@ -145,9 +176,16 @@ button.row {
   padding: 0;
 }
 
-.list .deleteButton {
-  color: var(--color-state-error);
-  background: var(--color-state-error-bg);
+.list .action[aria-pressed] {
+  background: var(--color-bg-soft);
+  border-radius: var(--radius-field);
+}
+
+.list .selected[aria-pressed] {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
 }
 
 @media (max-width: 389px) {
@@ -159,4 +197,40 @@ button.row {
     grid-template-columns: var(--space-40) minmax(0, 1fr) auto;
     gap: var(--space-8);
   }
+
+  .row:has(.tag) {
+    grid-template-columns: var(--space-32) minmax(0, 1fr) auto;
+    gap: var(--space-4);
+  }
+}
+
+.choice {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  border: none;
+  padding: var(--space-12) 0;
+  background: transparent;
+  cursor: pointer;
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+  color: var(--color-text-primary);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.plus {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  color: var(--color-brand-ink);
+  background: var(--color-bg-soft);
+  border-radius: var(--radius-field);
+}
+
+.choice:hover .plus {
+  background: var(--color-brand-tint);
 }

@@ -4,10 +4,10 @@ import { filterExercises } from "./filter-exercises";
 
 const items: components["schemas"]["Exercise"][] = [
   { isPersonal: false, id: "1", name: "Бег", type: "cardio" },
-  { isPersonal: false, id: "2", name: "Жим гантелей лёжа", type: "strength", muscleGroup: "chest" },
-  { isPersonal: false, id: "3", name: "Жим ногами", type: "strength", muscleGroup: "legs" },
+  { isPersonal: true, id: "2", name: "Жим гантелей лёжа", type: "strength", muscleGroup: "chest" },
+  { isPersonal: true, id: "3", name: "Жим ногами", type: "strength", muscleGroup: "legs" },
   { isPersonal: false, id: "4", name: "Жим штанги лёжа", type: "strength", muscleGroup: "chest" },
-  { isPersonal: false, id: "5", name: "Отжимания от пола", type: "strength", muscleGroup: "chest" },
+  { isPersonal: true, id: "5", name: "Отжимания от пола", type: "strength", muscleGroup: "chest" },
 ];
 
 it("matches every fragment of the name in any order and preserves catalog order", () => {
@@ -31,4 +31,23 @@ it("combines the name, type and muscle group", () => {
     items[4],
   ]);
   expect(filterExercises(items, "жим", { type: "cardio" })).toEqual([]);
+});
+
+it("keeps personal exercises in catalog order across types", () => {
+  const cardio = { isPersonal: true, id: "6", name: "Ходьба в гору", type: "cardio" } as const;
+  const catalog = [...items, cardio];
+  expect(filterExercises(catalog, "", { type: "all", personalOnly: true })).toEqual([
+    items[1],
+    items[2],
+    items[4],
+    cardio,
+  ]);
+  expect(filterExercises(catalog, "", { type: "cardio", personalOnly: true })).toEqual([cardio]);
+  expect(filterExercises(items, "", { type: "cardio", personalOnly: true })).toEqual([]);
+});
+
+it("combines personal ownership with name and muscle group", () => {
+  const filter = { type: "strength", muscleGroup: "chest", personalOnly: true } as const;
+  expect(filterExercises(items, "жим", filter)).toEqual([items[1], items[4]]);
+  expect(filterExercises(items, "лежа жим", filter)).toEqual([items[1]]);
 });

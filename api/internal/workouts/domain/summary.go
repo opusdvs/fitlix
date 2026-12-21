@@ -1,0 +1,60 @@
+package domain
+
+import "time"
+
+func (d Details) ValidateSummaryEdit(now time.Time, offset int) error {
+	local, err := localTime(now, offset)
+	if err != nil {
+		return err
+	}
+	return d.Validate(now, local)
+}
+
+type Summary struct {
+	Details
+	ID             int64
+	IsFirstWorkout bool
+	Exercises      []ExerciseResult
+}
+
+type ExerciseResult struct {
+	ExerciseID   int64
+	Position     int
+	Name         string
+	IsBodyweight bool
+	Sets         []SetResult
+	Cardio       *CardioResult
+	Comparison   *Comparison
+}
+
+type SetResult struct {
+	Number      int
+	WeightGrams *int32
+	Reps        int32
+}
+
+// ValidateResults keeps the structure recorded at completion, including gaps
+// left by skipped sets and repeated occurrences of the same exercise.
+func (s Summary) ValidateResults(results []ExerciseResult) error {
+	if len(results) == 0 || len(s.Exercises) != len(results) {
+		return ErrInvalidExercises
+	}
+	for i, result := range results {
+		saved := s.Exercises[i]
+		if result.Position != saved.Position || len(result.Sets) != len(saved.Sets) ||
+			(result.Cardio == nil) != (saved.Cardio == nil) {
+			return ErrInvalidExercises
+		}
+		if c := result.Cardio; c != nil {
+			if c.DurationMinutes == nil || *c.DurationMinutes < 1 || (c.DistanceMeters != nil && *c.DistanceMeters < 1) {
+				return ErrInvalidExercises
+			}
+		}
+		for j, set := range result.Sets {
+			if set.Number != saved.Sets[j].Number || set.Reps < 1 || (set.WeightGrams != nil && *set.WeightGrams < 0) {
+				return ErrInvalidExercises
+			}
+		}
+	}
+	return nil
+}

@@ -42,30 +42,62 @@ type FieldProps = InputProps & {
   error?: string;
 };
 
-type TextFieldProps = FieldProps & {
-  type?: "text" | "email" | "search" | "tel" | "url" | "password";
-};
+type TextFieldProps = FieldProps &
+  (
+    | { type?: "text" | "email" | "search" | "tel" | "url" | "password" }
+    | { type: "date"; dateLabel: string }
+  );
 
 type NumberFieldProps = Omit<FieldProps, "inputMode"> & {
   inputMode?: "numeric" | "decimal";
   done?: boolean;
 };
 
-function Field({ label, error, className, id, ...props }: TextFieldProps) {
+type TextAreaProps = Omit<ComponentProps<"textarea">, "children"> & {
+  label: string;
+  error?: string;
+};
+
+function Field({
+  label,
+  error,
+  className,
+  id,
+  ...props
+}:
+  | TextFieldProps
+  | (Pick<TextAreaProps, "label" | "error" | "className" | "id"> & {
+      area: ComponentProps<"textarea">;
+    })) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const errorId = `${inputId}-error`;
-  const description = props["aria-describedby"];
+  const field = "area" in props ? props.area : props;
+  const description = field["aria-describedby"];
 
+  const attributes = {
+    id: inputId,
+    "aria-invalid": error ? (true as const) : field["aria-invalid"],
+    "aria-describedby": error ? [description, errorId].filter(Boolean).join(" ") : description,
+  };
+  let control;
+  if ("area" in props) {
+    control = <textarea {...props.area} {...attributes} />;
+  } else if (props.type === "date") {
+    const { dateLabel, ...input } = props;
+    control = (
+      <div className={styles.date}>
+        <input {...input} {...attributes} />
+        {dateLabel && <span aria-hidden="true">{dateLabel}</span>}
+      </div>
+    );
+  } else {
+    control = <input {...props} {...attributes} />;
+  }
   return (
     <div className={classes(styles.field, className)}>
       {label && <label htmlFor={inputId}>{label}</label>}
-      <input
-        {...props}
-        id={inputId}
-        aria-invalid={error ? true : props["aria-invalid"]}
-        aria-describedby={error ? [description, errorId].filter(Boolean).join(" ") : description}
-      />
+      {control}
       {error && (
         <span className={styles.error} id={errorId}>
           {error}
@@ -75,8 +107,12 @@ function Field({ label, error, className, id, ...props }: TextFieldProps) {
   );
 }
 
-export function TextField({ type = "text", ...props }: TextFieldProps) {
-  return <Field {...props} type={type} />;
+export function TextField(props: TextFieldProps) {
+  return <Field type="text" {...props} />;
+}
+
+export function TextArea({ label, error, id, className, ...area }: TextAreaProps) {
+  return <Field label={label} error={error} id={id} className={className} area={area} />;
 }
 
 export function NumberField({ inputMode = "decimal", done = false, ...props }: NumberFieldProps) {
@@ -147,6 +183,7 @@ export function DayCell({
 }
 
 type EmptyStateProps = {
+  className?: string;
   title: string;
   description: string;
   action?: ReactNode;
@@ -155,6 +192,7 @@ type EmptyStateProps = {
 };
 
 export function EmptyState({
+  className,
   title,
   description,
   action,
@@ -162,7 +200,7 @@ export function EmptyState({
   variant = "default",
 }: EmptyStateProps) {
   return (
-    <section className={styles.state} data-variant={variant}>
+    <section className={classes(styles.state, className)} data-variant={variant}>
       {eyebrow && <span>{eyebrow}</span>}
       <h2>{title}</h2>
       <p>{description}</p>
@@ -171,12 +209,24 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ title, onRetry }: { title: string; onRetry: () => void }) {
+type ErrorStateProps = {
+  className?: string;
+  title: string;
+  description?: string;
+  onRetry: () => void;
+};
+
+export function ErrorState({
+  className,
+  title,
+  description = "Проверьте подключение к интернету и попробуйте ещё раз.",
+  onRetry,
+}: ErrorStateProps) {
   return (
-    <section className={styles.state} role="alert">
+    <section className={classes(styles.state, className)} role="alert">
       <Badge tone="error">Ошибка</Badge>
       <h2>{title}</h2>
-      <p>Проверьте подключение к интернету и попробуйте ещё раз.</p>
+      <p>{description}</p>
       <Button variant="secondary" onClick={onRetry}>
         Повторить
       </Button>
@@ -191,5 +241,40 @@ export function SkeletonCard({ rows = 2 }: { rows?: number }) {
         <div key={index} />
       ))}
     </div>
+  );
+}
+
+export function PencilIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1 1-5ZM14 6l4 4" />
+    </svg>
+  );
+}
+
+export function PlusIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14M12 5v14" />
+    </svg>
   );
 }

@@ -11,7 +11,7 @@ type Store interface {
 	// Insert returns the matching visible exercise and created=false on a duplicate.
 	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
 	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) error
-	Delete(ctx context.Context, ownerID, id int64) error
+	Archive(ctx context.Context, ownerID, id int64) error
 }
 
 type Catalog struct{ Store Store }
@@ -39,6 +39,6 @@ func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Dra
 	return domain.Exercise{ID: id, Name: draft.Name, Type: draft.Type, MuscleGroup: draft.MuscleGroup, IsPersonal: true}, nil
 }
 
-func (c Catalog) Delete(ctx context.Context, ownerID, id int64) error {
-	return c.Store.Delete(ctx, ownerID, id)
+func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {
+	return c.Store.Archive(ctx, ownerID, id)
 }

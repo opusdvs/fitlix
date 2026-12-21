@@ -68,6 +68,42 @@ test("parallel API and SSR requests never share profiles or CSRF tokens", async 
   }
 });
 
+test("the plan editor renders only the owner's data and keeps the form when a sidebar start fails", async ({
+  browser,
+  page,
+}) => {
+  const other = await browser.newPage(testOptions);
+  try {
+    await page.context().addCookies(first.cookies);
+    await other.context().addCookies(second.cookies);
+    await page.goto("/app/workouts/plans/new?date=2090-10-12");
+    await page.getByLabel("Заметки").fill("Личные цели владельца");
+    await page.getByRole("button", { name: "Сохранить план" }).click();
+    await page.getByRole("link", { name: /Изменить план/ }).click();
+    const notes = page.getByLabel("Заметки");
+    await expect(notes).toHaveValue("Личные цели владельца");
+    const url = page.url();
+    const [own, foreign] = await Promise.all([page.reload(), other.goto(url)]);
+    expect(await own!.text()).toContain("Личные цели владельца");
+    expect(await foreign!.text()).not.toContain("Личные цели владельца");
+    await expect(other.getByRole("heading", { name: "План недоступен" })).toBeVisible();
+    await expect(other.getByLabel("Заметки")).toHaveCount(0);
+
+    await notes.fill("Новая цель");
+    await page.route("**/api/v1/workouts", (route) => route.fulfill({ status: 503 }));
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: /Начать/ })
+      .click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+      "Не удалось начать тренировку",
+    );
+    await expect(notes).toHaveValue("Новая цель");
+  } finally {
+    await other.close();
+  }
+});
+
 test("signing in from an earlier login tab hides the old dialog and replaces the diary", async ({
   page,
   context,
@@ -163,6 +199,9 @@ test("returning to a tab keeps the same draft, hides it on failure and discards 
   await context.addCookies(second.cookies);
   await resume();
   await expectSecond(page);
+  // SSR can show the new account before its visibility listener is mounted.
+  await page.getByLabel("Имя").fill("Вторая сессия");
+  await expect(page.getByRole("button", { name: "Сохранить изменения" })).toBeEnabled();
   await context.clearCookies();
   await resume();
   await expect(page).toHaveURL("/login");
@@ -243,7 +282,11 @@ test("personal exercises and workout selections stay with their session", async 
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Название").fill(name);
   await dialog.getByRole("radio", { name: "Кардио" }).check();
+  const created = page.waitForResponse(
+    (response) => response.url().endsWith(endpoint) && response.status() === 201,
+  );
   await dialog.getByRole("button", { name: "Создать и добавить" }).click();
+  const { id } = await (await created).json();
   await expect(page).toHaveURL("/app/workouts/new");
   await expect(page.getByRole("list", { name: "Упражнения" })).toContainText(name);
   await page.getByRole("link", { name: "Добавить упражнение" }).click();
@@ -267,31 +310,42 @@ test("personal exercises and workout selections stay with their session", async 
   }
   await page.getByRole("link", { name: "Вернуться к тренировке", exact: true }).click();
   await expect(page.getByText("Пока нет упражнений")).toBeVisible();
+  const history = await page.request.get(`${endpoint}/${id}/history?countOnly=true`);
+  expect(history.status()).toBe(404);
+  const unavailable = await page.goto(`/app/exercises/${id}/history`);
+  await expect(page.getByRole("heading", { name: "Упражнение недоступно" })).toBeVisible();
+  expect(await unavailable!.text()).not.toContain(name);
 });
 
-for (const method of ["PUT", "DELETE"]) {
-  test(`a stale exercise dialog cannot send ${method} for another account`, async ({
+for (const action of ["edit", "archive"]) {
+  test(`a stale exercise dialog cannot ${action} an exercise for another account`, async ({
     page,
     context,
   }) => {
     await context.addCookies(first.cookies);
-    const name = `Упражнение Алисы ${method}`;
+    const name = `Упражнение Алисы ${action}`;
     const dialog = page.getByRole("dialog");
     await page.goto("/app/exercises");
     await page.getByRole("button", { name: "Создать упражнение" }).click();
     await dialog.getByLabel("Название").fill(name);
     await dialog.getByRole("radio", { name: "Кардио" }).check();
     await dialog.getByRole("button", { name: "Создать", exact: true }).click();
-    const edit = method === "PUT";
-    const action = edit ? "Изменить" : "Удалить";
-    await page.getByRole("button", { name: `${action} упражнение «${name}»` }).click();
+    await page.getByRole("button", { name: `Изменить упражнение «${name}»` }).click();
+    const edit = action === "edit";
     if (edit) await dialog.getByLabel("Название").fill("Черновик Алисы");
+    else await dialog.getByRole("button", { name: "Архивировать" }).click();
+    const target = page.getByRole("dialog", {
+      name: edit ? "Изменить упражнение" : "Архивировать упражнение?",
+    });
+    await expect(target).toBeVisible();
     await context.addCookies(second.cookies);
     const writes: number[] = [];
     page.on("response", (response) => {
-      if (response.request().method() === method) writes.push(response.status());
+      if (response.request().method() === "PUT") writes.push(response.status());
     });
-    await dialog.getByRole("button", { name: edit ? "Сохранить" : "Удалить", exact: true }).click();
+    await target
+      .getByRole("button", { name: edit ? "Сохранить" : "Архивировать", exact: true })
+      .click();
     await expect(page.getByRole("navigation")).toContainText(second.email);
     expect(writes).toEqual([403]);
     await expect(dialog).toHaveCount(0);
@@ -299,7 +353,7 @@ for (const method of ["PUT", "DELETE"]) {
   });
 }
 
-test("a stale start cannot create or display another account's workout", async ({
+test("stale start and resume actions cannot create or display another account's workout", async ({
   page,
   context,
 }) => {
@@ -311,12 +365,23 @@ test("a stale start cannot create or display another account's workout", async (
   await expect(time).toBeVisible();
   const startedAt = await time.getAttribute("datetime");
   await page.getByRole("link", { name: "Свернуть" }).click();
-  await expect(start).toBeVisible();
+  await expect(page.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
+  const stale = await context.newPage();
+  await stale.goto("/app/calendar");
+  const calendarStart = stale.getByRole("main").getByRole("button", { name: "Начать тренировку" });
+  await expect(calendarStart).toBeVisible();
   await context.addCookies(second.cookies);
-  const rejected = page.waitForResponse("**/api/v1/workouts");
-  await start.click();
+  const rejected = stale.waitForResponse("**/api/v1/workouts");
+  await calendarStart.click();
   expect((await rejected).status()).toBe(403);
+  await expect(stale.getByRole("navigation")).toContainText(second.email);
+  await stale.close();
+  await page.getByRole("navigation").getByRole("link", { name: "Продолжить" }).click();
   await expect(page.getByRole("navigation")).toContainText(second.email);
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: "Новая тренировка" }),
+  ).toBeVisible();
+  await expect(time).toHaveCount(0);
   const response = await page.goto("/app/workouts/new");
   expect(await response!.text()).not.toContain(startedAt!);
   await expect(start).toBeVisible();
@@ -326,4 +391,43 @@ test("a stale start cannot create or display another account's workout", async (
   await context.clearCookies();
   await start.click();
   await expect(page).toHaveURL("/login");
+});
+
+test("switching accounts hides the workout draft until the owner returns", async ({
+  page,
+  context,
+}) => {
+  await context.addCookies(first.cookies);
+  await page.goto("/app");
+  const nav = page.getByRole("navigation");
+  await nav
+    .getByRole("button", { name: /^Начать/ })
+    .or(nav.getByRole("link", { name: "Продолжить" }))
+    .click();
+  const notes = page.getByLabel("Заметки");
+  await notes.click();
+  const dialogs: string[] = [];
+  page.on("dialog", async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.accept();
+  });
+  await context.addCookies(second.cookies);
+  const rejected = page.waitForResponse("**/workouts/*/details");
+  await notes.fill("Запись Алисы");
+  await notes.blur();
+  expect((await rejected).status()).toBe(403);
+  await expect(page.getByRole("navigation")).toContainText(second.email);
+  await expect(notes).toHaveCount(0);
+  const restored = page.getByText("Тренировка восстановлена", { exact: true });
+  await expect(restored).toHaveCount(0);
+  expect(await page.content()).not.toContain("Запись Алисы");
+  expect(dialogs).toEqual([]);
+  expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+  await context.addCookies(first.cookies);
+  await page.goto("/app/workouts/new");
+  await expect(notes).toHaveValue("Запись Алисы");
+  await expect(restored).toBeVisible();
+  await page.getByRole("button", { name: "Повторить", exact: true }).click();
+  await expect(page.getByText("Изменения сохранены")).toBeVisible();
+  await expect(restored).toBeVisible();
 });

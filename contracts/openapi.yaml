@@ -56,7 +56,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ActiveWorkout'
         '200':
-          description: У пользователя уже есть активная тренировка
+          description: У пользователя уже есть активная тренировка. Её дата, время начала и состав сохраняются.
           content:
             application/json:
               schema:
@@ -69,10 +69,84 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/plans:
+    post:
+      operationId: createWorkoutPlan
+      summary: Запланировать тренировку на будущий день без запуска занятия
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkoutPlan'
+      responses:
+        '201':
+          description: Создан новый план
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutPlan'
+        '200':
+          description: План уже сохранён с этим requestId, в том числе если его дата уже наступила
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutPlan'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: С этим requestId уже сохранён план с другими сведениями, составом, порядком или целями
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [plan_request_conflict]
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/overview:
+    get:
+      operationId: getWorkoutOverview
+      summary: Получить сводку для главной страницы дневника
+      security:
+        - session: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: Сегодняшняя дата по местному времени устройства
+          schema:
+            $ref: '#/components/schemas/WorkoutDate'
+      responses:
+        '200':
+          description: Сводка текущего пользователя, включая пустой дневник
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutOverview'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/v1/workouts/calendar:
     get:
       operationId: getWorkoutCalendar
-      summary: Получить отметки и счётчики календаря за месяц
+      summary: Получить занятия, планы и счётчики календаря за месяц
       security:
         - session: []
       parameters:
@@ -113,6 +187,470 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/plan:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+    get:
+      operationId: getWorkoutPlan
+      summary: Получить состав и цели сохранённого плана текущего пользователя
+      security:
+        - session: []
+      responses:
+        '200':
+          description: План с упражнениями и целями в порядке записи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutPlan'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: updateWorkoutPlan
+      summary: Изменить план вместе с упражнениями и целями или перенести его
+      description: Исходную дату можно оставить. Для переноса выберите будущую дату по местному времени.
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkoutPlan'
+      responses:
+        '200':
+          description: Обновлённый план
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutPlan'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/PlanConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteWorkoutPlan
+      summary: Удалить план и все его цели
+      security:
+        - session: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+        - name: version
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/WorkoutVersion'
+      responses:
+        '204':
+          description: План удалён
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/PlanConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/plan/start:
+    post:
+      operationId: startWorkoutPlan
+      summary: Начать сегодняшнюю или пропущенную тренировку за сегодня
+      description: Дату определяет сервер по смещению устройства. До отмены или завершения исходный план недоступен. Цели не заполняют поля результатов.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartFromWorkout'
+      responses:
+        '201':
+          description: Создана активная тренировка по плану
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '200':
+          description: По этой версии плана уже идёт занятие. Возвращена текущая запись без изменений.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          description: План изменён, другая тренировка уже идёт или тип упражнения больше не соответствует целям.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [plan_changed, workout_active, plan_exercise_changed]
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/repeat:
+    post:
+      operationId: repeatWorkout
+      summary: Повторить завершённую тренировку за сегодня
+      description: Дату определяет сервер по смещению устройства. Копируются название, все упражнения и подходы в исходном порядке, включая пропущенные. Заметки и результаты пусты, отметки сняты. Исходная запись сохраняется.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartFromWorkout'
+      responses:
+        '201':
+          description: Создана новая активная тренировка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '200':
+          description: Повтор этой версии записи уже идёт. Возвращена текущая запись без изменений.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          description: Запись изменена, другая тренировка уже идёт или тип упражнения несовместим с исходной структурой.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [workout_changed, workout_active, workout_exercise_changed]
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/summary:
+    get:
+      operationId: getWorkoutSummary
+      summary: Получить итоги завершённой тренировки текущего пользователя
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+      responses:
+        '200':
+          description: Выполненные упражнения и подходы в порядке записи. При наличии предыдущих результатов включает сравнение по каждому упражнению.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutSummary'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: updateWorkoutSummary
+      summary: Изменить завершённую тренировку
+      description: Передайте все выполненные результаты в исходном порядке с исходными позициями упражнений и номерами подходов. Дата занятия не может быть позже сегодняшнего дня по смещению устройства.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkoutSummary'
+      responses:
+        '200':
+          description: Сохранённая тренировка с новой версией
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutSummary'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/SummaryConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteWorkoutSummary
+      summary: Удалить завершённую тренировку и её результаты
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+        - name: version
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/WorkoutVersion'
+      responses:
+        '204':
+          description: Тренировка удалена
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/SummaryConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/details:
+    put:
+      operationId: updateWorkoutDetails
+      summary: Сохранить название, дату и заметки активной тренировки
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkoutDetails'
+      responses:
+        '200':
+          description: Сведения сохранены, версия увеличена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/WorkoutConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/completion:
+    put:
+      operationId: completeWorkout
+      summary: Завершить тренировку с сохранёнными результатами
+      description: Требуется хотя бы один отмеченный подход или кардио. В результаты входят только отмеченные записи. Исходный план удаляется. Повтор с той же версией возвращает подтверждение без изменения данных.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteWorkout'
+      responses:
+        '200':
+          description: Тренировка завершена за указанную в ней дату
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkoutCompletion'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/WorkoutConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/cancellation:
+    put:
+      operationId: cancelWorkout
+      summary: Отменить активную тренировку и удалить её результаты
+      description: Отмена доступна и для пустой тренировки. Исходный план с прежней датой и целями снова доступен с новой версией. Если запись больше не активна, запрос возвращает 404 и не затрагивает другие тренировки.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelWorkout'
+      responses:
+        '204':
+          description: Тренировка отменена
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/WorkoutConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/workouts/{id}/exercises:
+    put:
+      operationId: updateWorkoutExercises
+      summary: Заменить упорядоченный список упражнений активной тренировки
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkoutExercises'
+      responses:
+        '200':
+          description: Состав сохранён, версия увеличена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActiveWorkout'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/WorkoutNotFound'
+        '409':
+          $ref: '#/components/responses/WorkoutConflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/v1/exercises:
     get:
       operationId: listExercises
@@ -121,7 +659,7 @@ paths:
         - session: []
       responses:
         '200':
-          description: Все упражнения каталога, отсортированные по русскому названию
+          description: Общие и личные упражнения без архивных, отсортированные по русскому названию
           content:
             application/json:
               schema:
@@ -231,12 +769,74 @@ paths:
           $ref: '#/components/responses/Unavailable'
     delete:
       operationId: deleteExercise
-      summary: Безвозвратно удалить своё личное упражнение
+      deprecated: true
+      summary: Архивировать личное упражнение (для старых клиентов)
       security:
         - session: []
       responses:
         '204':
-          description: Личное упражнение удалено
+          description: Личное упражнение архивировано
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/exercises/{id}/history:
+    get:
+      operationId: getExerciseHistory
+      summary: Получить историю общего или своего личного упражнения, в том числе архивного
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ExerciseId'
+        - name: countOnly
+          in: query
+          description: При true вернуть упражнение и число тренировок без списка workouts.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Завершённые тренировки владельца с выполненными результатами упражнения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExerciseHistory'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/exercises/{id}/archive:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ExerciseId'
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRFToken'
+    put:
+      operationId: archiveExercise
+      summary: Архивировать личное упражнение
+      description: Упражнение исчезает из каталога. Блоки и результаты в тренировках сохраняются. Повторный запрос возвращает 204.
+      security:
+        - session: []
+      responses:
+        '204':
+          description: Личное упражнение архивировано
         '400':
           $ref: '#/components/responses/InvalidRequest'
         '401':
@@ -498,6 +1098,365 @@ components:
       schema:
         type: string
   schemas:
+    CreateWorkoutPlan:
+      type: object
+      additionalProperties: false
+      required: [requestId, date, utcOffsetMinutes]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          description: UUID нового плана в пределах аккаунта. При повторной отправке сохраняется.
+        date:
+          type: string
+          format: date
+          description: Дата позднее сегодняшней по местному времени пользователя
+        utcOffsetMinutes:
+          type: integer
+          minimum: -720
+          maximum: 840
+          description: Смещение от UTC в момент отправки для проверки будущей даты
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        exercises:
+          type: array
+          description: Упражнения по порядку, включая повторы. Без этого поля план создаётся пустым.
+          items:
+            $ref: '#/components/schemas/PlanExerciseInput'
+    UpdateWorkoutPlan:
+      type: object
+      additionalProperties: false
+      required: [version, date, utcOffsetMinutes, name, notes, exercises]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        date:
+          type: string
+          format: date
+        utcOffsetMinutes:
+          type: integer
+          minimum: -720
+          maximum: 840
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanExerciseInput'
+    PlanSetGoal:
+      type: object
+      additionalProperties: false
+      required: [id, weightGrams, reps]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        weightGrams:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+          nullable: true
+          description: Для упражнений с собственным весом укажите только дополнительный вес.
+        reps:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          nullable: true
+    PlanCardioGoal:
+      type: object
+      additionalProperties: false
+      required: [durationMinutes, distanceMeters]
+      properties:
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          nullable: true
+        distanceMeters:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          nullable: true
+    PlanExerciseInput:
+      description: Для силового упражнения передайте массив sets, в том числе пустой. Для кардио передайте cardio. Любую цель можно оставить пустой.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [id, exerciseId, sets]
+          properties:
+            id:
+              $ref: '#/components/schemas/WorkoutExerciseId'
+            exerciseId:
+              $ref: '#/components/schemas/ExerciseId'
+            sets:
+              type: array
+              items:
+                $ref: '#/components/schemas/PlanSetGoal'
+        - type: object
+          additionalProperties: false
+          required: [id, exerciseId, cardio]
+          properties:
+            id:
+              $ref: '#/components/schemas/WorkoutExerciseId'
+            exerciseId:
+              $ref: '#/components/schemas/ExerciseId'
+            cardio:
+              $ref: '#/components/schemas/PlanCardioGoal'
+    PlanExercise:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [id, exerciseId, name, isBodyweight, sets]
+          properties:
+            id:
+              $ref: '#/components/schemas/WorkoutExerciseId'
+            exerciseId:
+              $ref: '#/components/schemas/ExerciseId'
+            name:
+              $ref: '#/components/schemas/ExerciseName'
+            isBodyweight:
+              type: boolean
+            sets:
+              type: array
+              items:
+                $ref: '#/components/schemas/PlanSetGoal'
+        - type: object
+          additionalProperties: false
+          required: [id, exerciseId, name, isBodyweight, cardio]
+          properties:
+            id:
+              $ref: '#/components/schemas/WorkoutExerciseId'
+            exerciseId:
+              $ref: '#/components/schemas/ExerciseId'
+            name:
+              $ref: '#/components/schemas/ExerciseName'
+            isBodyweight:
+              type: boolean
+            cardio:
+              $ref: '#/components/schemas/PlanCardioGoal'
+    WorkoutPlan:
+      type: object
+      additionalProperties: false
+      required: [id, status, date, name, notes, version, exercises]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        status:
+          type: string
+          enum: [planned]
+        date:
+          type: string
+          format: date
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanExercise'
+    WorkoutOverview:
+      type: object
+      additionalProperties: false
+      required: [date, hasActiveWorkout, activeWorkout, plannedCount, plans, lastCompletedId, lastCompleted, week]
+      properties:
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        hasActiveWorkout:
+          type: boolean
+          description: Истина, если activeWorkout содержит запись за любую дату.
+        activeWorkout:
+          $ref: '#/components/schemas/OverviewActive'
+        plannedCount:
+          type: integer
+          minimum: 0
+          description: Число ещё не начатых планов на запрошенную дату
+        plans:
+          type: array
+          description: Не начатые планы на запрошенную дату по возрастанию id. Число элементов равно plannedCount.
+          items:
+            $ref: '#/components/schemas/OverviewPlan'
+        lastCompletedId:
+          type: string
+          nullable: true
+          pattern: '^[1-9][0-9]*$'
+          description: Идентификатор последней завершённой тренировки за всю историю или null. При совпадении дат выбирается больший идентификатор.
+        lastCompleted:
+          $ref: '#/components/schemas/OverviewCompleted'
+        week:
+          $ref: '#/components/schemas/WorkoutWeek'
+    OverviewActive:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: Подтверждённая активная тренировка владельца или null.
+      required: [id, version, date, name, exercises]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        exercises:
+          type: array
+          description: Все блоки в порядке записи, включая упражнения без результатов.
+          items:
+            type: object
+            additionalProperties: false
+            required: [position, name, type, setCount, completedSetCount, cardioCompleted]
+            properties:
+              position:
+                type: integer
+                minimum: 1
+              name:
+                $ref: '#/components/schemas/ExerciseName'
+              type:
+                type: string
+                enum: [strength, cardio]
+              setCount:
+                type: integer
+                minimum: 0
+                description: Все подходы блока, включая пустые. Для кардио равно нулю.
+              completedSetCount:
+                type: integer
+                minimum: 0
+                description: Число отмеченных подходов, не больше setCount.
+              cardioCompleted:
+                type: boolean
+                description: У кардио отражает отметку выполнения. У силовых всегда false.
+    OverviewCompleted:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: Краткие результаты тренировки с идентификатором lastCompletedId. Если завершённых тренировок нет, оба поля равны null.
+      required: [id, version, date, name, exercises]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        exercises:
+          type: array
+          minItems: 1
+          description: Только выполненные блоки в исходном порядке. Повторы упражнения сохраняют свои позиции.
+          items:
+            type: object
+            additionalProperties: false
+            required: [position, name, setCount, sets, durationMinutes, distanceMeters]
+            properties:
+              position:
+                type: integer
+                minimum: 1
+              name:
+                $ref: '#/components/schemas/ExerciseName'
+              setCount:
+                type: integer
+                minimum: 0
+                description: Число выполненных подходов. Для кардио равно нулю, тогда обязательна длительность.
+              sets:
+                type: array
+                description: Выполненные подходы по возрастанию номера. Длина равна setCount.
+                items:
+                  $ref: '#/components/schemas/WorkoutSummarySet'
+              durationMinutes:
+                type: integer
+                format: int32
+                minimum: 1
+                nullable: true
+              distanceMeters:
+                type: integer
+                format: int32
+                minimum: 1
+                nullable: true
+    OverviewPlan:
+      type: object
+      additionalProperties: false
+      required: [id, version, name, exercises]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        exercises:
+          type: array
+          description: Блоки в порядке плана, включая повторы. У плана без упражнений массив пуст.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, setCount, durationMinutes, distanceMeters]
+            properties:
+              name:
+                $ref: '#/components/schemas/ExerciseName'
+              setCount:
+                type: integer
+                minimum: 0
+                description: Число запланированных подходов. Для кардио равно нулю.
+              durationMinutes:
+                type: integer
+                format: int32
+                minimum: 1
+                nullable: true
+              distanceMeters:
+                type: integer
+                format: int32
+                minimum: 1
+                nullable: true
+    WorkoutWeek:
+      type: object
+      description: Неделя запрошенной локальной даты с понедельника по воскресенье включительно.
+      additionalProperties: false
+      required: [completedCount, plannedCount, days]
+      properties:
+        completedCount:
+          type: integer
+          minimum: 0
+          description: Число завершённых тренировок за неделю
+        plannedCount:
+          type: integer
+          minimum: 0
+          description: Число планов за неделю, включая пропущенные
+        days:
+          type: array
+          description: Только даты с записями, по возрастанию, без повторов. Для пустой недели массив пуст.
+          maxItems: 7
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, completedCount, plannedCount]
+            properties:
+              date:
+                $ref: '#/components/schemas/WorkoutDate'
+              completedCount:
+                type: integer
+                minimum: 0
+              plannedCount:
+                type: integer
+                minimum: 0
     CalendarMonth:
       type: string
       description: Календарный месяц в формате ГГГГ-ММ, год от 0001 до 9999
@@ -527,7 +1486,7 @@ components:
     WorkoutCalendarDay:
       type: object
       additionalProperties: false
-      required: [date, completedCount, plannedCount]
+      required: [date, completedCount, plannedCount, workouts]
       properties:
         date:
           type: string
@@ -538,8 +1497,100 @@ components:
         plannedCount:
           type: integer
           minimum: 0
+        workouts:
+          type: array
+          minItems: 1
+          description: Сначала планы, затем завершённые занятия. В каждой группе записи идут по возрастанию идентификатора.
+          items:
+            $ref: '#/components/schemas/CalendarWorkout'
+    CalendarWorkout:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [id, status, name, notes, version, exercises, goals]
+          properties:
+            id:
+              type: string
+              pattern: '^[1-9][0-9]*$'
+            status:
+              type: string
+              enum: [planned]
+            name:
+              $ref: '#/components/schemas/WorkoutName'
+            notes:
+              $ref: '#/components/schemas/WorkoutNotes'
+            version:
+              $ref: '#/components/schemas/WorkoutVersion'
+            goals:
+              type: array
+              description: Краткие цели в порядке exercises. У силового блока указано число подходов, у кардио — длительность, если она задана.
+              items:
+                type: object
+                additionalProperties: false
+                required: [setCount, durationMinutes]
+                properties:
+                  setCount:
+                    type: integer
+                    minimum: 0
+                  durationMinutes:
+                    type: integer
+                    nullable: true
+                    minimum: 1
+            exercises:
+              type: array
+              description: Названия упражнений в порядке плана, включая повторы. У плана без упражнений массив пуст.
+              items:
+                $ref: '#/components/schemas/ExerciseName'
+        - type: object
+          additionalProperties: false
+          required: [id, status, name, version, result]
+          properties:
+            id:
+              type: string
+              pattern: '^[1-9][0-9]*$'
+            status:
+              type: string
+              enum: [completed]
+            name:
+              $ref: '#/components/schemas/WorkoutName'
+            version:
+              $ref: '#/components/schemas/WorkoutVersion'
+            result:
+              type: object
+              additionalProperties: false
+              required: [exerciseCount, setCount, durationMinutes, distanceMeters]
+              properties:
+                exerciseCount:
+                  type: integer
+                  minimum: 0
+                  description: Число блоков хотя бы с одним выполненным подходом или кардио
+                setCount:
+                  type: integer
+                  minimum: 0
+                  description: Число выполненных силовых подходов
+                durationMinutes:
+                  type: integer
+                  minimum: 0
+                  description: Суммарная длительность выполненного кардио
+                distanceMeters:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                  description: Сумма указанных дистанций выполненного кардио. Если дистанций нет, возвращается null.
+    StartFromWorkout:
+      type: object
+      additionalProperties: false
+      required: [version, utcOffsetMinutes]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        utcOffsetMinutes:
+          type: integer
+          minimum: -720
+          maximum: 840
     StartWorkout:
       type: object
+      description: Если date не передана, новая тренировка получает сегодняшнюю дату по utcOffsetMinutes. До старта можно подготовить подходы и показатели кардио. Передавать completed со значением true нельзя.
       additionalProperties: false
       required: [utcOffsetMinutes]
       properties:
@@ -548,10 +1599,408 @@ components:
           minimum: -720
           maximum: 840
           description: Разница местного времени и UTC в минутах в момент старта (для Москвы 180)
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        exercises:
+          $ref: '#/components/schemas/WorkoutExerciseList'
+    WorkoutExerciseId:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      description: UUID отдельного вхождения упражнения. Клиент создаёт его один раз при добавлении.
+    WorkoutSetInput:
+      type: object
+      additionalProperties: false
+      required: [id, weightGrams, reps]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          description: UUID подхода, создаётся клиентом один раз и уникален внутри блока.
+        weightGrams:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 0
+          maximum: 2147483647
+          description: Вес в граммах. Для упражнений с собственным весом указывается дополнительный вес.
+        reps:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 1
+          maximum: 2147483647
+        completed:
+          type: boolean
+          description: Отметка выполнения доступна после старта при наличии повторений. Без этого поля сохраняется прежняя отметка, а для нового подхода или при очистке повторений используется false.
+    WorkoutSet:
+      allOf:
+        - $ref: '#/components/schemas/WorkoutSetInput'
+        - type: object
+          required: [completed]
+          properties:
+            completed:
+              type: boolean
+    WorkoutSets:
+      type: array
+      description: Упорядоченные подходы силового упражнения. Оба показателя могут быть пустыми. У кардио массив всегда пуст.
+      items:
+        $ref: '#/components/schemas/WorkoutSet'
+    CardioResult:
+      type: object
+      additionalProperties: false
+      required: [durationMinutes, distanceMeters, completed]
+      description: Показатели одного блока кардио. Отметить выполнение можно после старта при наличии времени. Дистанция необязательна.
+      properties:
+        durationMinutes:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 1
+          maximum: 2147483647
+        distanceMeters:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 1
+          maximum: 2147483647
+        completed:
+          type: boolean
+    WorkoutExerciseList:
+      type: array
+      description: Порядок элементов задаёт порядок блоков. Идентификаторы блоков уникальны внутри тренировки, упражнения могут повторяться. Архивное упражнение допустимо только в уже сохранённом блоке этой тренировки. Поле cardio допустимо только для кардио. При его пропуске сохраняется прежний результат, для очистки передайте оба показателя null и completed false.
+      items:
+        type: object
+        additionalProperties: false
+        required: [id, exerciseId]
+        properties:
+          id:
+            $ref: '#/components/schemas/WorkoutExerciseId'
+          exerciseId:
+            $ref: '#/components/schemas/ExerciseId'
+          cardio:
+            $ref: '#/components/schemas/CardioResult'
+          sets:
+            description: Полный список подходов блока. Пустой массив удаляет подходы. При отсутствии поля существующие подходы сохраняются, новый блок создаётся без подходов.
+            type: array
+            items:
+              $ref: '#/components/schemas/WorkoutSetInput'
+    WorkoutExercises:
+      type: object
+      additionalProperties: false
+      required: [version, exercises]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        exercises:
+          $ref: '#/components/schemas/WorkoutExerciseList'
+    WorkoutExercise:
+      type: object
+      description: У кардио всегда есть объект cardio и пустой массив sets. У силовых упражнений поля cardio нет.
+      additionalProperties: false
+      required: [id, exercise, sets]
+      properties:
+        id:
+          $ref: '#/components/schemas/WorkoutExerciseId'
+        exercise:
+          $ref: '#/components/schemas/Exercise'
+        sets:
+          $ref: '#/components/schemas/WorkoutSets'
+        cardio:
+          $ref: '#/components/schemas/CardioResult'
+    WorkoutName:
+      type: string
+      maxLength: 100
+      description: Однострочное название. Пустая строка очищает название.
+    WorkoutDate:
+      type: string
+      format: date
+      description: Локальная дата занятия. При записи действует смещение на момент старта, при правке завершённой тренировки — смещение устройства.
+    WorkoutNotes:
+      type: string
+      maxLength: 2000
+      description: Заметки с переносами строк. Пустая строка очищает заметки.
+    WorkoutVersion:
+      type: integer
+      format: int32
+      minimum: 1
+      description: Последняя подтверждённая версия тренировки
+    CancelWorkout:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+    CompleteWorkout:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+    WorkoutCompletion:
+      type: object
+      additionalProperties: false
+      required: [id, status, date, version]
+      properties:
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        status:
+          type: string
+          enum: [completed]
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+    WorkoutSummary:
+      type: object
+      additionalProperties: false
+      required: [id, status, date, name, notes, version, isFirstWorkout, exercises]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        status:
+          type: string
+          enum: [completed]
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        isFirstWorkout:
+          type: boolean
+          description: Первая завершённая запись в аккаунте независимо от даты занятия.
+        exercises:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkoutSummaryExercise'
+    WorkoutSummaryExercise:
+      type: object
+      description: Для силового упражнения передаются выполненные подходы, для кардио — объект cardio. Номера упражнений и подходов сохранены до фильтрации.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [position, exerciseId, name, isBodyweight, sets]
+          properties:
+            exerciseId:
+              $ref: '#/components/schemas/ExerciseId'
+            position:
+              type: integer
+              minimum: 1
+            name:
+              $ref: '#/components/schemas/ExerciseName'
+            isBodyweight:
+              type: boolean
+            sets:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/WorkoutSummarySet'
+            comparison:
+              type: object
+              additionalProperties: false
+              required: [date, sets]
+              description: Предыдущие результаты из снимка повтора или последнего подходящего занятия владельца. Только совпавшие выполненные подходы в порядке текущей тренировки. Разница равна текущему значению минус предыдущее.
+              properties:
+                date:
+                  $ref: '#/components/schemas/WorkoutDate'
+                sets:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [previous, weightGramsDelta, repsDelta]
+                    properties:
+                      previous:
+                        $ref: '#/components/schemas/WorkoutSummarySet'
+                      weightGramsDelta:
+                        type: integer
+                        format: int32
+                        nullable: true
+                        description: null, если хотя бы один вес не указан.
+                      repsDelta:
+                        type: integer
+                        format: int32
+        - type: object
+          additionalProperties: false
+          required: [position, exerciseId, name, cardio]
+          properties:
+            exerciseId:
+              $ref: '#/components/schemas/ExerciseId'
+            position:
+              type: integer
+              minimum: 1
+            name:
+              $ref: '#/components/schemas/ExerciseName'
+            cardio:
+              $ref: '#/components/schemas/WorkoutSummaryCardio'
+            comparison:
+              type: object
+              additionalProperties: false
+              required: [date, cardio]
+              description: Предыдущее выполнение из снимка повтора или последнего подходящего занятия владельца. Разница равна текущему значению минус предыдущее.
+              properties:
+                date:
+                  $ref: '#/components/schemas/WorkoutDate'
+                cardio:
+                  type: object
+                  additionalProperties: false
+                  required: [previous, durationMinutesDelta, distanceMetersDelta]
+                  properties:
+                    previous:
+                      $ref: '#/components/schemas/WorkoutSummaryCardio'
+                    durationMinutesDelta:
+                      type: integer
+                      format: int32
+                    distanceMetersDelta:
+                      type: integer
+                      format: int32
+                      nullable: true
+                      description: null, если хотя бы одна дистанция не указана.
+    WorkoutSummarySet:
+      type: object
+      additionalProperties: false
+      required: [number, weightGrams, reps]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        weightGrams:
+          type: integer
+          format: int32
+          minimum: 0
+          nullable: true
+        reps:
+          type: integer
+          format: int32
+          minimum: 1
+    WorkoutSummaryCardio:
+      type: object
+      additionalProperties: false
+      required: [durationMinutes, distanceMeters]
+      properties:
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 1
+        distanceMeters:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+    UpdateWorkoutSummary:
+      type: object
+      additionalProperties: false
+      required: [version, date, utcOffsetMinutes, name, notes, exercises]
+      properties:
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        utcOffsetMinutes:
+          type: integer
+          minimum: -720
+          maximum: 840
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        exercises:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WorkoutBlockResult'
+    WorkoutBlockResult:
+      description: Выполненные результаты блока с исходной позицией в тренировке и номерами подходов до фильтрации пропусков.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [position, sets]
+          properties:
+            position:
+              type: integer
+              minimum: 1
+            sets:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/WorkoutSummarySet'
+        - type: object
+          additionalProperties: false
+          required: [position, cardio]
+          properties:
+            position:
+              type: integer
+              minimum: 1
+            cardio:
+              $ref: '#/components/schemas/WorkoutSummaryCardio'
+    WorkoutDetails:
+      type: object
+      additionalProperties: false
+      required: [name, date, notes, version]
+      properties:
+        name:
+          $ref: '#/components/schemas/WorkoutName'
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+    PreviousWorkoutResult:
+      description: Показатели одного блока. Идентификаторы блока и подходов относятся к активной тренировке. Пропущенные подходы отсутствуют.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [blockId, date, sets]
+          properties:
+            blockId:
+              $ref: '#/components/schemas/WorkoutExerciseId'
+            date:
+              $ref: '#/components/schemas/WorkoutDate'
+            sets:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, weightGrams, reps]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  weightGrams:
+                    type: integer
+                    format: int32
+                    minimum: 0
+                    nullable: true
+                  reps:
+                    type: integer
+                    format: int32
+                    minimum: 1
+        - type: object
+          additionalProperties: false
+          required: [blockId, date, cardio]
+          properties:
+            blockId:
+              $ref: '#/components/schemas/WorkoutExerciseId'
+            date:
+              $ref: '#/components/schemas/WorkoutDate'
+            cardio:
+              $ref: '#/components/schemas/WorkoutSummaryCardio'
     ActiveWorkout:
       type: object
       additionalProperties: false
-      required: [id, status, date, startedAt]
+      required: [id, status, name, date, notes, version, startedAt, exercises]
       properties:
         id:
           type: string
@@ -559,10 +2008,56 @@ components:
         status:
           type: string
           enum: [active]
+        name:
+          $ref: '#/components/schemas/WorkoutName'
         date:
-          type: string
-          format: date
-          description: Локальная дата тренировки
+          $ref: '#/components/schemas/WorkoutDate'
+        notes:
+          $ref: '#/components/schemas/WorkoutNotes'
+        version:
+          $ref: '#/components/schemas/WorkoutVersion'
+        exercises:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkoutExercise'
+        previousResults:
+          type: array
+          readOnly: true
+          description: Подсказки из последнего выполнения упражнения на дату занятия включительно. Для скопированных при повторе блоков берутся только результаты выбранной записи на момент старта. Блоки без совпавших результатов отсутствуют.
+          items:
+            $ref: '#/components/schemas/PreviousWorkoutResult'
+        sourceWorkout:
+          type: object
+          readOnly: true
+          additionalProperties: false
+          description: Исходная завершённая тренировка на момент повтора. Дата сохраняется после изменения или удаления оригинала. Возвращается только для повтора.
+          required: [id, version, date]
+          properties:
+            id:
+              type: string
+              pattern: '^[1-9][0-9]*$'
+            version:
+              $ref: '#/components/schemas/WorkoutVersion'
+            date:
+              $ref: '#/components/schemas/WorkoutDate'
+        sourcePlan:
+          type: object
+          readOnly: true
+          additionalProperties: false
+          description: Название и дата исходного плана до старта. Возвращаются вместе с planGoals, в том числе для плана без упражнений. Изменения активной тренировки на них не влияют.
+          required: [name, date]
+          properties:
+            name:
+              $ref: '#/components/schemas/WorkoutName'
+            date:
+              type: string
+              format: date
+        planGoals:
+          type: array
+          readOnly: true
+          description: Исходные цели в порядке плана. Сопоставляйте упражнения и подходы по UUID блоков и подходов. Для пустого плана массив пуст, при старте без плана поле отсутствует.
+          items:
+            $ref: '#/components/schemas/PlanExerciseInput'
         startedAt:
           type: string
           format: date-time
@@ -604,6 +2099,38 @@ components:
             type:
               type: string
               enum: [cardio]
+    ExerciseHistory:
+      type: object
+      additionalProperties: false
+      required: [exercise, workoutCount]
+      properties:
+        exercise:
+          $ref: '#/components/schemas/Exercise'
+        workoutCount:
+          type: integer
+          minimum: 0
+          description: Число тренировок с выполненным подходом или кардио. Повторные блоки в одном занятии учитываются один раз.
+        workouts:
+          type: array
+          description: От новых к старым по дате и идентификатору. Поле отсутствует только при countOnly=true.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, date, name, results]
+            properties:
+              id:
+                type: string
+                pattern: '^[1-9][0-9]*$'
+              date:
+                $ref: '#/components/schemas/WorkoutDate'
+              name:
+                $ref: '#/components/schemas/WorkoutName'
+              results:
+                type: array
+                minItems: 1
+                description: Все выполненные блоки выбранного упражнения в порядке записи. Тип результата сохраняется при смене типа упражнения в каталоге.
+                items:
+                  $ref: '#/components/schemas/WorkoutBlockResult'
     Exercise:
       oneOf:
         - type: object
@@ -614,6 +2141,9 @@ components:
               $ref: '#/components/schemas/ExerciseId'
             isPersonal:
               type: boolean
+            isBodyweight:
+              type: boolean
+              description: Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается.
             name:
               $ref: '#/components/schemas/ExerciseName'
             type:
@@ -665,8 +2195,62 @@ components:
           type: string
           enum: [invalid_request, invalid_code, unauthorized, forbidden, rate_limited, unavailable]
   responses:
+    WorkoutNotFound:
+      description: У пользователя нет тренировки с таким идентификатором в требуемом состоянии
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code]
+            properties:
+              code:
+                type: string
+                enum: [workout_not_found]
+    SummaryConflict:
+      description: Запись изменилась. Ответ содержит актуальную версию.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, summary]
+            properties:
+              code:
+                type: string
+                enum: [summary_conflict]
+              summary:
+                $ref: '#/components/schemas/WorkoutSummary'
+    PlanConflict:
+      description: План изменился. Ответ содержит актуальную версию.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, plan]
+            properties:
+              code:
+                type: string
+                enum: [plan_conflict]
+              plan:
+                $ref: '#/components/schemas/WorkoutPlan'
+    WorkoutConflict:
+      description: Тренировка изменилась. Ответ содержит актуальную версию.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, workout]
+            properties:
+              code:
+                type: string
+                enum: [workout_conflict]
+              workout:
+                $ref: '#/components/schemas/ActiveWorkout'
     ExerciseNotFound:
-      description: У пользователя нет личного упражнения с таким идентификатором
+      description: Упражнение не найдено или недоступно для этой операции
       content:
         application/json:
           schema:

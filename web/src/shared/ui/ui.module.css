@@ -55,7 +55,7 @@ button.day,
 
 .button:disabled,
 .day:disabled,
-.field input:disabled {
+.field :is(input, textarea):disabled {
   background: var(--color-bg-soft);
   color: var(--color-text-secondary);
   cursor: not-allowed;
@@ -88,7 +88,7 @@ button.day,
   letter-spacing: var(--tracking-small);
 }
 
-.field input {
+.field :is(input, textarea) {
   width: 100%;
   min-width: 0;
   min-height: 48px;
@@ -101,7 +101,47 @@ button.day,
   letter-spacing: var(--tracking-body);
 }
 
-.field input::placeholder {
+.field textarea {
+  resize: vertical;
+  field-sizing: content;
+  max-height: 16rem;
+  padding-block: 11px;
+}
+
+@supports (field-sizing: content) {
+  .field textarea {
+    resize: none;
+  }
+}
+
+.date {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.date input,
+.date span {
+  grid-area: 1 / 1;
+}
+
+/* Preserve the native picker and keyboard editing while showing a localized day at rest. */
+.date span {
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  margin: var(--space-4) var(--space-40) var(--space-4) calc(var(--space-12) + 1px);
+  color: var(--color-text-primary);
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+  background: var(--color-bg-surface);
+  pointer-events: none;
+}
+
+.date:focus-within span {
+  display: none;
+}
+
+.field :is(input, textarea)::placeholder {
   color: var(--color-text-secondary);
   opacity: 1;
 }
@@ -120,12 +160,12 @@ button.day,
   border-color: transparent;
 }
 
-.field input:focus {
+.field :is(input, textarea):focus {
   outline: 2px solid var(--color-brand-action);
   outline-offset: -2px;
 }
 
-.field input[aria-invalid="true"],
+.field :is(input, textarea)[aria-invalid="true"],
 .error {
   color: var(--color-state-error);
   border-color: var(--color-state-error);

@@ -36,7 +36,7 @@
   height: 44px;
   border: 0;
   border-radius: var(--radius-field);
-  background: var(--color-bg-soft) url("./chevron-right.svg") center no-repeat;
+  background: var(--color-bg-soft) url("../../shared/ui/chevron-right.svg") center no-repeat;
   cursor: pointer;
   color: var(--color-brand-action);
 }
@@ -97,6 +97,32 @@
   color: var(--color-brand-ink);
 }
 
+.placeholder {
+  background: var(--color-bg-soft);
+  border-radius: var(--radius-field);
+}
+
+.navigation .placeholder {
+  height: 44px;
+}
+
+.navigation .placeholder:nth-child(2) {
+  justify-self: center;
+  width: min(80%, 9rem);
+  height: var(--space-24);
+}
+
+.days .placeholder {
+  width: var(--space-24);
+  height: var(--space-24);
+  margin-block: 10px;
+}
+
+.total .placeholder {
+  width: 40%;
+  height: var(--space-16);
+}
+
 .open {
   display: flex;
   align-items: center;
@@ -114,7 +140,7 @@
   content: "";
   width: 18px;
   height: 18px;
-  background: url("./chevron-right.svg") center no-repeat;
+  background: url("../../shared/ui/chevron-right.svg") center no-repeat;
 }
 
 @media (hover: hover) {

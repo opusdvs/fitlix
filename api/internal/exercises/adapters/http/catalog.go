@@ -14,15 +14,19 @@ import (
 type Handler struct{ Catalog application.Catalog }
 
 type exercise struct {
-	ID          int64               `json:"id,string"`
-	Name        string              `json:"name"`
-	Type        domain.ExerciseType `json:"type"`
-	MuscleGroup *domain.MuscleGroup `json:"muscleGroup,omitempty"`
-	IsPersonal  bool                `json:"isPersonal"`
+	ID           int64               `json:"id,string"`
+	Name         string              `json:"name"`
+	Type         domain.ExerciseType `json:"type"`
+	MuscleGroup  *domain.MuscleGroup `json:"muscleGroup,omitempty"`
+	IsPersonal   bool                `json:"isPersonal"`
+	IsBodyweight bool                `json:"isBodyweight,omitempty"`
 }
 
 func response(item domain.Exercise) exercise {
-	return exercise{ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup, IsPersonal: item.IsPersonal}
+	return exercise{
+		ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup,
+		IsPersonal: item.IsPersonal, IsBodyweight: item.IsBodyweight,
+	}
 }
 
 func (h Handler) List(w http.ResponseWriter, r *http.Request, ownerID int64) error {
@@ -110,12 +114,12 @@ func (h Handler) Update(w http.ResponseWriter, r *http.Request, ownerID int64) e
 	return json.NewEncoder(w).Encode(response(item))
 }
 
-func (h Handler) Delete(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+func (h Handler) Archive(w http.ResponseWriter, r *http.Request, ownerID int64) error {
 	id, valid := exerciseID(r)
 	if !valid || r.ContentLength != 0 {
 		return writeError(w, domain.ErrInvalidExercise)
 	}
-	if err := h.Catalog.Delete(r.Context(), ownerID, id); err != nil {
+	if err := h.Catalog.Archive(r.Context(), ownerID, id); err != nil {
 		return writeError(w, err)
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -1,0 +1,20 @@
+button.cancel {
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  min-height: 44px;
+}
+
+button.cancel:enabled {
+  background: var(--color-state-error-bg);
+  color: var(--color-state-error);
+}
+
+button.cancel[data-planned="true"] {
+  background: transparent;
+  border-radius: var(--radius-field);
+}
+
+button.confirm:enabled {
+  background: var(--color-state-error);
+  color: var(--color-brand-on-action);
+}

@@ -6,10 +6,10 @@ import { calendar } from "../sections";
 export const metadata = { title: `${calendar.title} — Fitlix` };
 
 export default async function Calendar() {
-  const { sessionKey } = await requireSession();
+  const { sessionKey, csrfToken } = await requireSession();
   return (
     <SessionPage sessionKey={sessionKey}>
-      <MonthOverview />
+      <MonthOverview csrfToken={csrfToken} />
     </SessionPage>
   );
 }

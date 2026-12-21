@@ -1,0 +1,245 @@
+.form,
+.blocks,
+.panel,
+.details,
+.actions,
+.composition,
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.form {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.details,
+.composition,
+.summary,
+.hint {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.hint,
+.summary p,
+.row span:last-child {
+  color: var(--color-text-secondary);
+}
+
+.composition p,
+.summary p {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-8);
+  justify-content: space-between;
+  align-items: baseline;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.row span:last-child {
+  text-align: right;
+}
+
+.actions p {
+  margin: 0;
+  color: var(--color-state-error);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.editActions {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.panel .toggle {
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.date,
+.composition button {
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.date {
+  display: grid;
+  gap: var(--space-4);
+  text-align: left;
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.date span {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-field);
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+  color: var(--color-text-primary);
+}
+
+.composition {
+  gap: var(--space-8);
+}
+
+.composition h2 {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.composition button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--color-brand-ink);
+  min-height: 44px;
+  margin-block: -10px;
+}
+
+.composition p {
+  color: var(--color-text-secondary);
+}
+
+.composition [role="alert"] {
+  color: var(--color-state-error);
+}
+
+.summary > [data-tone] {
+  justify-self: start;
+}
+
+.summary strong {
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.management {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+
+.management button {
+  min-height: 44px;
+}
+
+button.remove:enabled {
+  background: transparent;
+  color: var(--color-state-error);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+button.confirm:enabled {
+  background: var(--color-state-error);
+  color: var(--color-brand-on-action);
+}
+
+@media (width < 1024px) {
+  .form {
+    --bar: calc(80px + var(--bottom-inset));
+    padding-bottom: var(--actions-height, var(--bar));
+  }
+
+  .form[data-filled="true"][data-cardio="false"] {
+    --bar: calc(144px + var(--bottom-inset));
+  }
+
+  .form :is(ol, li, input, textarea, button, fieldset):not(.actions *) {
+    scroll-margin-bottom: calc(var(--actions-height, var(--bar)) + var(--space-12));
+  }
+
+  .summary,
+  .toggle span {
+    display: none;
+  }
+
+  .editActions:has(.toggle) {
+    grid-template-columns: minmax(0, 1fr) 52px;
+  }
+
+  .form[data-cardio="false"] .hint {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: var(--font-small);
+    letter-spacing: var(--tracking-small);
+    text-align: center;
+  }
+
+  .actions:has(.management) {
+    padding-bottom: max(var(--space-12), var(--bottom-inset));
+  }
+
+  .actions {
+    position: fixed;
+    z-index: 3;
+    inset: auto 0 0;
+    width: min(100%, 660px);
+    margin-inline: auto;
+    padding: var(--space-12) var(--space-16) max(var(--space-16), var(--bottom-inset));
+    background: var(--color-bg-canvas);
+  }
+}
+
+@media (min-width: 1024px) {
+  .form {
+    gap: var(--space-24);
+  }
+
+  .form[data-filled="true"] {
+    grid-template-columns: minmax(0, 77fr) minmax(288px, 51fr);
+  }
+
+  .panel {
+    position: sticky;
+    top: var(--space-24);
+    max-height: calc(100dvh - var(--space-48));
+    overflow-y: auto;
+  }
+
+  .form:has(.composition) :is(.blocks, .panel, .actions) {
+    gap: var(--space-16);
+  }
+
+  .composition {
+    padding: var(--space-24);
+    gap: var(--space-16);
+  }
+
+  .details,
+  .summary {
+    gap: var(--space-16);
+    padding: var(--space-24);
+  }
+
+  .panel .toggle {
+    min-height: 44px;
+    grid-row: 1;
+  }
+
+  .hint,
+  .toggle svg {
+    display: none;
+  }
+}

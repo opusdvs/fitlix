@@ -17,8 +17,9 @@ export function isExercise(value: unknown): value is Exercise {
     typeof value.name === "string" &&
     value.name.trim().length > 0 &&
     "type" in value &&
-    ((value.type === "cardio" && !("muscleGroup" in value)) ||
+    ((value.type === "cardio" && !("muscleGroup" in value) && !("isBodyweight" in value)) ||
       (value.type === "strength" &&
+        (!("isBodyweight" in value) || typeof value.isBodyweight === "boolean") &&
         "muscleGroup" in value &&
         typeof value.muscleGroup === "string" &&
         Object.hasOwn(muscleGroupLabels, value.muscleGroup)))
@@ -40,6 +41,35 @@ async function failure(response: Response, id?: string): Promise<Failure> {
     }
   }
   return "unavailable";
+}
+
+export async function readExercises(response: Response): Promise<Exercise[]> {
+  if (response.status !== 200) throw new Error("Exercise catalog unavailable");
+  const data: unknown = await response.json();
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !("exercises" in data) ||
+    !Array.isArray(data.exercises) ||
+    !data.exercises.every(isExercise)
+  ) {
+    throw new Error("Invalid exercise catalog");
+  }
+  return data.exercises;
+}
+
+export async function loadCatalog(signal: AbortSignal) {
+  try {
+    const response = await fetch(endpoint, {
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    });
+    if (response.status === 401) return "unauthorized" as const;
+    return await readExercises(response);
+  } catch {
+    return "unavailable" as const;
+  }
 }
 
 export async function saveExercise(
@@ -77,16 +107,19 @@ export async function saveExercise(
   }
 }
 
-export async function deleteExercise(id: string, csrfToken: string): Promise<"deleted" | Failure> {
+export async function archiveExercise(
+  id: string,
+  csrfToken: string,
+): Promise<"archived" | Failure> {
   try {
-    const response = await fetch(`${endpoint}/${id}`, {
-      method: "DELETE",
+    const response = await fetch(`${endpoint}/${id}/archive`, {
+      method: "PUT",
       headers: { "X-CSRF-Token": csrfToken },
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
-    return response.status === 204 ? "deleted" : await failure(response, id);
+    return response.status === 204 ? "archived" : await failure(response, id);
   } catch {
     return "unavailable";
   }

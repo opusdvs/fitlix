@@ -26,3 +26,9 @@ it("uses the explicitly selected day even if it is the last day of a short month
   const explicit = selectDate(selectedDate(february));
   expect(selectedDate(moveMonth(explicit, 1))).toEqual(new Date(2026, 2, 28));
 });
+
+it("opens the actual year of a saved workout even below year 100", () => {
+  const first = new Date("0001-01-01T00:00:00");
+  expect(selectedDate(selectDate(first))).toEqual(first);
+  expect(selectedDate(moveMonth(selectDate(first), 1))).toEqual(new Date("0001-02-01T00:00:00"));
+});

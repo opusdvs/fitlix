@@ -1,0 +1,57 @@
+.cardio {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 9px var(--space-12);
+  padding: 0 var(--space-4) var(--space-12);
+}
+
+.cardio > div {
+  gap: 6px;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.goal {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+  word-spacing: 0.1em;
+}
+
+.goal::before {
+  content: "";
+  flex: 0 0 16px;
+  height: 16px;
+  background: url("./clock.svg") center no-repeat;
+}
+
+.cardio > div input[data-number] {
+  min-height: 46px;
+  padding-inline: var(--space-16);
+  text-align: left;
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+}
+
+.cardio .done {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+@media (max-width: 389px) {
+  .cardio {
+    padding-inline: 0;
+    column-gap: var(--space-8);
+  }
+
+  .cardio > div input[data-number] {
+    padding-inline: var(--space-8);
+  }
+}

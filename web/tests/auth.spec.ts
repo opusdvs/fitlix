@@ -8,7 +8,7 @@ for (const width of [320, 390, 1440]) {
   test(`email login at ${width}px`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await page.goto("/");
-    await page.getByRole("link", { name: "Открыть дневник" }).click();
+    await page.getByRole("link", { name: "Войти или зарегистрироваться" }).click();
     await expect(page).toHaveURL("/login");
     const email = newAddress();
     const field = page.getByLabel("Электронная почта");
