@@ -155,7 +155,9 @@ test("cardio saves time alone, corrections, marks and conflicts in a mixed worko
   await page.getByRole("link", { name: "Добавить упражнение" }).click();
   await addExercise(page, "Жим штанги лёжа");
   await page.getByRole("button", { name: /Добавить подход/ }).click();
+  await expect(page.getByLabel(/Вес, кг, подход 1/)).toBeFocused();
   await minutes.focus();
+  await expect(mark).toBeVisible();
   await expect(saved).toBeVisible();
   await page.route(
     "**/workouts/*/exercises",

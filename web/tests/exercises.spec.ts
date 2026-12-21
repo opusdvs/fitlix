@@ -169,8 +169,10 @@ test("creates cardio from the sidebar and recovers a lost response without a dup
   const name = "Плавание с ластами";
   await page.goto("/app");
   await page.getByRole("navigation").getByRole("link", { name: "Упражнения" }).click();
+  const create = page.getByRole("button", { name: "Создать упражнение" });
+  await expect(create).toBeVisible();
   await page.getByRole("radio", { name: "Кардио" }).check();
-  await page.getByRole("button", { name: "Создать упражнение" }).click();
+  await create.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio", { name: "Кардио" })).toBeChecked();
   await expect(dialog.getByRole("combobox")).toHaveCount(0);
