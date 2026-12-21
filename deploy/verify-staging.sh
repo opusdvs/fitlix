@@ -91,11 +91,14 @@ require_basic_auth() {
 
 host=$app_host
 [[ $(request / valid) == 200 ]]
-grep -q '<h1>Все сервисы доступны</h1>' "$tmp/body"
-grep -q 'Проверено на сервере' "$tmp/body"
+grep -q '<h1>Дневник тренировок</h1>' "$tmp/body"
+grep -q 'href="/login"' "$tmp/body"
 asset=$(grep -oE '/_next/static/[^" ?]+\.css' "$tmp/body" | sed -n '1p')
 [[ $asset =~ ^/_next/static/[a-zA-Z0-9._/-]+\.css$ && $asset != *..* ]]
-require_basic_auth / "$asset" /api/v1/health /healthz
+require_basic_auth / /status "$asset" /api/v1/health /healthz
+[[ $(request /status valid) == 200 ]]
+grep -q '<h1>Все сервисы доступны</h1>' "$tmp/body"
+grep -q 'Проверено на сервере' "$tmp/body"
 [[ $(request "$asset" valid) == 200 ]]
 "${remote[@]}" "sudo -n cat /opt/fitlix/staging/static/current/${asset#/_next/static/}" | cmp - "$tmp/body"
 [[ $(request /api/v1/health valid) == 200 && $(<"$tmp/body") == '{"status":"ok"}' ]]

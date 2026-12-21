@@ -98,9 +98,19 @@ class Release:
 
     def check(self):
         html = self.request("/")
-        asset = re.search(r"/_next/static/[a-zA-Z0-9._/-]+\.css", html)
-        if not asset or ".." in asset[0] or "<h1>Все сервисы доступны</h1>" not in html:
+        # Images from before M7 served the status page at / and may be restored on rollback.
+        healthy = "<h1>Все сервисы доступны</h1>"
+        if healthy in html:
+            status = html
+        else:
+            if "<h1>Дневник тренировок</h1>" not in html or 'href="/login"' not in html:
+                raise RuntimeError("Public page check failed")
+            status = self.request("/status")
+        if healthy not in status or "Проверено на сервере" not in status:
             raise RuntimeError("SSR check failed")
+        asset = re.search(r"/_next/static/[a-zA-Z0-9._/-]+\.css", html)
+        if not asset or ".." in asset[0]:
+            raise RuntimeError("Missing or invalid CSS path")
         css = (self.static / "current" / asset[0].removeprefix("/_next/static/")).read_text()
         if not css.strip() or self.request(asset[0]) != css.strip():
             raise RuntimeError("CSS check failed")

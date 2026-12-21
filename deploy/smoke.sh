@@ -65,13 +65,22 @@ production_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddre
 ' "$production_ip"
 echo 'Сети изолированы, порты приложений и БД не опубликованы.'
 
-[[ $(request /) == 200 ]]
+check_page() {
+  [[ $(request "$1") == 200 ]]
+  if grep -q 'Окружение разработки' response; then
+    echo "В production на $1 отображается метка разработки." >&2
+    exit 1
+  fi
+}
+
+check_page /
+grep -q '<h1>Дневник тренировок</h1>' response
+grep -q 'href="/login"' response
+asset=$(grep -oE '/_next/static/[^" ?]+\.css' response | sed -n '1p')
+[[ $asset =~ ^/_next/static/[a-zA-Z0-9._/-]+\.css$ && $asset != *..* ]]
+check_page /status
 grep -q '<h1>Все сервисы доступны</h1>' response
-if grep -q 'Окружение разработки' response; then
-  echo 'В production отображается метка разработки.' >&2
-  exit 1
-fi
-asset=$(grep -oE '/_next/static/[^" ?]+\.css' response | head -1)
+grep -q 'Проверено на сервере' response
 [[ $(request "$asset") == 200 ]]
 cmp response "static/current/${asset#/_next/static/}"
 [[ $(request /api/v1/health) == 200 && $(<response) == '{"status":"ok"}' ]]
