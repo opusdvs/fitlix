@@ -355,10 +355,9 @@ test("the restored set hint matches the main action on mobile and desktop", asyn
   await addExercise(page, "Жим штанги лёжа");
   for (const [index, kg] of ["60", "70", "80"].entries()) {
     await page.getByRole("button", { name: /Добавить подход/ }).click();
-    await page
-      .getByLabel(/Вес, кг, подход/)
-      .nth(index)
-      .fill(kg);
+    const weight = page.getByLabel(/Вес, кг, подход/).nth(index);
+    await expect(weight).toBeFocused();
+    await weight.fill(kg);
     if (index < 2) {
       await page
         .getByLabel(/Повторения, подход/)

@@ -185,9 +185,12 @@ export function completionTests() {
     await expect(page).toHaveURL(`/app/workouts/${initial.id}/summary`);
     expect(versions).toEqual([initial.version + 2, initial.version + 2]);
     const summaryDate = page.getByRole("time");
+    const recordedDistance = page
+      .getByRole("region", { name: "Бег" })
+      .getByText("3,2 км", { exact: true });
     await expect(summaryDate).toHaveAttribute("datetime", "2024-02-29");
     await expect(summaryDate).toHaveText("29 февраля");
-    await expect(page.getByText("3,2 км")).toBeVisible();
+    await expect(recordedDistance).toBeVisible();
     await expect(finish(other)).toHaveCount(0);
     await expect(current).toHaveText("Новая тренировка");
     expect(
@@ -199,7 +202,7 @@ export function completionTests() {
     await page.reload();
     await expect(summaryDate).toHaveAttribute("datetime", "2024-02-29");
     await expect(summaryDate).toHaveText("29 февраля");
-    await expect(page.getByText("3,2 км")).toBeVisible();
+    await expect(recordedDistance).toBeVisible();
     await expect(page.getByRole("status")).toHaveText("Сохранено");
     expect(versions).toEqual([initial.version + 2, initial.version + 2]);
     await page.setViewportSize({ width: 1440, height: 900 });
