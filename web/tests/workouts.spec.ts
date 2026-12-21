@@ -34,10 +34,23 @@ test("direct entry waits for explicit start and preserves selection across compe
   await other.goto("/app/exercises?from=workout");
   await addExercise(other, "Приседания");
   await expect(other.getByText("Свой вес", { exact: true })).toBeVisible();
+  // Move to reps as soon as the row appears, before the browser paints the next frame.
+  await other.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const reps = document.querySelector<HTMLInputElement>('[data-field="reps"]');
+      if (!reps) return;
+      observer.disconnect();
+      reps.focus();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await other.getByRole("button", { name: /Добавить подход/ }).click();
   await expect(other.getByText("+ кг", { exact: true })).toBeVisible();
   await expect(other.getByText(extraWeightHint)).toBeVisible();
+  await other.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+  await expect(other.getByLabel(/Повторения, подход 1/)).toBeFocused();
   await other.getByLabel(/Повторения, подход 1/).fill("12");
+  await expect(other.getByLabel(/Повторения, подход 1/)).toHaveValue("12");
   await expect(other.getByRole("button", { name: /^(Ввести|Отметить) подход/ })).toHaveCount(0);
   await expect(other.getByRole("checkbox")).toHaveCount(0);
   await expect(other.getByRole("progressbar")).toHaveCount(0);

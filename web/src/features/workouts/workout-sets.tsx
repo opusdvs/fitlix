@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { components } from "../../shared/api/schema";
 import { Button, Checkbox } from "../../shared/ui";
 import { canComplete, filled, newSet, setCompleted, type SetDraft, type SetField } from "./sets";
@@ -46,18 +46,25 @@ export function WorkoutSets({
   remove,
 }: Props) {
   const group = useRef<HTMLDivElement>(null);
+  const addedSet = useRef<string | null>(null);
   const headingId = useId();
   const planned = goals && new Map(goals.map((goal) => [goal.id, goal]));
   const results = previous && new Map(previous.sets.map((set) => [set.id, set]));
   const date = previous && previousDate(previous.date, "short");
   const combined = !!planned && !!results;
 
+  // Focus the new row when it mounts, before the user can move to another field.
+  useLayoutEffect(() => {
+    const id = addedSet.current;
+    if (!id) return;
+    addedSet.current = null;
+    group.current?.querySelector<HTMLInputElement>(`[data-set="${id}"] input`)?.focus();
+  }, [sets]);
+
   function add() {
     const set = newSet();
+    addedSet.current = set.id;
     edit((current) => [...current, set]);
-    requestAnimationFrame(() => {
-      group.current?.querySelector<HTMLInputElement>(`[data-set="${set.id}"] input`)?.focus();
-    });
   }
 
   function update(id: string, field: SetField, value: SetDraft[SetField]) {
