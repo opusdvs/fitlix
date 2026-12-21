@@ -1,0 +1,351 @@
+.card h2 a {
+  display: inline-block;
+  padding-block: 9px;
+  margin-block: -9px;
+  color: inherit;
+}
+
+.card h2 a::after {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  background: url("../../../../shared/ui/chevron-right.svg") center no-repeat;
+}
+
+.card h2 a:hover {
+  color: var(--color-brand-ink);
+  text-decoration: underline;
+}
+
+.header,
+.results,
+.card,
+.hint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.meta,
+.home[data-variant] {
+  display: none;
+}
+
+.row,
+.title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.row > span,
+.row time {
+  flex-shrink: 0;
+}
+
+.header .row {
+  min-height: 44px;
+  flex-wrap: wrap;
+}
+
+.header h1 {
+  margin: 0;
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.header [data-tone="success"] {
+  min-width: 93px;
+}
+
+section.summaryError {
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: none;
+}
+
+.summaryError > [data-tone="error"] {
+  min-width: 73px;
+}
+
+.back[data-variant] {
+  min-width: 100px;
+}
+
+.back[data-variant],
+.recordActions > [data-variant] {
+  min-height: 44px;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.status {
+  min-width: 94px;
+}
+
+.results .date,
+.notes {
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  color: var(--color-text-secondary);
+}
+
+.notes h2 {
+  display: none;
+}
+
+.notes p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.body,
+.actions {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.management {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.recordActions {
+  display: grid;
+  grid-template-columns: 4fr 3fr;
+  gap: var(--space-16);
+}
+
+.recordActions > .remove[data-variant] {
+  background: transparent;
+  color: var(--color-state-error);
+}
+
+button.confirm:enabled {
+  background: var(--color-state-error);
+  color: var(--color-brand-on-action);
+}
+
+@media (width < 1024px) {
+  .management {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  .repeat {
+    margin-top: auto;
+  }
+}
+
+.results {
+  gap: var(--space-16);
+}
+
+.results strong,
+.results time {
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.results time {
+  color: var(--color-text-secondary);
+}
+
+.card,
+.hint {
+  padding: var(--space-16);
+  border-radius: var(--radius-card);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  container-type: inline-size;
+  --row-gap: var(--space-8);
+  gap: var(--row-gap);
+}
+
+.card h2,
+.notes h2 {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+aside.card {
+  gap: var(--space-16);
+}
+
+.card p {
+  margin: 0;
+  text-wrap: pretty;
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+}
+
+.card .comparison th:first-child {
+  width: 7%;
+}
+
+.comparison th:last-child {
+  width: 34%;
+}
+
+.comparison th,
+.comparison td {
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+}
+
+.comparison :is(td, th) + :is(td, th) {
+  padding-left: var(--space-4);
+}
+
+.comparison th time {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.comparison td:last-child {
+  color: var(--color-brand-ink);
+}
+
+.card [data-cardio="true"] th:first-child {
+  width: 27%;
+}
+
+.card [data-cardio="true"] thead th {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.card [data-cardio="true"] th:last-child {
+  width: 28%;
+}
+
+.card [data-cardio="true"] td {
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.legend {
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.short {
+  display: none;
+}
+
+@container (width < 490px) {
+  .short {
+    display: inline;
+  }
+
+  .full {
+    display: none;
+  }
+}
+
+@container (width < 308px) {
+  .card .comparison :is(td, tbody th) {
+    font: var(--font-caption);
+    letter-spacing: var(--tracking-caption);
+  }
+}
+
+.hint {
+  background: var(--color-bg-hero);
+  color: var(--color-text-hero);
+}
+
+.hint span {
+  color: var(--color-brand-highlight);
+  font: var(--font-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+}
+
+.hint p {
+  margin: 0;
+}
+
+.actions .calendar {
+  margin-top: auto;
+}
+
+@media (min-width: 1024px) {
+  .header {
+    gap: var(--space-16);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    color: var(--color-text-secondary);
+    font: var(--font-meta);
+    letter-spacing: var(--tracking-meta);
+    text-transform: uppercase;
+  }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 77fr) minmax(0, 51fr);
+    gap: var(--space-24);
+    align-items: start;
+  }
+
+  .results,
+  .actions {
+    gap: var(--space-20);
+  }
+
+  .card {
+    --row-gap: var(--space-12);
+    padding: var(--space-24);
+  }
+
+  .notes {
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-card);
+  }
+
+  .notes h2 {
+    display: block;
+    color: var(--color-text-primary);
+    margin-bottom: var(--space-12);
+  }
+
+  .notes,
+  .hint {
+    padding: var(--space-24);
+    font: var(--font-body);
+    letter-spacing: var(--tracking-body);
+  }
+
+  .home[data-variant] {
+    display: flex;
+    min-height: 44px;
+    background: var(--color-bg-soft);
+    color: var(--color-brand-action);
+    font: var(--font-label);
+    letter-spacing: var(--tracking-label);
+    border-radius: var(--radius-field);
+  }
+}

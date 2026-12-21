@@ -1,0 +1,125 @@
+.notice {
+  display: grid;
+  gap: 6px;
+  padding: var(--space-12);
+  background: var(--color-state-error-bg);
+  color: var(--color-state-error);
+  border-radius: var(--radius-card);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.notice[role="alert"] p {
+  color: var(--color-text-primary);
+}
+
+.cards,
+.card,
+.dialog[open],
+.alternative {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.card {
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  overflow-wrap: anywhere;
+}
+
+.card h3,
+.dialog h3 {
+  margin: 0;
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.card dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+}
+
+.card dt {
+  flex-basis: 7.25em;
+}
+
+.card dd {
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+}
+
+.card strong {
+  font-weight: 800;
+  color: var(--color-text-primary);
+}
+
+.dialog {
+  width: min(520px, 100% - 2 * var(--space-16));
+  max-height: calc(100dvh - 2 * var(--space-16));
+  overscroll-behavior: contain;
+  border: none;
+  border-radius: var(--radius-card);
+  padding: var(--space-16);
+  color: var(--color-text-primary);
+  background: var(--color-bg-canvas);
+  overflow-wrap: anywhere;
+}
+
+.dialog::backdrop {
+  background: rgb(22 46 41 / 48%);
+}
+
+.dialog h2 {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.dialog p {
+  margin: 0;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  color: var(--color-text-secondary);
+}
+
+.dialog [role="alert"] {
+  color: var(--color-state-error);
+}
+
+.alternative {
+  padding-block: var(--space-12);
+  border-block: 1px solid var(--color-border-subtle);
+}
+
+.dialog .back[data-variant] {
+  background: transparent;
+  min-height: 44px;
+}
+
+@media (max-width: 389px) {
+  .dialog {
+    padding: var(--space-12);
+  }
+
+  .card {
+    padding: var(--space-12);
+  }
+}

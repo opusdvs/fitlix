@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { checkHealth, type Health } from "../shared/api/health";
-import { Badge, Button } from "../shared/ui";
+import { checkHealth, type Health } from "../../shared/api/health";
+import { Badge, Button } from "../../shared/ui";
 import styles from "./page.module.css";
 
 const titles = {

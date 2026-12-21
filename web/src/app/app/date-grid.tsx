@@ -1,9 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { ButtonLink, DayCell, EmptyState, SkeletonCard } from "../../shared/ui";
-import { calendar, workout } from "./sections";
+import { useRef, type KeyboardEvent } from "react";
+import { useCalendar } from "../../features/calendar/calendar";
+import { calendarTotal, dayRecords, type Counts } from "../../features/calendar/labels";
+import { useWorkoutCalendar } from "../../features/calendar/use-workout-calendar";
+import type { WorkoutOverview } from "../../features/workouts/overview";
+import { ButtonLink, DayCell, EmptyState, ErrorState, SkeletonCard } from "../../shared/ui";
+import { DayWorkouts } from "./calendar/day-workouts";
+import dayStyles from "./calendar/day-workouts.module.css";
+import CalendarLoading from "./calendar/loading";
+import { calendar, newPlan } from "./sections";
+import { StartWorkoutButton } from "./start-workout";
 import {
+  emptyDay,
   localDateKey,
   longDate,
   mondayIndex,
@@ -13,35 +23,73 @@ import {
   weekDays,
   weekRange,
 } from "./dates";
-import { useToday } from "./use-today";
 import styles from "./date-grid.module.css";
+
+const fullDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full" });
+
+function recordsByDate<T extends Counts & { date: string }>(days?: T[]) {
+  return days && new Map(days.map((day) => [day.date, day]));
+}
+
+const dayOffsets: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+};
 
 function Days({
   days,
   today,
-  selected = false,
+  selection,
+  records,
 }: {
   days: Date[];
   today: Date;
-  selected?: boolean;
+  selection?: { selected: Date; select: (date: Date) => void };
+  records?: ReadonlyMap<string, Counts>;
 }) {
+  const grid = useRef<HTMLDivElement>(null);
+
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const offset = dayOffsets[event.key];
+    if (!offset || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    grid.current?.querySelectorAll("button")[index + offset]?.focus();
+  }
+
   return (
-    <div className={styles.days}>
+    <div className={styles.days} ref={grid}>
       {weekdays.map((name) => (
         <span key={name} aria-hidden="true">
           {name}
         </span>
       ))}
       {days.map((date, index) => {
-        const current = date.getTime() === today.getTime();
         const key = localDateKey(date);
+        const selected = selection?.selected.getTime() === date.getTime();
+        const future = !!selection && date > today;
+        const record = records?.get(key);
+        const label = [selection ? fullDate.format(date) : longDate(date)];
+        if (future) label.push("будущая дата");
+        if (records) label.push(dayRecords(record));
+        const props = selection
+          ? {
+              tabIndex: selected ? 0 : -1,
+              onClick: () => selection.select(date),
+              onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => moveFocus(event, index),
+            }
+          : { dateTime: key };
         return (
           <DayCell
             key={key}
-            dateTime={key}
-            aria-label={`${longDate(date)}, нет тренировок`}
-            today={current}
-            selected={selected && current}
+            {...props}
+            aria-label={label.join(", ")}
+            marked={!!record?.completedCount}
+            planned={!!record?.plannedCount}
+            today={date.getTime() === today.getTime()}
+            future={future}
+            selected={selected}
             style={index === 0 ? { gridColumnStart: mondayIndex(date) + 1 } : undefined}
           >
             {date.getDate()}
@@ -52,18 +100,24 @@ function Days({
   );
 }
 
-export function WeekOverview() {
-  const today = useToday();
-  if (!today) return <SkeletonCard />;
+export function WeekOverview({
+  today,
+  overview,
+}: {
+  today: Date;
+  overview?: Pick<WorkoutOverview, "week" | "lastCompletedId">;
+}) {
   const days = weekDays(today);
+  const records = recordsByDate(overview?.week.days);
+  const empty = overview?.lastCompletedId ? "На этой неделе нет тренировок" : "Нет тренировок";
 
   return (
     <section className={styles.week} aria-label="Текущая неделя">
       <div className={styles.summary}>
-        <h2>Нет тренировок</h2>
+        <h2>{overview ? calendarTotal(overview.week, empty) : "Текущая неделя"}</h2>
         <span>{weekRange(days)}</span>
       </div>
-      <Days days={days} today={today} />
+      <Days days={days} today={today} records={records} />
       <Link href={calendar.href} className={styles.open}>
         Открыть календарь
       </Link>
@@ -71,25 +125,71 @@ export function WeekOverview() {
   );
 }
 
-export function MonthOverview() {
-  const today = useToday();
-  if (!today) return <SkeletonCard rows={5} />;
+export function MonthOverview({ csrfToken }: { csrfToken: string }) {
+  const month = useCalendar();
+  const date = month && localDateKey(month.selected);
+  const { result, retry } = useWorkoutCalendar(date && date.slice(0, 7), month?.revision);
+  if (!month || !date) return <CalendarLoading />;
+  const { today, selected, move } = month;
+  const loading = result === null;
+  const data = result === "unavailable" ? null : result;
+  const records = recordsByDate(data?.days);
+  const day = records?.get(date);
+  const empty = data && !day ? emptyDay(selected, today, data) : null;
 
   return (
     <>
-      <section className={styles.month} aria-label="Текущий месяц">
-        <h2>{monthYear(today)}</h2>
-        <Days days={monthDays(today)} today={today} selected />
-        <div className={styles.total}>
+      <section className={styles.month} aria-labelledby="calendar-month">
+        <div className={styles.navigation}>
+          <button type="button" aria-label="Предыдущий месяц" onClick={() => move(-1)} />
+          <h2 id="calendar-month" aria-live="polite">
+            {monthYear(selected)}
+          </h2>
+          <button type="button" aria-label="Следующий месяц" onClick={() => move(1)} />
+        </div>
+        <Days days={monthDays(selected)} today={today} selection={month} records={records} />
+        <div
+          className={styles.total}
+          role="status"
+          aria-label={loading ? "Загрузка календаря" : undefined}
+          aria-busy={loading}
+        >
           <span>За месяц</span>
-          <strong>Нет тренировок</strong>
+          {loading ? (
+            <span className={styles.placeholder} aria-hidden="true" />
+          ) : (
+            <strong>{data ? calendarTotal(data) : "Нет данных"}</strong>
+          )}
         </div>
       </section>
-      <EmptyState
-        title={longDate(today)}
-        description="В этом месяце пока нет тренировок."
-        action={<ButtonLink href={workout.href}>Начать тренировку</ButtonLink>}
-      />
+      {result === "unavailable" ? (
+        <ErrorState title="Не удалось загрузить тренировки" onRetry={retry} />
+      ) : day ? (
+        <DayWorkouts
+          key={date}
+          csrfToken={csrfToken}
+          workouts={day.workouts}
+          selected={selected}
+          today={today}
+        />
+      ) : empty ? (
+        <EmptyState
+          className={dayStyles.card}
+          title={longDate(selected)}
+          description={empty.description}
+          action={
+            empty.action.kind === "plan" ? (
+              <ButtonLink href={`${newPlan.href}?date=${empty.action.date}`}>
+                {empty.action.label}
+              </ButtonLink>
+            ) : (
+              <StartWorkoutButton date={empty.action.date}>{empty.action.label}</StartWorkoutButton>
+            )
+          }
+        />
+      ) : (
+        <SkeletonCard />
+      )}
     </>
   );
 }

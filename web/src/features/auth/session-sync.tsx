@@ -32,6 +32,7 @@ async function currentSessionKey() {
 
 type SessionActions = {
   sessionKey: string;
+  sessionSignal: AbortSignal;
   reload: () => void;
   endSession: () => void;
   checkSession: () => void;
@@ -57,6 +58,7 @@ export function SessionPage({ sessionKey, children }: Props) {
 }
 
 export function SessionSync({ sessionKey, children }: Props) {
+  const [session] = useState(() => new AbortController());
   const logout = useRef<BroadcastChannel | null>(null);
   const diary = useRef<HTMLDivElement>(null);
   const revision = useRef(0);
@@ -71,13 +73,15 @@ export function SessionSync({ sessionKey, children }: Props) {
 
   const reload = useCallback(() => {
     hide();
+    session.abort();
     window.location.reload();
-  }, [hide]);
+  }, [hide, session]);
 
   const showLogin = useCallback(() => {
     hide();
+    session.abort();
     window.location.replace("/login");
-  }, [hide]);
+  }, [hide, session]);
 
   const checkSession = useCallback(async () => {
     hide();
@@ -143,7 +147,9 @@ export function SessionSync({ sessionKey, children }: Props) {
   }
 
   return (
-    <SessionContext value={{ sessionKey, reload, endSession, checkSession }}>
+    <SessionContext
+      value={{ sessionKey, sessionSignal: session.signal, reload, endSession, checkSession }}
+    >
       {unavailable && <SessionError onRetry={checkSession} />}
       <div ref={diary}>{children}</div>
     </SessionContext>

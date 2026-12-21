@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { authenticate, newAddress, readCode, testOptions } from "./auth";
+import { leavePendingWorkout, expectDraftOnDevice } from "./pending-workout";
 
 test.use(testOptions);
 
@@ -15,6 +16,9 @@ for (const width of [390, 1440]) {
     const [cookie] = await context.cookies();
     const session = await (await page.request.get(sessionPath)).json();
     await page.goto("/app/profile");
+    const recording = await context.newPage();
+    await leavePendingWorkout(recording);
+    await expectDraftOnDevice(page, true);
     const other = await context.newPage();
     await other.goto("/app/calendar");
     await expect(other.getByRole("heading", { name: "Календарь" })).toBeVisible();
@@ -66,11 +70,12 @@ for (const width of [390, 1440]) {
     expect(result.request().headers()["x-csrf-token"]).toBe(session.csrfToken);
     expect(result.request().postDataJSON()).toEqual({ code });
     expect(result.status()).toBe(204);
-    for (const tab of [page, other]) {
+    for (const tab of [page, other, recording]) {
       await expect(tab).toHaveURL("/login");
       await expect(tab.getByText(email)).toHaveCount(0);
     }
     await expect(page.getByRole("status")).toHaveText("Аккаунт удалён");
+    await expectDraftOnDevice(page, false);
     expect(await context.cookies()).toHaveLength(0);
     await page.reload();
     await expect(page.getByText("Аккаунт удалён")).toBeHidden();

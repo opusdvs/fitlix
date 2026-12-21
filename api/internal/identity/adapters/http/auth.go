@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"net/netip"
 	"strconv"
@@ -13,6 +11,7 @@ import (
 
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	"github.com/opusdvs/fitlix/api/internal/identity/domain"
+	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
 )
 
 const cookieName = "__Host-fitlix_session"
@@ -37,7 +36,7 @@ func (h Handler) handle(action func(http.ResponseWriter, *http.Request) error) h
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead &&
 			(len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != h.Origin) {
-			writeError(w, 403, "forbidden")
+			httpapi.WriteError(w, 403, "forbidden")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
@@ -47,36 +46,24 @@ func (h Handler) handle(action func(http.ResponseWriter, *http.Request) error) h
 		switch {
 		case err == nil:
 		case errors.Is(err, domain.ErrInvalidRequest):
-			writeError(w, 400, "invalid_request")
+			httpapi.WriteError(w, 400, "invalid_request")
 		case errors.Is(err, domain.ErrInvalidCode):
-			writeError(w, 401, "invalid_code")
+			httpapi.WriteError(w, 401, "invalid_code")
 		case errors.Is(err, domain.ErrUnauthorized):
-			writeError(w, 401, "unauthorized")
+			httpapi.WriteError(w, 401, "unauthorized")
 		case errors.Is(err, domain.ErrForbidden):
-			writeError(w, 403, "forbidden")
+			httpapi.WriteError(w, 403, "forbidden")
 		case errors.As(err, &limit):
 			w.Header().Set("Retry-After", strconv.Itoa(int(limit.RetryAfter/time.Second)))
-			writeError(w, 429, "rate_limited")
+			httpapi.WriteError(w, 429, "rate_limited")
 		default:
-			writeError(w, 503, "unavailable")
+			httpapi.WriteError(w, 503, "unavailable")
 		}
 	}
 }
 
-func writeError(w http.ResponseWriter, status int, code string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"code": code})
-}
-
 func decode(w http.ResponseWriter, r *http.Request, target any) error {
-	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || kind != "application/json" {
-		return domain.ErrInvalidRequest
-	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(target) != nil || decoder.Decode(new(any)) != io.EOF {
+	if !httpapi.DecodeJSON(w, r, target) {
 		return domain.ErrInvalidRequest
 	}
 	return nil
@@ -147,12 +134,39 @@ type profile struct {
 	Email string  `json:"email"`
 }
 
-func (h Handler) session(w http.ResponseWriter, r *http.Request) error {
+func (h Handler) currentSession(r *http.Request) (application.Session, error) {
 	cookie, err := r.Cookie(cookieName)
 	if err != nil {
-		return domain.ErrUnauthorized
+		return application.Session{}, domain.ErrUnauthorized
 	}
-	session, err := h.Auth.Session(r.Context(), cookie.Value)
+	return h.Auth.Session(r.Context(), cookie.Value)
+}
+
+// RequireSession passes only the authenticated user ID to another module.
+// Writes also require the Origin check in handle and the session's CSRF token.
+func (h Handler) RequireSession(next func(http.ResponseWriter, *http.Request, int64) error) http.HandlerFunc {
+	return h.handle(func(w http.ResponseWriter, r *http.Request) error {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			session, err := h.currentSession(r)
+			if err != nil {
+				return err
+			}
+			return next(w, r, session.User.ID)
+		}
+		cookie, err := r.Cookie(cookieName)
+		if err != nil {
+			return domain.ErrUnauthorized
+		}
+		user, err := h.Auth.AuthorizeChange(r.Context(), cookie.Value, csrfToken(r))
+		if err != nil {
+			return err
+		}
+		return next(w, r, user.ID)
+	})
+}
+
+func (h Handler) session(w http.ResponseWriter, r *http.Request) error {
+	session, err := h.currentSession(r)
 	if err != nil {
 		return err
 	}
@@ -257,7 +271,7 @@ func (h Handler) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 	}
 	err = h.Auth.DeleteAccount(r.Context(), cookie.Value, csrfToken(r), body.Code)
 	if errors.Is(err, domain.ErrInvalidCode) {
-		writeError(w, http.StatusUnprocessableEntity, "invalid_code")
+		httpapi.WriteError(w, http.StatusUnprocessableEntity, "invalid_code")
 		return nil
 	}
 	return finishSession(w, err)

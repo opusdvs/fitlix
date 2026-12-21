@@ -89,6 +89,33 @@
   gap: var(--space-12);
 }
 
+.dialog[data-draft="true"] {
+  max-width: none;
+  padding-inline-end: calc(var(--space-24) - var(--space-2));
+  border: 1px solid var(--color-border-subtle);
+}
+
+.dialog[data-draft="true"]::backdrop {
+  background: rgb(0 0 0 / 57%);
+}
+
+.dialog[data-draft="true"] .actions {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+
+.dialog[data-draft="true"] button[data-variant="secondary"] {
+  min-height: 44px;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-soft);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.dialog[data-draft="true"] button[data-variant="secondary"]:enabled {
+  color: var(--color-bg-hero);
+}
+
 @media (min-width: 1024px) {
   .card {
     padding: 28px;

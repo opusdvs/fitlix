@@ -1,0 +1,200 @@
+section.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: none;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.card h2 {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.list li + li {
+  margin-top: var(--space-8);
+}
+
+.list li:has(.completed) + li {
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--space-8);
+}
+
+.completed,
+.plan,
+.row {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.completed,
+.plan {
+  min-height: 48px;
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+  border-radius: var(--radius-field);
+}
+
+.list strong,
+.exercises strong {
+  color: var(--color-text-primary);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.completed,
+.row {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.repeat {
+  width: 100%;
+  margin-top: var(--space-8);
+}
+
+.completed::after {
+  content: "";
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: var(--radius-field);
+  background: var(--color-bg-soft) url("../../../shared/ui/chevron-right.svg") center no-repeat;
+}
+
+.details {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.details > span {
+  word-spacing: var(--space-2);
+}
+
+.plan {
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  flex-wrap: wrap;
+}
+
+.row > [data-tone] {
+  padding-inline: var(--space-16);
+}
+
+.notes {
+  white-space: pre-wrap;
+}
+
+.exercises {
+  margin: 0;
+  padding-left: var(--space-24);
+}
+
+.exercises li + li {
+  margin-top: var(--space-12);
+}
+
+.exercises dl,
+.exercises table {
+  margin: var(--space-4) 0 0;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.exercises dd,
+.exercises td {
+  margin: 0;
+  color: var(--color-text-primary);
+}
+
+.exercises table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+.exercises th,
+.exercises td {
+  padding: var(--space-4) 0;
+}
+
+.exercises th:first-child {
+  text-align: left;
+  width: 54px;
+}
+
+.exercises thead th {
+  border-bottom: 1px solid var(--color-border-subtle);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+}
+
+@media (hover: hover) {
+  .list :is(a, button):hover strong {
+    text-decoration: underline;
+  }
+}
+
+@media (min-width: 1024px) {
+  section.card {
+    gap: var(--space-16);
+    padding: var(--space-24);
+  }
+
+  .completed,
+  .plan {
+    min-height: 64px;
+  }
+}
+
+.planActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-top: var(--space-8);
+}
+
+.planActions :is(a, button) {
+  flex: 1 1 auto;
+  padding-inline: var(--space-8);
+}
+
+.planActions [data-variant="secondary"] {
+  min-height: 44px;
+}
+
+.goals {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-16);
+  row-gap: var(--space-4);
+}
+
+.moved {
+  margin: var(--space-8) 0 0;
+  color: var(--color-brand-ink);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}

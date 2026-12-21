@@ -1,25 +1,146 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
+import { useSession } from "../../features/auth/session-sync";
+import { CalendarProvider, useCalendar } from "../../features/calendar/calendar";
 import type { Profile } from "../../features/profile/api";
 import { Avatar } from "../../features/profile/avatar";
-import { ButtonLink } from "../../shared/ui";
-import { calendar, exercises, home, profile, sectionFor, workout, type Section } from "./sections";
-import { shortDate, monthYear } from "./dates";
+import { readActiveWorkout, type ActiveWorkout } from "../../features/workouts/api";
+import { formatWorkoutDate } from "../../features/workouts/details";
+import { useWorkout } from "../../features/workouts/workout";
+import { WorkoutProgress } from "../../features/workouts/workout-progress";
+import { Button, ButtonLink } from "../../shared/ui";
+import { StartWorkoutButton, StartWorkoutError } from "./start-workout";
+import {
+  calendar,
+  completedWorkout,
+  editCompleted,
+  editPlan,
+  exerciseHistory,
+  exercises,
+  home,
+  newPlan,
+  profile,
+  sectionFor,
+  summary,
+  workout,
+  workoutTitle,
+  type Section,
+} from "./sections";
+import { dayMonth, shortDate, monthYear } from "./dates";
 import { useToday } from "./use-today";
 import styles from "./layout.module.css";
 
-function Brand() {
+function Brand({ reload = false }: { reload?: boolean }) {
+  const BrandLink = reload ? "a" : Link;
   return (
-    <Link className={styles.brand} href={home.href}>
+    <BrandLink className={styles.brand} href={home.href}>
       Fitlix
-    </Link>
+    </BrandLink>
   );
 }
 
-function ProfileLink({ active, user }: { active: boolean; user: Profile }) {
+export function WorkoutHeader({
+  active,
+  children,
+}: {
+  active?: ActiveWorkout | null;
+  children?: ReactNode;
+}) {
+  const today = useToday();
+  const date = active && formatWorkoutDate(active.date);
+  return (
+    <header className={styles.header}>
+      <div className={styles.top}>
+        <Brand />
+        {children}
+        <Link className={styles.collapse} href={home.href}>
+          Свернуть
+        </Link>
+      </div>
+      <div className={styles.meta}>
+        {active ? (
+          <span>
+            {active.sourceWorkout && <span className={styles.planLabel}>Повтор</span>}
+            {active.planGoals && <span className={styles.planLabel}>По плану</span>}
+            {date && date + " · "}
+            <time dateTime={active.startedAt}>{active.startedAt.slice(11, 16)}</time>
+          </span>
+        ) : (
+          <span>{today ? shortDate(today) : ""}</span>
+        )}
+      </div>
+      <div className={styles.title}>
+        <div>
+          <h1>{workoutTitle(active?.name)}</h1>
+          {active?.sourceWorkout && (
+            <time
+              className={styles.sourceDate}
+              dateTime={active.sourceWorkout.date}
+              title={formatWorkoutDate(active.sourceWorkout.date)}
+            >
+              По записи от {dayMonth.format(new Date(active.sourceWorkout.date + "T00:00:00"))}
+            </time>
+          )}
+        </div>
+      </div>
+      {active && <WorkoutProgress exercises={active.exercises} />}
+    </header>
+  );
+}
+
+export function PlanHeader({
+  date,
+  name,
+  onBack,
+}: {
+  date?: string;
+  name?: string;
+  onBack?: () => void;
+}) {
+  return (
+    <header className={styles.header} data-plan>
+      <div className={styles.top}>
+        <Brand />
+        {onBack ? (
+          <button type="button" className={styles.collapse} onClick={onBack}>
+            Назад
+          </button>
+        ) : (
+          <Link className={styles.collapse} href={calendar.href} replace>
+            Назад
+          </Link>
+        )}
+      </div>
+      <div className={styles.meta}>
+        <span className={styles.planDate}>
+          План
+          {date && (
+            <>
+              <span>/</span>
+              <time dateTime={date}>{shortDate(new Date(date + "T00:00:00"))}</time>
+            </>
+          )}
+        </span>
+      </div>
+      <div className={styles.title}>
+        <h1>{name?.trim() || newPlan.title}</h1>
+      </div>
+    </header>
+  );
+}
+
+function ProfileLink({ active, user }: { active: boolean; user: Profile | null }) {
+  if (!user) {
+    return (
+      <span className={styles.profile}>
+        <Avatar name={null} />
+        <span className={styles.account}>{profile.title}</span>
+      </span>
+    );
+  }
   return (
     <Link
       href={profile.href}
@@ -36,31 +157,50 @@ function ProfileLink({ active, user }: { active: boolean; user: Profile }) {
   );
 }
 
-function NavigationLink({ href, children }: { href: string; children: string }) {
-  const active = usePathname() === href;
+export function PlanCatalogHeader({ user, close }: { user: Profile; close: () => void }) {
   return (
-    <Link href={href} className={styles.item} aria-current={active ? "page" : undefined}>
-      {children}
-    </Link>
+    <header className={styles.catalogHeader}>
+      <div className={styles.top}>
+        <Brand />
+        <ProfileLink active={false} user={user} />
+      </div>
+      <div className={styles.meta}>
+        <span>Планирование</span>
+        <span>Дневник тренировок</span>
+      </div>
+      <div className={styles.title}>
+        <h1>{exercises.title}</h1>
+        <button type="button" className={styles.close} onClick={close}>
+          Закрыть
+        </button>
+      </div>
+    </header>
   );
 }
 
-function PageHeader({ section, user }: { section: Section; user: Profile }) {
-  const today = useToday();
+function PageHeader({
+  section,
+  user,
+  today,
+}: {
+  section: Section;
+  user: Profile | null;
+  today: Date | null;
+}) {
+  const month = useCalendar();
   const date = today ? shortDate(today) : "";
-  const caption = section === calendar && today ? monthYear(today) : (section.caption ?? date);
+  const caption = month ? monthYear(month.selected) : (section.caption ?? date);
 
   return (
     <header className={styles.header}>
       <div className={styles.top}>
-        <Brand />
-        {section === workout ? (
-          <Link className={styles.collapse} href={home.href}>
-            Свернуть
+        <Brand reload={!user} />
+        {section === home && (
+          <Link className={styles.item} href={exercises.href}>
+            Упражнения
           </Link>
-        ) : (
-          <ProfileLink active={section === profile} user={user} />
         )}
+        <ProfileLink active={section === profile} user={user} />
       </div>
       <div className={styles.meta}>
         <span>{caption}</span>
@@ -69,6 +209,16 @@ function PageHeader({ section, user }: { section: Section; user: Profile }) {
       <div className={styles.title} data-profile={section === profile}>
         <h1>{section.title}</h1>
         {section === home && <span>{date}</span>}
+        {section === calendar && (
+          <Button
+            variant="secondary"
+            className={styles.today}
+            onClick={month?.goToToday}
+            disabled={!month}
+          >
+            Сегодня
+          </Button>
+        )}
         {section === exercises && (
           <Link
             href={workout.href}
@@ -83,37 +233,153 @@ function PageHeader({ section, user }: { section: Section; user: Profile }) {
   );
 }
 
-export default function DiaryShell({ children, user }: { children: ReactNode; user: Profile }) {
+// The overview, recorder and exercise picker already read the active workout.
+// On other entry routes share one check between both navigation bars.
+function WorkoutLookup({ section }: { section: Section }) {
+  const { canResume, reportActivity, status } = useWorkout();
+  const { sessionSignal, checkSession } = useSession();
+  const from = useSearchParams().getAll("from");
+  const picker = section === exercises && from.length === 1 && from[0] === "workout";
+
+  useEffect(() => {
+    if (picker || canResume !== undefined || status === "starting") return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, sessionSignal]);
+    void readActiveWorkout(signal).then((result) => {
+      if (signal.aborted) return;
+      if (result === "unauthorized" || result === "forbidden") checkSession();
+      if (typeof result === "string") reportActivity(result === "missing" ? null : "unavailable");
+      else reportActivity(result);
+    });
+    return () => controller.abort();
+  }, [picker, canResume, status, sessionSignal, checkSession, reportActivity]);
+  return null;
+}
+
+function WorkoutNavigation({
+  className,
+  label,
+  current,
+}: {
+  className: string;
+  label: string;
+  current: boolean;
+}) {
+  const month = useCalendar();
+  const { canResume, status } = useWorkout();
+  if (current || canResume) {
+    return (
+      <ButtonLink
+        className={className}
+        href={workout.href}
+        prefetch={false}
+        aria-current={current ? "page" : undefined}
+      >
+        {current ? (canResume ? "Идёт тренировка" : workout.title) : "Продолжить"}
+      </ButtonLink>
+    );
+  }
+  const text = month && month.selected > month.today ? "Начать сегодня" : label;
+  if (canResume === undefined && status !== "starting")
+    return (
+      <Button className={className} disabled>
+        {text}
+      </Button>
+    );
+  return <StartWorkoutButton className={className}>{text}</StartWorkoutButton>;
+}
+
+export default function DiaryShell({
+  children,
+  user,
+}: {
+  children: ReactNode;
+  user: Profile | null;
+}) {
   const section = sectionFor(usePathname());
-  return (
-    <div className={styles.shell} data-workout={section === workout}>
+  const historyScreen = section === exerciseHistory;
+  const recordScreen = section === completedWorkout || section === editCompleted;
+  const resultsScreen = section === summary || recordScreen;
+  const planScreen = section === newPlan || section === editPlan;
+  const workoutScreen = section === workout || planScreen;
+  const canStart = !workoutScreen || section === editPlan;
+  // The recorder has its own date. Updating the shell clock during hydration
+  // can interrupt the streamed editor before it has attached to the form.
+  const today = useToday(section !== workout);
+  const NavLink = user ? Link : "a";
+
+  function workoutAction(className: string, label: string) {
+    return user ? (
+      <WorkoutNavigation className={className} label={label} current={section === workout} />
+    ) : (
+      <Button className={className} disabled>
+        {label}
+      </Button>
+    );
+  }
+
+  function navigationLink(target: Section, label = target.title) {
+    return (
+      <NavLink
+        href={target.href}
+        className={styles.item}
+        aria-current={
+          section === target
+            ? "page"
+            : ((resultsScreen || planScreen) && target === calendar) ||
+                (historyScreen && target === exercises)
+              ? "location"
+              : undefined
+        }
+      >
+        {label}
+      </NavLink>
+    );
+  }
+
+  const shell = (
+    <div
+      className={styles.shell}
+      data-workout={workoutScreen}
+      data-results={resultsScreen}
+      data-history={historyScreen}
+    >
+      {user && canStart && section !== home && <WorkoutLookup section={section} />}
       <nav className={styles.sidebar} aria-label="Основная навигация">
-        <Brand />
-        <ButtonLink
-          className={styles.workoutLink}
-          href={workout.href}
-          aria-current={section === workout ? "page" : undefined}
-        >
-          {section === workout ? workout.title : "Начать тренировку"}
-        </ButtonLink>
-        <NavigationLink href={home.href}>Главная</NavigationLink>
-        <NavigationLink href={calendar.href}>Календарь</NavigationLink>
-        <NavigationLink href={exercises.href}>Упражнения</NavigationLink>
+        <Brand reload={!user} />
+        {(section === workout || canStart) &&
+          workoutAction(styles.workoutLink, "Начать тренировку")}
+        {navigationLink(home, "Главная")}
+        {navigationLink(calendar)}
+        {navigationLink(exercises)}
         <ProfileLink active={section === profile} user={user} />
       </nav>
       <main className={styles.main}>
-        <PageHeader section={section} user={user} />
-        <div className={styles.content}>{children}</div>
+        {resultsScreen ? (
+          <div className={styles.top}>
+            <Brand reload={!user} />
+            <ProfileLink active={false} user={user} />
+          </div>
+        ) : (
+          !workoutScreen && <PageHeader section={section} user={user} today={today} />
+        )}
+        <div className={styles.content}>
+          {user && canStart && <StartWorkoutError homeDate={section === home ? today : null} />}
+          {children}
+        </div>
       </main>
-      {section !== workout && section !== exercises && (
+      {!workoutScreen && section !== exercises && !historyScreen && !resultsScreen && (
         <nav className={styles.bottom} aria-label="Основная навигация">
-          <NavigationLink href={home.href}>Главная</NavigationLink>
-          <Link href={workout.href} className={styles.start}>
-            Начать
-          </Link>
-          <NavigationLink href={calendar.href}>Календарь</NavigationLink>
+          {navigationLink(home, "Главная")}
+          {workoutAction(styles.start, "Начать")}
+          {navigationLink(calendar)}
         </nav>
       )}
     </div>
+  );
+  return section === calendar || recordScreen || workoutScreen ? (
+    <CalendarProvider today={today}>{shell}</CalendarProvider>
+  ) : (
+    shell
   );
 }

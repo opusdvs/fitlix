@@ -1,23 +1,45 @@
 import { SessionPage } from "../../../features/auth/session-sync";
 import { requireSession } from "../../../features/auth/session";
-import { ButtonLink, EmptyState } from "../../../shared/ui";
+import { fetchExercises } from "../../../features/exercises/catalog";
+import { fetchActiveWorkout } from "../../../features/workouts/active";
+import { WorkoutEntry } from "../../../features/workouts/workout";
+import { DiaryCatalog } from "./diary-catalog";
+import { ButtonLink } from "../../../shared/ui";
 import { exercises, workout } from "../sections";
+import styles from "./catalog.module.css";
 
 export const metadata = { title: `${exercises.title} — Fitlix` };
 
-export default async function Exercises() {
-  const { sessionKey } = await requireSession();
+export default async function Exercises({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
+  const { sessionKey, csrfToken } = await requireSession();
+  const fromWorkout = (await searchParams).from === "workout";
+  const [items, initial] = await Promise.all([
+    fetchExercises(),
+    fromWorkout ? fetchActiveWorkout() : null,
+  ]);
+  const catalog = (
+    <DiaryCatalog
+      key={fromWorkout ? "picker" : "catalog"}
+      initial={initial}
+      items={items}
+      csrfToken={csrfToken}
+      fromWorkout={fromWorkout}
+    />
+  );
   return (
     <SessionPage sessionKey={sessionKey}>
-      <EmptyState
-        title="Каталог пока пуст"
-        description="Здесь появятся силовые и кардиоупражнения для ваших тренировок."
-        action={
+      <div className={fromWorkout ? styles.picker : styles.catalog}>
+        {fromWorkout ? <WorkoutEntry initial={initial}>{catalog}</WorkoutEntry> : catalog}
+        {!fromWorkout && (
           <ButtonLink href={workout.href} variant="secondary">
             Вернуться к тренировке
           </ButtonLink>
-        }
-      />
+        )}
+      </div>
     </SessionPage>
   );
 }

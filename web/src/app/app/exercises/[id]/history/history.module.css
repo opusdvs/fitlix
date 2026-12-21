@@ -1,0 +1,107 @@
+.history,
+.list,
+.actions,
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.title > span {
+  flex-shrink: 0;
+}
+
+.title h2,
+.card time {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+  color: var(--color-text-primary);
+}
+
+.card {
+  --row-gap: var(--space-8);
+  padding: var(--space-16);
+  gap: var(--row-gap);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font: var(--font-body);
+  letter-spacing: var(--tracking-body);
+}
+
+.card .title {
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
+}
+
+.position {
+  margin-top: var(--space-8);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card a[data-variant],
+.back[data-variant] {
+  min-height: 44px;
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
+  border-radius: var(--radius-field);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card a[data-variant] {
+  margin-top: var(--space-8);
+}
+
+.card a::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: url("../../../../../shared/ui/arrow-up-right.svg") center no-repeat;
+}
+
+@media (width < 1024px) {
+  .history {
+    padding-top: var(--space-8);
+  }
+
+  .actions {
+    margin-top: auto;
+  }
+
+  .comparison[data-variant] {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .history,
+  .list,
+  .actions {
+    gap: var(--space-20);
+  }
+
+  .comparison[data-variant] {
+    padding: var(--space-24);
+    font: var(--font-body);
+    letter-spacing: var(--tracking-body);
+  }
+
+  .card {
+    --row-gap: var(--space-12);
+    padding: var(--space-24);
+  }
+}

@@ -1,0 +1,236 @@
+.list {
+  margin: 0;
+  padding: var(--space-4) var(--space-16);
+  list-style: none;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.list li + li {
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--space-56) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  padding: var(--space-8) 0;
+  border: none;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+button.row {
+  cursor: pointer;
+}
+
+.label {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.title .tag {
+  padding-inline: var(--space-8);
+}
+
+.row:has(.tag) {
+  grid-template-columns: var(--space-48) minmax(0, 1fr) auto;
+  gap: var(--space-8);
+}
+
+.label strong {
+  font-weight: inherit;
+}
+
+.label small {
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.row > svg {
+  color: var(--color-brand-ink);
+}
+
+@media (hover: hover) {
+  button.row:hover {
+    color: var(--color-brand-ink);
+  }
+
+  button.row:hover > svg {
+    background: var(--color-brand-highlight);
+    border-radius: 50%;
+  }
+}
+
+.icon,
+.stage {
+  display: block;
+  background: var(--color-bg-soft);
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-field);
+}
+
+.icon svg,
+.stage svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.dialog {
+  width: min(420px, 100% - 2 * var(--space-16));
+  padding: var(--space-20);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.dialog::backdrop {
+  background: rgb(22 46 41 / 48%);
+}
+
+.dialog[open] {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.dialog h2 {
+  margin: 0;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.stage {
+  width: min(100%, 55dvh);
+  justify-self: center;
+  border-radius: var(--radius-control);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.actions button {
+  flex: 1 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .list {
+    padding: var(--space-12) var(--space-24);
+  }
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.list .row {
+  min-width: 0;
+}
+
+.history {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  color: var(--color-brand-ink);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.list .history:hover {
+  text-decoration: underline;
+}
+
+.label .personal {
+  justify-self: start;
+  padding-inline: var(--space-8);
+  min-height: 24px;
+}
+
+.list .action {
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.list .action[aria-pressed] {
+  background: var(--color-bg-soft);
+  border-radius: var(--radius-field);
+}
+
+.list .selected[aria-pressed] {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+}
+
+@media (max-width: 389px) {
+  .list li {
+    gap: var(--space-8);
+  }
+
+  .row {
+    grid-template-columns: var(--space-40) minmax(0, 1fr) auto;
+    gap: var(--space-8);
+  }
+
+  .row:has(.tag) {
+    grid-template-columns: var(--space-32) minmax(0, 1fr) auto;
+    gap: var(--space-4);
+  }
+}
+
+.choice {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  border: none;
+  padding: var(--space-12) 0;
+  background: transparent;
+  cursor: pointer;
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+  color: var(--color-text-primary);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.plus {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  color: var(--color-brand-ink);
+  background: var(--color-bg-soft);
+  border-radius: var(--radius-field);
+}
+
+.choice:hover .plus {
+  background: var(--color-brand-tint);
+}

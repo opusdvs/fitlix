@@ -1,0 +1,82 @@
+{
+  "skills": {
+    "code-review": {
+      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+      "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "competitor-analysis": {
+      "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
+      "computedHash": "5479829fa6c96b856f309af5fa3a1f389aedc4374555277f14187ff184d07723",
+      "skillPath": "pm-market-research/skills/competitor-analysis/SKILL.md",
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
+    },
+    "feature-plan": {
+      "commit": "77bb0b7d9008bd6c2f8a31a504ee84bc73fbae4d",
+      "computedHash": "d5f51c56cb2d29e92497741ffd98bdce7f3745147b2bdec02036aedfca77cec3",
+      "skillPath": "ai/skills-archive/feature-plan/SKILL.md",
+      "source": "steveclarke/dotfiles",
+      "sourceType": "github"
+    },
+    "implement": {
+      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+      "computedHash": "abe188a500831f368a485445255512b072da7c136d9be3ff3bc20c23b6109ee8",
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "implement-spec": {
+      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+      "computedHash": "e7c9931a6b11f437d035be6138870be99e924ff717b5c568e80b4252cf316a2e",
+      "skillPath": "skills/engineering/implement-spec/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "prd": {
+      "commit": "6c53cb0b831ebe8739c6a003e22af14902d8b0b5",
+      "computedHash": "865dfcf3934d0eaa2053918ae310accc13b5d5481614d3a615333e47effd47bd",
+      "skillPath": "skills/prd/SKILL.md",
+      "source": "snarktank/ralph",
+      "sourceType": "github"
+    },
+    "research": {
+      "commit": "e6ef69b22da3c299ab7cec254b5162d78bb6ca17",
+      "computedHash": "ace91605dc09042e89e98766b8738a6d3e53e327832008d0ea5df7a435aa3b43",
+      "skillPath": "research/SKILL.md",
+      "source": "PracticalSwan/Agentic-Skills",
+      "sourceType": "github"
+    },
+    "setup-matt-pocock-skills": {
+      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+      "computedHash": "aaebb918fccc4e490ccae386dfd35e9eb6064b803ca49143b03f8117dc657244",
+      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "tdd": {
+      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+      "computedHash": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "to-tickets": {
+      "commit": "349eb107553f051004ac8fb48323ba4e0e804193",
+      "computedHash": "47fd8213fdeb06518742443d9acee53deeded22572a88d8528dfca523234503b",
+      "skillPath": "skills/engineering/to-tickets/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "writing-plans": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "computedHash": "58676190e2cbcc46fcf09e3046b68bbc9d0ef2d8efad9401ee889005a39384d3",
+      "skillPath": "skills/writing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

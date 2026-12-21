@@ -38,14 +38,19 @@ func contractRouter(t *testing.T) routers.Router {
 	return router
 }
 
-func checkContract(t *testing.T, router routers.Router, handler http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
+func contractInput(t *testing.T, router routers.Router, req *http.Request) *openapi3filter.RequestValidationInput {
 	t.Helper()
 	route, params, err := router.FindRoute(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := &openapi3filter.RequestValidationInput{Request: req, Route: route, PathParams: params,
+	return &openapi3filter.RequestValidationInput{Request: req, Route: route, PathParams: params,
 		Options: &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc}}
+}
+
+func checkContract(t *testing.T, router routers.Router, handler http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
+	t.Helper()
+	input := contractInput(t, router, req)
 	if status < 400 {
 		if err := openapi3filter.ValidateRequest(t.Context(), input); err != nil {
 			t.Fatal(err)

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Button } from "../../shared/ui";
 import { rememberDeletion } from "../auth/account-deleted-notice";
 import { CodeField } from "../auth/code-field";
+import { useWorkout } from "../workouts/workout";
 import { useSession } from "../auth/session-sync";
 import { useCodeCooldown } from "../auth/use-code-cooldown";
 import { submitDeletion } from "./api";
@@ -23,6 +24,7 @@ export function DeleteAccount({ email, csrfToken, disabled }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const { endSession, checkSession } = useSession();
+  const { discardDrafts } = useWorkout();
   const [code, setCode] = useState("");
   const [checking, setChecking] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
@@ -57,6 +59,7 @@ export function DeleteAccount({ email, csrfToken, disabled }: Props) {
     setStatus("deleting");
     const error = await submitDeletion(csrfToken, "/api/v1/account/deletion", { code });
     if (!error) {
+      discardDrafts();
       rememberDeletion();
       return endSession();
     }

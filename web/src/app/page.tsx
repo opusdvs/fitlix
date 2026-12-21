@@ -1,20 +1,59 @@
-import { checkHealth } from "../shared/api/health";
-import { ButtonLink } from "../shared/ui";
-import { ServiceStatus } from "./service-status";
+import { ButtonLink, DayCell } from "../shared/ui";
+import { PublicPage } from "./public-page";
 import styles from "./page.module.css";
 
-export default async function Home() {
-  const health = await checkHealth(process.env.API_ORIGIN);
+export const metadata = {
+  title: "Fitlix — Дневник тренировок",
+  description:
+    "Записывайте подходы, следите за регулярностью и сравнивайте результаты с прошлой тренировкой.",
+};
+
+function WeekExample() {
   return (
-    <main className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>Fitlix</span>
-        {process.env.NODE_ENV === "development" && <span>Окружение разработки</span>}
-      </header>
-      <ServiceStatus initial={health} />
-      <ButtonLink className={styles.diary} href="/app" variant="secondary">
-        Открыть дневник
-      </ButtonLink>
-    </main>
+    <section className={styles.week} aria-labelledby="week-title">
+      <h2 id="week-title">Тренировки по дням</h2>
+      <p>
+        Начните с первой тренировки. Дневник сохранит результаты и покажет их при следующем занятии.
+      </p>
+      <div className={styles.calendar}>
+        <div className={styles.summary}>
+          <span>2 тренировки</span>
+          <span>14–20 декабря</span>
+        </div>
+        <div className={styles.days}>
+          {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((weekday, index) => {
+            const day = 14 + index;
+            const marked = day === 15 || day === 18;
+            return (
+              <div key={weekday}>
+                <span>{weekday}</span>
+                <DayCell
+                  dateTime={`2026-12-${day}`}
+                  marked={marked}
+                  className={day === 18 ? styles.latest : undefined}
+                  aria-label={`${day} декабря, ${marked ? "1 тренировка" : "нет тренировок"}`}
+                >
+                  {day}
+                </DayCell>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function Home() {
+  return (
+    <PublicPage variant="home">
+      <div className={styles.start}>
+        <WeekExample />
+        <ButtonLink href="/login" prefetch={false}>
+          Войти или зарегистрироваться
+        </ButtonLink>
+        <p>Бесплатно. Для входа нужна только почта.</p>
+      </div>
+    </PublicPage>
   );
 }

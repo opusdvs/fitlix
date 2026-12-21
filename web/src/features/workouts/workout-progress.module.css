@@ -1,0 +1,19 @@
+.ring {
+  fill: none;
+  stroke: var(--color-brand-highlight);
+  stroke-width: 0.22rem;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.count {
+  fill: var(--color-text-hero);
+  font: var(--font-number);
+  letter-spacing: var(--tracking-number);
+}
+
+.label {
+  fill: var(--color-text-meta);
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+}

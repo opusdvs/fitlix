@@ -26,8 +26,15 @@ function localMidnight() {
   return new Date().setHours(0, 0, 0, 0);
 }
 
-export function useToday() {
+const unknownDay = () => null;
+const noSubscription = () => () => {};
+
+export function useToday(enabled = true) {
   // Часовой пояс браузера неизвестен при SSR и первой отрисовке.
-  const timestamp = useSyncExternalStore(subscribe, localMidnight, () => null);
+  const timestamp = useSyncExternalStore(
+    enabled ? subscribe : noSubscription,
+    enabled ? localMidnight : unknownDay,
+    unknownDay,
+  );
   return timestamp === null ? null : new Date(timestamp);
 }

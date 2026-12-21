@@ -1,0 +1,83 @@
+.recording {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  gap: inherit;
+}
+
+.actions {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.mark {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mark::before {
+  content: "";
+  width: 17px;
+  height: 13px;
+  background: url("../../../../shared/ui/check.svg") center no-repeat;
+}
+
+@media (width < 1024px) {
+  .recording {
+    padding-bottom: var(--actions-height, 80px);
+  }
+
+  .recording[data-compact="true"] {
+    row-gap: var(--space-12);
+  }
+
+  .recording :is(ol, li, input, textarea, button, a):not(.actions *) {
+    scroll-margin-bottom: calc(var(--actions-height, 80px) + var(--space-8));
+  }
+
+  .panel {
+    display: contents;
+  }
+
+  .actions {
+    position: fixed;
+    z-index: 3;
+    inset: auto 0 0;
+    width: min(100%, 660px);
+    margin-inline: auto;
+    padding: var(--space-12) var(--space-16) max(var(--space-16), var(--bottom-inset));
+    background: var(--color-bg-canvas);
+  }
+
+  .actions a:has(+ button) {
+    min-height: 44px;
+    font: var(--font-label);
+    letter-spacing: var(--tracking-label);
+  }
+}
+
+@media (min-width: 1024px) {
+  .recording {
+    grid-template-columns: minmax(0, 77fr) minmax(288px, 51fr);
+  }
+
+  .panel {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+    position: sticky;
+    top: var(--space-24);
+    max-height: calc(100dvh - var(--space-48));
+  }
+
+  .panel > :not(.actions) {
+    overflow-y: auto;
+  }
+
+  .actions {
+    flex-shrink: 0;
+  }
+}

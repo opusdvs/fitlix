@@ -1,0 +1,175 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: var(--space-32) var(--space-24);
+  gap: var(--space-20);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 800 1.375rem / 1.9375rem var(--font-sans);
+  letter-spacing: -0.02em;
+}
+
+.brand::before {
+  content: "";
+  width: 26.034px;
+  height: 26.034px;
+  background: url("./app/logo.svg") center no-repeat;
+}
+
+.entry {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.example {
+  display: grid;
+  gap: var(--space-20);
+  margin-block: auto;
+}
+
+.example :is(h1, h2),
+.card strong {
+  margin: 0;
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.example p {
+  margin: 0;
+  max-width: 420px;
+  color: var(--color-text-secondary);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-20);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-hero);
+  color: var(--color-text-hero);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.card time {
+  color: var(--color-text-meta);
+}
+
+.card div:last-child {
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.meta,
+.footer {
+  font: var(--font-meta);
+  letter-spacing: var(--tracking-meta);
+}
+
+.meta {
+  color: var(--color-brand-highlight);
+}
+
+.footer {
+  white-space: pre-wrap;
+  color: var(--color-text-meta);
+}
+
+@media (width < 1024px) {
+  .page[data-variant="home"] {
+    width: min(100%, 464px);
+    margin-inline: auto;
+  }
+
+  .page[data-variant="home"] .about,
+  .page[data-variant="login"] .entry {
+    flex: 1;
+  }
+
+  .page[data-variant="login"] .example,
+  .example p span,
+  .footer {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .page {
+    display: grid;
+    grid-template-columns: 44fr 46fr;
+    padding: 0;
+    gap: 0;
+    background: var(--color-bg-surface);
+  }
+
+  .entry {
+    padding: var(--space-48);
+  }
+
+  .about {
+    align-items: center;
+    padding: var(--space-64) clamp(40px, calc(12.5vw - 88px), 92px);
+    gap: var(--space-32);
+    background: var(--color-bg-hero);
+    color: var(--color-text-hero);
+  }
+
+  .about > * {
+    max-width: 520px;
+    width: 100%;
+  }
+
+  .brand::before {
+    background-image: url("./app/logo-inverse.svg");
+  }
+
+  .example {
+    gap: var(--space-32);
+  }
+
+  .example p {
+    color: var(--color-text-meta);
+  }
+
+  .card {
+    gap: var(--space-20);
+    padding: var(--space-32);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+  }
+
+  .card time {
+    color: var(--color-text-secondary);
+  }
+
+  .card div:last-child {
+    padding-top: var(--space-20);
+  }
+
+  .meta {
+    color: var(--color-brand-ink);
+  }
+}

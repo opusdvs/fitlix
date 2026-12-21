@@ -12,6 +12,46 @@ digest = "sha256:" + "b" * 64
 request = f"deploy 7 {sha} {digest} {digest}\n"
 
 
+class ReleaseCheckTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.app = release["Release"]("staging")
+        self.app.static = Path(work.name)
+        css = self.app.static / "current" / "app.css"
+        css.parent.mkdir()
+        css.write_text("body {}")
+        self.style = '<link rel="stylesheet" href="/_next/static/app.css">'
+        self.responses = {
+            "/": self.style + '<h1>Дневник тренировок</h1>'
+                               '<a href="/login">Войти или зарегистрироваться</a>',
+            "/status": "<h1>Все сервисы доступны</h1><p>Проверено на сервере</p>",
+            "/_next/static/app.css": "body {}",
+            "/api/v1/health": '{"status":"ok"}',
+        }
+        self.app.request = self.responses.__getitem__
+
+    def test_public_page_and_status(self):
+        self.app.check()
+
+    def test_previous_image_with_status_at_root(self):
+        self.responses["/"] = self.style + self.responses.pop("/status")
+        self.app.check()
+
+    def test_rejects_broken_public_page_or_services(self):
+        for path, broken in (
+            ("/", self.style + '<a href="/login">Войти или зарегистрироваться</a>'),
+            ("/", self.style + "<h1>Дневник тренировок</h1>"),
+            ("/status", "<h1>Нет связи с API</h1><p>Проверено на сервере</p>"),
+            ("/status", "<h1>Все сервисы доступны</h1>"),
+            ("/_next/static/app.css", "stale {}"),
+            ("/api/v1/health", '{"status":"unavailable"}'),
+        ):
+            with self.subTest(path=path, response=broken), patch.dict(self.responses, {path: broken}):
+                with self.assertRaises(RuntimeError):
+                    self.app.check()
+
+
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()

@@ -10,11 +10,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	exercisehttp "github.com/opusdvs/fitlix/api/internal/exercises/adapters/http"
+	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
+	exerciseapp "github.com/opusdvs/fitlix/api/internal/exercises/application"
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
 	"github.com/opusdvs/fitlix/api/internal/platform/mail"
+	workouthttp "github.com/opusdvs/fitlix/api/internal/workouts/adapters/http"
+	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
+	workoutapp "github.com/opusdvs/fitlix/api/internal/workouts/application"
 )
 
 func main() {
@@ -46,9 +52,37 @@ func main() {
 	default:
 		log.Fatal("invalid FITLIX_MAIL_MODE")
 	}
-	store := postgres.Store{DB: db}
+	workoutStore := workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}}
+	catalogStore := exercisepg.Catalog{DB: db, Workouts: workoutStore}
+	store := postgres.Store{DB: db, Exercises: catalogStore, Workouts: workoutStore}
 	mux := httpapi.NewHandler(db.Ping)
-	authhttp.Handler{Origin: origin, Auth: application.Auth{Store: store, Mailer: sender, Key: key}}.Register(mux)
+	auth := authhttp.Handler{Origin: origin, Auth: application.Auth{Store: store, Mailer: sender, Key: key}}
+	auth.Register(mux)
+	exercises := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalogStore}}
+	mux.HandleFunc("GET /api/v1/exercises", auth.RequireSession(exercises.List))
+	mux.HandleFunc("POST /api/v1/exercises", auth.RequireSession(exercises.Create))
+	mux.HandleFunc("PUT /api/v1/exercises/{id}", auth.RequireSession(exercises.Update))
+	mux.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Archive))
+	mux.HandleFunc("PUT /api/v1/exercises/{id}/archive", auth.RequireSession(exercises.Archive))
+	workouts := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: workoutStore}}
+	mux.HandleFunc("GET /api/v1/exercises/{id}/history", auth.RequireSession(workouts.ExerciseHistory))
+	mux.HandleFunc("POST /api/v1/workouts", auth.RequireSession(workouts.Start))
+	mux.HandleFunc("POST /api/v1/workouts/plans", auth.RequireSession(workouts.CreatePlan))
+	mux.HandleFunc("POST /api/v1/workouts/{id}/plan/start", auth.RequireSession(workouts.StartPlan))
+	mux.HandleFunc("POST /api/v1/workouts/{id}/repeat", auth.RequireSession(workouts.Repeat))
+	mux.HandleFunc("GET /api/v1/workouts/{id}/plan", auth.RequireSession(workouts.Plan))
+	mux.HandleFunc("PUT /api/v1/workouts/{id}/plan", auth.RequireSession(workouts.UpdatePlan))
+	mux.HandleFunc("DELETE /api/v1/workouts/{id}/plan", auth.RequireSession(workouts.DeletePlan))
+	mux.HandleFunc("GET /api/v1/workouts/overview", auth.RequireSession(workouts.Overview))
+	mux.HandleFunc("GET /api/v1/workouts/calendar", auth.RequireSession(workouts.Calendar))
+	mux.HandleFunc("GET /api/v1/workouts/active", auth.RequireSession(workouts.Active))
+	mux.HandleFunc("GET /api/v1/workouts/{id}/summary", auth.RequireSession(workouts.Summary))
+	mux.HandleFunc("PUT /api/v1/workouts/{id}/summary", auth.RequireSession(workouts.UpdateSummary))
+	mux.HandleFunc("DELETE /api/v1/workouts/{id}/summary", auth.RequireSession(workouts.DeleteSummary))
+	mux.HandleFunc("PUT /api/v1/workouts/{id}/exercises", auth.RequireSession(workouts.UpdateExercises))
+	mux.HandleFunc("PUT /api/v1/workouts/{id}/details", auth.RequireSession(workouts.UpdateDetails))
+	mux.HandleFunc("PUT /api/v1/workouts/{id}/completion", auth.RequireSession(workouts.Complete))
+	mux.HandleFunc("PUT /api/v1/workouts/{id}/cancellation", auth.RequireSession(workouts.Cancel))
 	go cleanup(store)
 	server := &http.Server{
 		Addr:              ":8080",
