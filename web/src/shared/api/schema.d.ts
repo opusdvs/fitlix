@@ -288,7 +288,7 @@ export interface paths {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -332,7 +332,7 @@ export interface paths {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -363,7 +363,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Отправить одноразовый код на почту */
+        /**
+         * Отправить одноразовый код на почту
+         * @description Код действует 10 минут. Допускается пять попыток. Повторный запрос доступен через минуту, до пяти раз в час на адрес и до 30 с одного IP независимо от кодов удаления.
+         */
         post: operations["requestLoginCode"];
         delete?: never;
         options?: never;
@@ -1045,7 +1048,7 @@ export interface components {
         RateLimited: {
             headers: {
                 /** @description Сколько секунд ждать до следующего запроса */
-                "Retry-After"?: number;
+                "Retry-After": number;
                 [name: string]: unknown;
             };
             content: {
@@ -1091,7 +1094,7 @@ export interface components {
     };
     parameters: {
         CSRFToken: components["schemas"]["CSRFToken"];
-        /** @description Публичный адрес приложения с протоколом и портом */
+        /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
         Origin: string;
     };
     requestBodies: never;
@@ -1142,7 +1145,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1183,7 +1186,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1342,7 +1345,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1380,7 +1383,7 @@ export interface operations {
                 version: components["schemas"]["WorkoutVersion"];
             };
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1410,7 +1413,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1466,7 +1469,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1548,7 +1551,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1586,7 +1589,7 @@ export interface operations {
                 version: components["schemas"]["WorkoutVersion"];
             };
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1616,7 +1619,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1652,7 +1655,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1688,7 +1691,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1722,7 +1725,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1782,7 +1785,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1827,7 +1830,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1874,7 +1877,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1932,7 +1935,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -1961,7 +1964,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
             };
             path?: never;
@@ -1992,7 +1995,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
             };
             path?: never;
@@ -2011,7 +2014,7 @@ export interface operations {
             204: {
                 headers: {
                     /** @description Cookie __Host-fitlix_session с Max-Age=2592000, HttpOnly, Secure, SameSite=Lax и Path=/ без Domain. Сессия действует 30 дней с момента входа без продления. */
-                    "Set-Cookie"?: string;
+                    "Set-Cookie": string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -2061,7 +2064,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -2087,7 +2090,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -2121,7 +2124,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };
@@ -2148,7 +2151,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Публичный адрес приложения с протоколом и портом */
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
                 Origin: components["parameters"]["Origin"];
                 "X-CSRF-Token": components["parameters"]["CSRFToken"];
             };

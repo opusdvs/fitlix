@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Fitlix</string>
+    <string name="day_today">сегодня</string>
+    <string name="day_future">будущая дата</string>
+    <string name="day_marked">есть тренировка</string>
+    <string name="day_planned">есть план</string>
+</resources>

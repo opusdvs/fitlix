@@ -1,5 +1,7 @@
 {
 	auto_https disable_redirects
+	# Android 8 can omit SNI for the single-label hostname localhost.
+	default_sni localhost
 	servers {
 		protocols h1 h2
 	}

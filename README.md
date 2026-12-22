@@ -2,9 +2,13 @@
 
 Fitlix — дневник тренировок для самостоятельных атлетов. В нём можно будет записывать силовые и кардиотренировки со смартфона, смотреть историю в календаре и сравнивать результаты по упражнениям.
 
-В v0.1.0 войдут веб-версия и [приложение для Android](docs/roadmap/v0.1.0.md#a1-приложение-для-android). Веб-клиент построен на React, TypeScript и Next.js. Оба клиента будут обращаться к общему API на Go по [контракту OpenAPI](contracts/openapi.yaml). Сервер хранит данные в PostgreSQL. [Как войти и проверить закрытый стенд staging](deploy/README.md#staging).
+В v0.1.0 войдут веб-версия и [приложение для Android 8.0 и новее](android/README.md). Веб-клиент построен на React, TypeScript и Next.js, Android-клиент — на Kotlin и Jetpack Compose. Оба клиента обращаются к общему API на Go по [контракту OpenAPI](contracts/openapi.yaml). Сервер хранит данные в PostgreSQL. [Как войти и проверить закрытый стенд staging](deploy/README.md#staging).
 
 ## Локальный запуск
+
+Android-клиент [собирается и тестируется отдельно](android/README.md). На телефоне уже можно [войти по коду из письма](android/README.md#вход-через-локальный-go-api), управлять профилем и [вести дневник тренировок](android/README.md#дневник-тренировок). У браузера и приложения отдельные сессии. Подписанный APK опубликуем в [GitHub Releases](https://github.com/opusdvs/fitlix/releases) при выпуске v0.1.0.
+
+### Веб-клиент и API
 
 Понадобятся [Docker Engine 25 или новее](https://docs.docker.com/reference/dockerfile/#healthcheck) и Docker Compose с поддержкой [Watch](https://docs.docker.com/compose/how-tos/file-watch/). Go, Node.js, pnpm и PostgreSQL запускаются в контейнерах. Команда запуска работает из корня репозитория.
 
@@ -556,10 +560,11 @@ docker compose cp web:/app/src/shared/api/schema.d.ts web/src/shared/api/schema.
 
 [GitHub Actions](https://github.com/opusdvs/fitlix/actions/workflows/fitlix.yml) проверяет PR, `main` и теги выпуска. Для слияния в `main` нужен успешный статус `CI`. После слияния и для тегов `vX.Y.Z-rc.N` проверенные образы выкатываются на staging. Доступ к production включается отдельно перед стабильным релизом. [Настройка, проверка и откат](deploy/ci.md).
 
-Для воспроизведения проверок из корня проекта нужны Go 1.27.4 с компилятором C, Node.js 26.13.1, pnpm 12.24.0, Docker с Buildx и Compose. Для инфраструктуры установите actionlint 1.7.12, ShellCheck, Python 3.14 с PyYAML, jq, ansible-core 2.20.1 и Terraform 1.12.2.
+Для воспроизведения проверок из корня проекта нужны Go 1.27.4 с компилятором C, Node.js 26.13.1, pnpm 12.24.0, Docker с Buildx и Compose. Для Android установите [JDK 21 и Android SDK](android/README.md#окружение). Для инфраструктуры установите actionlint 1.7.12, ShellCheck, Python 3.14 с PyYAML, jq, ansible-core 2.20.1 и Terraform 1.12.2.
 
 ```bash
 (cd web && pnpm install --frozen-lockfile && pnpm check && pnpm build)
+(cd android && ./gradlew assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest lintDebug lintRelease)
 ./ci/api.sh
 ./api/tests/migrations.sh
 ./ci/infra.sh
@@ -567,7 +572,7 @@ docker compose cp web:/app/src/shared/api/schema.d.ts web/src/shared/api/schema.
 ./ci/integration.sh
 ```
 
-Сценарии миграций и браузерных тестов создают отдельные проекты Compose с временными БД. Браузер проверяет серверный рендеринг и повторный запрос из интерфейса при ширине экрана 390 и 1280 пикселей.
+Проверку интерфейса Android выполняйте [на эмуляторах API 26 и 37](android/README.md#сборка-и-проверки). Сценарии миграций и браузерных тестов создают отдельные проекты Compose с временными БД. Браузер проверяет серверный рендеринг и повторный запрос из интерфейса при ширине экрана 390 и 1280 пикселей.
 
 ## Документация
 

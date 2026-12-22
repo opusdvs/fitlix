@@ -41,6 +41,59 @@ jobs:
       - run: pnpm check
       - run: pnpm build
 
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
+      - name: Build, test and lint Android
+        working-directory: android
+        run: ./gradlew assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest lintDebug lintRelease --continue
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: android/app/build/reports/
+          retention-days: 7
+
+  android-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['26', '37.2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Enable KVM
+        run: sudo chown "$USER" /dev/kvm
+      - run: ci/android-emulator.sh "${{ matrix.api }}"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-emulator-${{ matrix.api }}
+          path: |
+            android/app/build/reports/
+            android/app/build/outputs/androidTest-results/
+            android/build/emulator/
+          retention-days: 7
+
   api:
     runs-on: ubuntu-24.04
     steps:
@@ -124,7 +177,7 @@ jobs:
     name: CI
     if: always()
     runs-on: ubuntu-24.04
-    needs: [ref, web, api, migrations, infrastructure, integration]
+    needs: [ref, web, android, android-emulator, api, migrations, infrastructure, integration]
     steps:
       - name: Require every check
         env:

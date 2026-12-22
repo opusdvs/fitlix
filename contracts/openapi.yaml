@@ -2,6 +2,13 @@ openapi: 3.0.3
 info:
   title: Fitlix API
   version: 0.1.0
+  description: |
+    Веб-клиент и Android обращаются к одному HTTPS-адресу. У каждой установки Android
+    своя сессия. После входа клиент сохраняет cookie только для этого адреса и через
+    GET /api/v1/auth/session получает профиль и CSRF-токен. Проверка не продлевает сессию.
+    Для изменений нужен Origin, а для изменений в открытой сессии ещё и X-CSRF-Token.
+    При 401 unauthorized клиент завершает сессию. Ответ 401 invalid_code при входе
+    означает ошибку кода. Выход завершает одну сессию, удаление аккаунта отзывает все.
 paths:
   /api/v1/health:
     get:
@@ -851,6 +858,7 @@ paths:
     post:
       operationId: requestLoginCode
       summary: Отправить одноразовый код на почту
+      description: Код действует 10 минут. Допускается пять попыток. Повторный запрос доступен через минуту, до пяти раз в час на адрес и до 30 с одного IP независимо от кодов удаления.
       security: []
       parameters:
         - $ref: '#/components/parameters/Origin'
@@ -903,6 +911,7 @@ paths:
           headers:
             Set-Cookie:
               description: Cookie __Host-fitlix_session с Max-Age=2592000, HttpOnly, Secure, SameSite=Lax и Path=/ без Domain. Сессия действует 30 дней с момента входа без продления.
+              required: true
               schema:
                 type: string
         '400':
@@ -1094,7 +1103,7 @@ components:
       name: Origin
       in: header
       required: true
-      description: Публичный адрес приложения с протоколом и портом
+      description: Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно.
       schema:
         type: string
   schemas:
@@ -2275,6 +2284,7 @@ components:
       headers:
         Retry-After:
           description: Сколько секунд ждать до следующего запроса
+          required: true
           schema:
             type: integer
       content:

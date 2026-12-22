@@ -1,0 +1,83 @@
+package ru.fitlix.app.workouts
+
+import ru.fitlix.app.exercises.Exercise
+import java.math.BigDecimal
+import java.util.UUID
+
+internal fun formatAmount(value: Int?): String =
+    value?.let { BigDecimal.valueOf(it.toLong(), 3).stripTrailingZeros().toPlainString().replace('.', ',') }.orEmpty()
+
+private val decimal = Regex("[0-9]+([.,][0-9]{1,3})?")
+private val whole = Regex("[0-9]+")
+private fun String.amount(): Int? {
+    if (!matches(decimal)) return null
+    return try {
+        BigDecimal(replace(',', '.')).movePointRight(3).intValueExact()
+    } catch (_: ArithmeticException) {
+        null
+    }
+}
+private fun String.positive() = takeIf { matches(whole) }?.toIntOrNull()?.takeIf { it > 0 }
+
+// Keep exact input (including incomplete decimals) separate from the last accepted numbers.
+internal data class Line(
+    val id: String = UUID.randomUUID().toString(),
+    val first: String = "",
+    val second: String = "",
+    val done: Boolean = false,
+) {
+    fun input(left: Boolean, text: String, cardio: Boolean = false): Line {
+        val updated = if (left) copy(first = text) else copy(second = text)
+        return if (left == cardio && text.isEmpty()) updated.copy(done = false) else updated
+    }
+
+    fun firstValid(cardio: Boolean) = first.isEmpty() || if (cardio) first.positive() != null else first.amount() != null
+    fun secondValid(cardio: Boolean) = second.isEmpty() || if (cardio) (second.amount() ?: 0) > 0 else second.positive() != null
+    fun valid(cardio: Boolean) = firstValid(cardio) && secondValid(cardio)
+    fun ready(cardio: Boolean) = valid(cardio) && (if (cardio) first else second).isNotEmpty()
+    fun lift() = Lift(id, first.amount(), second.positive(), done)
+    fun cardio() = Cardio(first.positive(), second.amount(), done)
+}
+
+internal data class EditableBlock(val id: String, val exercise: Exercise, val lines: List<Line>) {
+    val cardio get() = exercise.isCardio
+    val hasInput get() = lines.any { it.first.isNotEmpty() || it.second.isNotEmpty() }
+    fun result() = if (cardio) Block(id, exercise, emptyList(), lines.single().cardio())
+        else Block(id, exercise, lines.map { it.lift() })
+
+    fun replace(line: Line) = copy(lines = lines.map { if (it.id == line.id) line else it })
+}
+
+internal data class Draft(val name: String, val date: String, val notes: String, val blocks: List<EditableBlock>) {
+    val validName get() = name.codePointCount(0, name.length) <= 100 && !name.any(Char::isISOControl)
+    val validNotes get() = notes.codePointCount(0, notes.length) <= 2000 && '\u0000' !in notes
+    val validDetails get() = validName && validNotes
+    val validResults get() = blocks.all { block ->
+        block.lines.all { it.valid(block.cardio) && (!it.done || it.ready(block.cardio)) }
+    }
+    val canFinish get() = validDetails && validResults && blocks.any { block -> block.lines.any { it.done } }
+
+    fun add(exercise: Exercise): Draft {
+        val id = UUID.randomUUID().toString()
+        val rows = if (exercise.isCardio) listOf(Line(id)) else emptyList()
+        return copy(blocks = blocks + EditableBlock(id, exercise, rows))
+    }
+
+    fun change(id: String, edit: (EditableBlock) -> EditableBlock) =
+        copy(blocks = blocks.map { if (it.id == id) edit(it) else it })
+
+    fun move(id: String, delta: Int): Draft {
+        val i = blocks.indexOfFirst { it.id == id }
+        if (i < 0 || i + delta !in blocks.indices) return this
+        return copy(blocks = blocks.toMutableList().apply { add(i + delta, removeAt(i)) })
+    }
+}
+
+internal fun Workout.draft() = Draft(name, date, notes, exercises.map { block ->
+    val lines = block.cardio?.let {
+        listOf(Line(block.id, it.durationMinutes?.toString().orEmpty(), formatAmount(it.distanceMeters), it.completed))
+    } ?: block.sets.map {
+        Line(it.id, formatAmount(it.weightGrams), it.reps?.toString().orEmpty(), it.completed)
+    }
+    EditableBlock(block.id, block.exercise, lines)
+})
