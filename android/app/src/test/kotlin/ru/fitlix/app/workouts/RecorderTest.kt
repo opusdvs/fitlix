@@ -14,6 +14,94 @@ class RecorderTest {
     private val bench = Exercise("1", "Жим", "strength", false, "chest")
     private val run = Exercise("2", "Бег", "cardio", false)
 
+    @Test fun diskFailureWarnsWithoutStoppingServerSaves() = runTest {
+        val disk = object : WorkoutDraftStore {
+            override suspend fun read(): DraftSnapshot? = null
+            override suspend fun write(snapshot: DraftSnapshot?) {
+                if (snapshot != null) throw java.io.IOException()
+            }
+        }
+        val recorder = Recorder(first, this, { data, _ -> data.copy(version = 2) }, {}, disk)
+        recorder.edit { copy(notes = "Зал") }
+        runCurrent()
+        assertTrue(recorder.state.value.localError)
+        assertEquals("Зал", recorder.state.value.draft.notes)
+        advanceUntilIdle()
+        assertFalse(recorder.state.value.localError)
+        assertEquals("Зал", recorder.state.value.confirmed.notes)
+    }
+
+    @Test fun restartAfterLostSaveWithNewerInputUsesAcknowledgedVersion() = runTest {
+        val disk = MemoryDrafts()
+        val gate = CompletableDeferred<Unit>()
+        val old = Recorder(first, this, { _, _ ->
+            gate.await()
+            throw java.io.IOException()
+        }, {}, disk)
+        old.edit(true) { copy(name = "Зал") }
+        runCurrent()
+        old.edit { copy(notes = "Вторая правка") }
+        old.leave()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        val restored = Recorder(first.copy(version = 2, name = "Зал"), this, { data, details ->
+            assertTrue(details)
+            assertEquals(2, data.version)
+            data.copy(version = 3)
+        }, {}, disk, checkNotNull(disk.read()))
+        assertTrue(restored.flush())
+        assertEquals("Вторая правка", restored.state.value.confirmed.notes)
+        assertNull(disk.read())
+    }
+
+    @Test fun explicitConflictCannotConfirmAnInFlightEdit() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val remote = first.copy(notes = "Зал", version = 2)
+        val recorder = Recorder(first, this, { data, _ ->
+            gate.await()
+            check(data.version == 1)
+            throw ApiFailure(409, conflict = """{"code":"workout_conflict","workout":${kotlinx.serialization.json.Json.encodeToString(remote)}}""")
+        }, { fail() })
+        recorder.edit(true) { copy(notes = "Зал") }
+        runCurrent()
+        recorder.edit(true) { copy(notes = "Дома") }
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(recorder.state.value.conflict)
+        assertEquals("Дома", recorder.state.value.draft.notes)
+    }
+
+    @Test fun expiredSessionWhileCheckingLostResponsePreservesAnUndo() = runTest {
+        val disk = MemoryDrafts()
+        val recorder = Recorder(first, this, { _, _ -> throw java.io.IOException() },
+            { assertEquals(401, it) }, disk, active = { throw ApiFailure(401) })
+        recorder.edit { copy(notes = "Зал") }
+        advanceUntilIdle()
+        recorder.edit { copy(notes = "") }
+        recorder.retry()
+        advanceUntilIdle()
+        val remote = first.copy(notes = "Зал", version = 2)
+        val restored = checkNotNull(disk.read()).restore(remote)
+        assertEquals("", restored.draft.notes)
+        assertTrue(restored.detailsChanged)
+        assertFalse(restored.conflict)
+    }
+
+    @Test fun restartRetainsExactInputBeforeDebounceAndDoesNotSubmitInvalidResults() = runTest {
+        val disk = MemoryDrafts()
+        val recorder = Recorder(first, this, { _, _ -> error("invalid input") }, {}, disk)
+        recorder.edit {
+            copy(blocks = listOf(EditableBlock("block", bench, listOf(Line("line", "62,", "8")))))
+        }
+        runCurrent()
+        val saved = checkNotNull(disk.read())
+        val next = Recorder(first, this, { _, _ -> error("invalid input") }, {}, disk, saved)
+        assertEquals("62,", next.state.value.draft.blocks.single().lines.single().first)
+        assertFalse(next.flush())
+        assertNotNull(disk.read())
+    }
+
     @Test fun queuedInputSurvivesEarlierResponseAndUsesNextVersion() = runTest {
         val gate = CompletableDeferred<Unit>()
         val sent = mutableListOf<Workout>()
@@ -34,6 +122,44 @@ class RecorderTest {
         assertEquals(listOf(1, 2), sent.map { it.version })
         assertEquals(2, sent.last().exercises.map { it.id }.distinct().size)
         assertFalse(recorder.pending)
+    }
+
+    @Test fun lostResponseIsVerifiedBeforeSubmittingOnlyTheRemainingSection() = runTest {
+        val disk = MemoryDrafts()
+        var remote = first
+        val saved = mutableListOf<Pair<Int, Boolean>>()
+        val recorder = Recorder(first, this, { data, details ->
+            saved.add(data.version to details)
+            remote = data.copy(version = data.version + 1)
+            if (details) throw java.io.IOException()
+            remote
+        }, {}, disk, active = { remote })
+        recorder.edit { copy(name = "Зал").add(bench) }
+        advanceUntilIdle()
+        assertNotNull(disk.read()?.sent)
+        recorder.retry()
+        advanceUntilIdle()
+        assertEquals(listOf(1 to true, 2 to false), saved)
+        assertEquals(1, remote.exercises.size)
+        assertNull(disk.read())
+    }
+
+    @Test fun restartDuringConflictRequiresConsentEvenAfterMoreEdits() = runTest {
+        val disk = MemoryDrafts()
+        val remote = first.copy(name = "Сервер", version = 2)
+        val local = DraftSnapshot(first, first.draft().copy(name = "Телефон"), null, false, false)
+        val sent = mutableListOf<Workout>()
+        val recorder = Recorder(remote, this, { data, _ -> sent.add(data); data.copy(version = 3) }, {}, disk, local)
+        recorder.edit { copy(name = "Общий вариант") }
+        advanceUntilIdle()
+        assertTrue(checkNotNull(disk.read()).conflict)
+        val reopened = Recorder(remote, this, { data, _ -> sent.add(data); data.copy(version = 3) }, {}, disk, disk.read())
+        assertFalse(reopened.flush())
+        assertTrue(sent.isEmpty())
+        reopened.resolve(usePhone = true)
+        advanceUntilIdle()
+        assertEquals(remote.copy(name = "Общий вариант"), sent.single())
+        assertNull(disk.read())
     }
 
     @Test fun immediateDispatchKeepsAnInFlightSaveAlive() = runTest(UnconfinedTestDispatcher()) {
@@ -107,6 +233,20 @@ class RecorderTest {
         assertTrue(recorder.pending)
         assertTrue(recorder.state.value.conflict)
         assertEquals(run, recorder.state.value.draft.blocks.single().exercise)
+    }
+
+    @Test fun conflictExposesBothVersionsAndRetainsUneditedServerDetails() = runTest {
+        val remote = first.copy(version = 2, name = "В браузере", notes = "Заметка")
+        val recorder = Recorder(first, this, { _, _ ->
+            throw ApiFailure(409, conflict = """{"code":"workout_conflict","workout":${kotlinx.serialization.json.Json.encodeToString(remote)}}""")
+        }, { fail() })
+        recorder.edit { add(bench) }
+        advanceUntilIdle()
+        val state = recorder.state.value
+        assertTrue(state.conflict)
+        assertEquals(remote, state.confirmed)
+        assertEquals("Заметка", state.draft.notes)
+        assertEquals(bench, state.draft.blocks.single().exercise)
     }
 
     @Test fun serverRenamingExerciseDoesNotCauseAnotherWrite() = runTest {

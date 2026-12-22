@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
 import ru.fitlix.app.home.Diary
+import ru.fitlix.app.workouts.HistoryCount
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
@@ -36,7 +37,7 @@ internal fun CatalogScreen(diary: Diary) {
         if (selected == null) {
             FitlixButton("Создать упражнение", ::create, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
         } else {
-            FitlixButton("Добавить в тренировку", { diary.add(selected) }, Modifier.fillMaxWidth(), enabled = enabled)
+            FitlixButton(if (diary.pickingPlan) "Добавить в план" else "Добавить в тренировку", { diary.add(selected) }, Modifier.fillMaxWidth(), enabled = enabled)
         }
     }) {
         Brand()
@@ -60,7 +61,7 @@ internal fun CatalogScreen(diary: Diary) {
             if (filter != Filter()) LinkButton("Сбросить", { diary.filter(Filter()) }, true)
         }
         Feedback(diary)
-        if (!catalog.picking && recording?.pending == true) {
+        if (!catalog.picking && diary.hasDraft) {
             Text("Сохраните изменения тренировки перед правкой упражнений.", color = C.error, style = T.label)
         }
         catalog.items?.let { items ->
@@ -71,7 +72,8 @@ internal fun CatalogScreen(diary: Diary) {
                     Text("Измените запрос или создайте упражнение с этим названием.", style = T.body)
                 }
             } else DiaryCard {
-                val counts = ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft?.blocks?.groupingBy { it.exercise.id }?.eachCount()
+                val blocks = if (diary.pickingPlan) diary.calendar.state.collectAsStateWithLifecycle().value.form?.draft?.blocks else recording?.draft?.blocks
+                val counts = blocks?.groupingBy { it.exercise.id }?.eachCount()
                 list.forEachIndexed { index, item ->
                     key(item.id) {
                         val demo = if (item.isPersonal) null else demos[item.name]
@@ -88,7 +90,7 @@ internal fun CatalogScreen(diary: Diary) {
                                         if (item.isPersonal) "Личное" else null,
                                         when { item.isCardio -> "Кардио"; item.isBodyweight -> "Свой вес"; else -> "Силовое" },
                                         groups[item.muscleGroup],
-                                        counts?.get(item.id)?.let { "В тренировке ×$it" },
+                                        counts?.get(item.id)?.let { if (diary.pickingPlan) "В плане ×$it" else "В тренировке ×$it" },
                                     )
                                     Text(info.joinToString(" · "), style = T.small, color = C.secondary)
                                 }
@@ -98,10 +100,18 @@ internal fun CatalogScreen(diary: Diary) {
                                 FitlixButton(if (chosen) "Выбрано" else "+", { diary.select(item) },
                                     Modifier.semantics { contentDescription = if (chosen) "Снять выбор: ${item.name}" else "Выбрать: ${item.name}" },
                                     if (chosen) ButtonVariant.Primary else ButtonVariant.Quiet, enabled)
-                            } else if (item.isPersonal) {
-                                LinkButton("Изменить", {
-                                    diary.edit(ExerciseForm(item, item.name, item.isCardio, item.muscleGroup))
-                                }, enabled && recording?.pending != true)
+                            } else {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton({ diary.openHistory(item.id) }, enabled = enabled,
+                                        modifier = Modifier.semantics { contentDescription = "История: ${item.name}" }) {
+                                        Text("История", style = T.label)
+                                    }
+                                    if (item.isPersonal) TextButton({
+                                        diary.edit(ExerciseForm(item, item.name, item.isCardio, item.muscleGroup))
+                                    }, enabled = enabled && !diary.hasDraft) {
+                                        Text("Изменить", style = T.label)
+                                    }
+                                }
                             }
                         }
                     }
@@ -188,6 +198,7 @@ private fun ExerciseEditor(diary: Diary, form: ExerciseForm) {
                 }, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
             }
         }
+        form.original?.let { HistoryCount(diary, it.id) }
         if (!creating) FitlixButton("Архивировать", { confirm = true }, Modifier.fillMaxWidth(), ButtonVariant.Warning, enabled)
     }
     if (confirm) Confirm("Архивировать упражнение?", "«${form.original?.name}» исчезнет из каталога. Записанные результаты сохранятся.",

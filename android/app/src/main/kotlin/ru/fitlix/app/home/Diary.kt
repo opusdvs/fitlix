@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.*
+import ru.fitlix.app.calendar.CalendarController
 import ru.fitlix.app.exercises.*
 import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.workouts.*
@@ -11,26 +12,60 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-internal enum class Page { Home, Workout, Catalog, Summary }
+internal enum class Page { Home, Calendar, Workout, Catalog, Summary, Record, History }
+
+private data class PreviousPage(val page: Page, val id: String = "", val date: String? = null, val catalog: Catalog? = null)
+
+internal data class RepeatRequest(val id: String, val version: Int, val name: String, val date: String)
+
+internal data class StartIssue(val message: String, val active: Boolean = false)
+
+private val workoutActive = StartIssue("Другая тренировка уже идёт. Вы можете продолжить её.", active = true)
+
+private fun ApiFailure.startIssue(): StartIssue {
+    if (status == 404) return StartIssue("Запись больше недоступна.")
+    val code = conflict?.let {
+        runCatching { Json.parseToJsonElement(it).jsonObject["code"]?.jsonPrimitive?.content }.getOrNull()
+    }
+    return when (code) {
+        "workout_active" -> workoutActive
+        "plan_changed" -> StartIssue("План изменился. Обновите календарь и проверьте его перед стартом.")
+        "plan_exercise_changed" -> StartIssue("Тип упражнения изменился. Исправьте план в календаре.")
+        "workout_exercise_changed" -> StartIssue("Тип упражнения изменился. Эту тренировку нельзя повторить.")
+        else -> StartIssue("Запись изменилась. Обновите её перед повтором.")
+    }
+}
 
 internal data class DiaryState(
+    val startIssue: StartIssue? = null,
+    val repeat: RepeatRequest? = null,
     val page: Page = Page.Home,
     val overview: Overview? = null,
     val recorder: Recorder? = null,
+    val saved: DraftSnapshot? = null,
+    val draftUnreadable: Boolean = false,
+    val restoring: Boolean = false,
+    val notice: String? = null,
     val catalog: Catalog = Catalog(false),
     val summary: Summary? = null,
     val loading: Boolean = false,
     val error: String? = null,
     val canRetry: Boolean = false,
-)
+) {
+    val running get() = recorder != null || saved != null || draftUnreadable || overview?.activeWorkout != null
+}
 
 // One instance per authenticated account, owned by AccountViewModel.
 internal class Diary(
     private val service: DiaryService,
     parent: CoroutineScope,
+    private val store: WorkoutDraftStore? = null,
     private val authError: (Int) -> Unit,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
+    val calendar = CalendarController(service, scope, authError)
+    val progress = ProgressController(service, scope, authError)
+    private val path = mutableListOf<PreviousPage>()
     private var editorScope: CoroutineScope? = null
     private val mutable = MutableStateFlow(DiaryState())
     val state = mutable.asStateFlow()
@@ -38,15 +73,19 @@ internal class Diary(
         get() = mutable.value
         set(value) { mutable.value = value }
     private val catalog get() = ui.catalog
+    val pickingPlan get() = catalog.picking && calendar.editing
     val recorder get() = ui.recorder
+    val hasDraft get() = ui.draftUnreadable || ui.saved != null || recorder?.pending == true
     private var retryAction: (() -> Unit)? = null
+    private var overviewRead: Job? = null
 
     fun close() = scope.cancel()
     fun retry() = retryAction?.invoke()
 
     private fun request(repeat: (() -> Unit)?, work: suspend () -> Unit) {
         if (ui.loading) return
-        ui = ui.copy(loading = true, error = null, canRetry = false)
+        overviewRead?.cancel()
+        ui = ui.copy(loading = true, error = null, notice = null, canRetry = false)
         retryAction = repeat
         scope.launch {
             try {
@@ -55,7 +94,8 @@ internal class Diary(
             } catch (e: IOException) {
                 val status = (e as? ApiFailure)?.status
                 if (status == 401 || status == 403) authError(status)
-                val message = when (status) {
+                val message = if (ui.draftUnreadable) "Не удалось прочитать черновик на телефоне. Повторите попытку."
+                else when (status) {
                     400 -> "Проверьте введённые данные."
                     403 -> "Сессия обновлена. Повторите действие."
                     404 -> "Запись больше недоступна."
@@ -64,82 +104,247 @@ internal class Diary(
                 }
                 ui = ui.copy(error = message)
             } finally {
-                ui = ui.copy(loading = false, canRetry = retryAction != null)
+                ui = ui.copy(loading = false, restoring = false, canRetry = retryAction != null)
             }
         }
     }
 
-    private fun replace(workout: Workout?) {
+    private fun replace(workout: Workout?, saved: DraftSnapshot? = null) {
         editorScope?.cancel()
         val next = workout?.let {
             val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
             editorScope = child
-            Recorder(it, child, service::update, authError)
+            Recorder(it, child, service::update, authError, store, saved, service::active, ::closed)
         }
-        ui = ui.copy(recorder = next)
+        ui = ui.copy(recorder = next, saved = null)
+    }
+
+    suspend fun clearDraft() {
+        try {
+            store?.write(null)
+        } catch (_: IOException) {
+            ui = ui.copy(error = "Не удалось удалить черновик с телефона.")
+        }
+    }
+
+    private fun closed() {
+        path.clear()
+        replace(null)
+        ui = ui.copy(page = Page.Home, overview = null, catalog = Catalog(false),
+            notice = "Тренировка больше не активна. Черновик удалён.")
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            clearDraft()
+            try {
+                ui = ui.copy(overview = service.overview(LocalDate.now()))
+            } catch (e: IOException) {
+                if (e is ApiFailure && (e.status == 401 || e.status == 403)) authError(e.status)
+                retryAction = ::home
+                ui = ui.copy(error = "Не удалось обновить дневник.", canRetry = true)
+            }
+        }
+    }
+
+    private suspend fun readDraft() {
+        try {
+            val saved = store?.read()
+            ui = ui.copy(saved = saved, draftUnreadable = false)
+        } catch (e: IOException) {
+            ui = ui.copy(draftUnreadable = true)
+            throw e
+        }
     }
 
     fun home() {
         if (ui.loading) return
+        path.clear()
+        recorder?.leave()
         ui = ui.copy(page = Page.Home, summary = null, catalog = Catalog(false))
         request(::home) {
             val record = recorder
             if (record != null && record.state.value.failure == null) record.flush()
+            if (record != null && recorder !== record) return@request
             if (record?.pending == false) replace(null)
+            if (recorder == null) readDraft()
             ui = ui.copy(overview = service.overview(LocalDate.now()))
         }
     }
 
+    fun openCalendar(date: LocalDate) {
+        if (ui.loading) return
+        clearFeedback()
+        showCalendar(date)
+    }
+
+    private fun showCalendar(date: LocalDate) {
+        path.clear()
+        ui = ui.copy(page = Page.Calendar, summary = null, catalog = Catalog(false))
+        calendar.open(date)
+        refreshRunning()
+    }
+
+    // A background overview must not replace the visible form, feedback or retry action.
+    private fun refreshRunning() {
+        overviewRead?.cancel()
+        val page = ui.page
+        overviewRead = scope.launch {
+            try {
+                val latest = service.overview(LocalDate.now())
+                ensureActive()
+                if (ui.page != page) return@launch
+                val current = recorder?.state?.value
+                if (current != null && !current.pending && current.confirmed.id != latest.activeWorkout?.id) {
+                    replace(null)
+                }
+                ui = ui.copy(overview = latest)
+            } catch (e: IOException) {
+                ensureActive()
+                if (e is ApiFailure && (e.status == 401 || e.status == 403)) authError(e.status)
+            }
+        }
+    }
+
+    private fun clearFeedback() {
+        retryAction = null
+        ui = ui.copy(error = null, notice = null, canRetry = false)
+    }
+
+    private fun rememberPage() {
+        path += when (ui.page) {
+            Page.Record -> PreviousPage(ui.page, progress.record.value.id, progress.recordDate)
+            Page.History -> PreviousPage(ui.page, progress.history.value.id)
+            Page.Catalog -> PreviousPage(ui.page, catalog = catalog)
+            else -> PreviousPage(ui.page)
+        }
+    }
+
+    fun openRecord(id: String, date: String) {
+        if (ui.loading) return
+        clearFeedback()
+        rememberPage()
+        progress.openRecord(id, date)
+        ui = ui.copy(page = Page.Record)
+    }
+
+    fun openHistory(id: String) {
+        if (ui.loading) return
+        clearFeedback()
+        rememberPage()
+        progress.openHistory(id)
+        ui = ui.copy(page = Page.History)
+    }
+
+    private fun enterWorkout() {
+        if (ui.page != Page.Workout) rememberPage()
+        ui = ui.copy(page = Page.Workout, repeat = null)
+    }
+
     fun refresh() {
-        if (ui.loading || ui.error != null) return
+        if (ui.page == Page.Calendar && !ui.loading) refreshRunning()
+        if (ui.loading || ui.error != null || ui.repeat != null || ui.startIssue != null) return
         when (ui.page) {
             Page.Home -> home()
-            Page.Workout -> if (recorder?.pending == false) resume()
+            Page.Calendar -> calendar.refresh()
+            Page.Workout -> resume()
             Page.Catalog -> if (catalog.form == null) loadCatalog()
+            Page.History, Page.Record -> progress.refresh()
             Page.Summary -> Unit
         }
     }
 
-    fun start(plan: Entry? = null) {
-        if (recorder != null) return resume()
-        request({ start(plan) }) {
-            val now = OffsetDateTime.now()
-            if (plan != null && ui.overview?.date != now.toLocalDate().toString()) {
-                ui = ui.copy(overview = service.overview(now.toLocalDate()))
-                ui = ui.copy(error = "День изменился. Выберите план на сегодня.")
+    fun askRepeat(id: String, version: Int, name: String, date: String) {
+        if (ui.loading) return
+        ui = ui.copy(repeat = RepeatRequest(id, version, name, date), error = null, canRetry = false)
+    }
+
+    fun confirmRepeat() {
+        val source = ui.repeat ?: return
+        begin { offset -> repeat(source.id, source.version, offset) }
+    }
+
+    private fun begin(create: suspend DiaryService.(Int) -> Workout) {
+        if (ui.loading) return
+        if (ui.running) {
+            startIssue(workoutActive)
+            return
+        }
+        request({ begin(create) }) {
+            val workout = try {
+                service.create(OffsetDateTime.now().offset.totalSeconds / 60)
+            } catch (e: ApiFailure) {
+                if (e.status != 409 && e.status != 404) throw e
+                startIssue(e.startIssue())
                 return@request
             }
-            try {
-                replace(service.start(plan?.id, plan?.version, now.offset.totalSeconds / 60))
-                ui = ui.copy(page = Page.Workout)
-            } catch (e: ApiFailure) {
-                if (e.status !in listOf(409, 404)) throw e
-                ui = ui.copy(overview = service.overview(now.toLocalDate()))
-                val message = when {
-                    ui.overview?.activeWorkout != null -> "Другая тренировка уже идёт. Продолжите её."
-                    e.conflict?.contains("plan_exercise_changed") == true -> "Тип упражнения изменился. Исправьте план в браузере."
-                    else -> "План изменился. Выберите его заново."
-                }
-                ui = ui.copy(error = message)
-            }
+            replace(workout)
+            enterWorkout()
         }
     }
 
-    fun resume(discard: Boolean = false) {
-        if (ui.loading) return
-        if (!discard && recorder?.pending == true) {
-            ui = ui.copy(page = Page.Workout)
+    private fun startIssue(issue: StartIssue) {
+        retryAction = null
+        ui = ui.copy(repeat = null, startIssue = issue, canRetry = false, error = null)
+        if (issue.active) refreshRunning()
+    }
+
+    fun startDate(date: LocalDate) {
+        if (ui.running) return resume()
+        if (date > LocalDate.now()) {
+            ui = ui.copy(error = "Выберите сегодня или прошедшую дату.")
             return
         }
-        request({ resume(discard) }) {
-            val active = service.active()
-            replace(active)
-            if (active == null) {
-                ui = ui.copy(page = Page.Home)
-                retryAction = ::home
-                ui = ui.copy(overview = service.overview(LocalDate.now()))
+        begin { offset -> startDate(date, offset) }
+    }
+
+    fun start(plan: Entry? = null) {
+        if (plan != null) {
+            if (ui.overview?.date != LocalDate.now().toString()) {
+                startIssue(StartIssue("День изменился. Выберите план на сегодня."))
+                return
+            }
+            return startPlan(plan.id, plan.version)
+        }
+        if (ui.running) return resume()
+        begin { offset -> start(null, null, offset) }
+    }
+
+    fun startPlan(id: String, version: Int) = begin { offset -> start(id, version, offset) }
+
+    fun resume() {
+        if (ui.loading) return
+        recorder?.leave()
+        ui = ui.copy(restoring = hasDraft, startIssue = null, repeat = null)
+        request(::resume) {
+            if (ui.draftUnreadable) readDraft()
+            val active = try {
+                service.active()
+            } catch (e: IOException) {
+                val current = recorder
+                if (current == null || e is ApiFailure && e.status != 503) throw e
+                // Back within the verified session must not strand an offline editor on Home.
+                current.offline()
+                enterWorkout()
+                return@request
+            }
+            val saved = recorder?.state?.value?.snapshot() ?: ui.saved
+            if (saved != null && saved.confirmed.id != active?.id) {
+                closed()
+            } else if (active == null) {
+                replace(null)
+                if (ui.page == Page.Calendar) {
+                    ui = ui.copy(overview = ui.overview?.copy(activeWorkout = null))
+                    calendar.refresh()
+                    refreshRunning()
+                } else {
+                    ui = ui.copy(page = Page.Home)
+                    retryAction = ::home
+                    ui = ui.copy(overview = service.overview(LocalDate.now()))
+                }
                 ui = ui.copy(error = "Активной тренировки больше нет.")
-            } else ui = ui.copy(page = Page.Workout)
+            } else {
+                replace(active, saved)
+                enterWorkout()
+                if (saved != null) recorder?.schedule()
+            }
         }
     }
 
@@ -151,6 +356,7 @@ internal class Diary(
 
     fun end(cancel: Boolean) {
         val record = recorder ?: return
+        if (record.state.value.conflict) return
         request(null) {
             val id = record.state.value.confirmed.id
             try {
@@ -161,19 +367,27 @@ internal class Diary(
                 }
             } catch (e: ApiFailure) {
                 if (e.status == 409 || e.status == 404) {
-                    record.conflict()
+                    record.rejected(e, ending = true)
+                    if (e.status == 409 && !record.state.value.conflict) {
+                        ui = ui.copy(notice = "Запись обновилась. Проверьте результаты и подтвердите действие заново.")
+                    }
                     return@request
                 }
                 throw e
             }
+            path.clear()
+            val sourcePlan = record.state.value.confirmed.sourcePlan
             replace(null)
+            clearDraft()
             ui = ui.copy(overview = null)
-            if (cancel) {
+            if (cancel && sourcePlan != null) {
+                showCalendar(LocalDate.parse(sourcePlan.date))
+            } else if (cancel) {
                 ui = ui.copy(page = Page.Home)
                 retryAction = ::home
                 ui = ui.copy(overview = service.overview(LocalDate.now()))
             } else {
-                ui = ui.copy(page = Page.Summary)
+                ui = ui.copy(page = Page.Summary, summary = null)
                 retryAction = { showSummary(id) }
                 ui = ui.copy(summary = service.summary(id))
             }
@@ -182,16 +396,69 @@ internal class Diary(
 
     fun back() {
         if (ui.loading) return
-        ui = ui.copy(error = null)
+        clearFeedback()
         when {
+            ui.startIssue != null -> {
+                ui = ui.copy(startIssue = null)
+                refresh()
+            }
+            ui.repeat != null -> {
+                retryAction = null
+                ui = ui.copy(repeat = null, canRetry = false)
+            }
             ui.page == Page.Catalog && catalog.form != null -> ui = ui.copy(catalog = catalog.copy(form = null, duplicate = null))
-            ui.page == Page.Catalog && catalog.picking -> ui = ui.copy(page = Page.Workout)
-            else -> home()
+            ui.page == Page.Calendar && calendar.back() -> Unit
+            ui.page == Page.Record && progress.back() -> Unit
+            ui.page == Page.Catalog && catalog.picking -> closePicker()
+            else -> returnToPrevious()
         }
+    }
+
+    private fun returnToPrevious() {
+        val previous = path.removeLastOrNull() ?: return home()
+        val record = recorder.takeIf { ui.page == Page.Workout }
+        record?.leave()
+        when (previous.page) {
+            Page.Home -> return home()
+            Page.Calendar -> {
+                val date = if (ui.page == Page.Record) progress.recordDate?.let(LocalDate::parse) else null
+                calendar.open(date ?: calendar.selected)
+            }
+            Page.History -> progress.openHistory(previous.id)
+            Page.Record -> progress.openRecord(previous.id, checkNotNull(previous.date))
+            Page.Catalog -> ui = ui.copy(catalog = checkNotNull(previous.catalog))
+            Page.Workout, Page.Summary -> Unit
+        }
+        ui = ui.copy(page = previous.page)
+        if (record != null && record.state.value.failure == null) {
+            request(null) {
+                record.flush()
+                if (ui.page == Page.Calendar) refreshRunning()
+            }
+        } else if (previous.page == Page.Calendar) refreshRunning()
+    }
+
+    fun openPlanCatalog() {
+        if (ui.page == Page.Calendar && calendar.editing) openCatalog(true)
+    }
+
+    private fun closePicker() {
+        val page = if (pickingPlan) Page.Calendar else Page.Workout
+        ui = ui.copy(catalog = Catalog(false), error = null, page = page)
+        if (page == Page.Calendar) refreshRunning()
     }
 
     fun openCatalog(picking: Boolean) {
         if (ui.loading) return
+        clearFeedback()
+        if (!picking && ui.page == Page.History) {
+            val index = path.indexOfLast { it.page == Page.Catalog }
+            if (index >= 0) {
+                path.subList(index + 1, path.size).clear()
+                return returnToPrevious()
+            }
+            path.clear()
+        }
         ui = ui.copy(page = Page.Catalog, catalog = Catalog(picking))
         loadCatalog()
     }
@@ -210,8 +477,12 @@ internal class Diary(
     }
 
     fun add(item: Exercise) {
-        recorder?.edit(true) { add(item) }
-        ui = ui.copy(catalog = Catalog(false), error = null, page = Page.Workout)
+        if (pickingPlan) calendar.add(item)
+        else recorder?.let { record ->
+            val repeating = record.state.value.confirmed.sourceWorkout != null
+            record.edit(true) { add(item, initialSets = if (repeating) 3 else 0) }
+        }
+        closePicker()
     }
 
     fun edit(form: ExerciseForm) {

@@ -3,6 +3,7 @@ package ru.fitlix.app.identity
 import android.os.SystemClock
 import ru.fitlix.app.home.Diary
 import ru.fitlix.app.workouts.DiaryService
+import ru.fitlix.app.workouts.WorkoutDraftStore
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +36,7 @@ internal data class AccountState(
 internal class AccountViewModel(
     private val account: Account,
     private val service: ((String) -> DiaryService)? = null,
+    private val drafts: ((String) -> WorkoutDraftStore)? = null,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     val diary get() = current.diary
@@ -46,7 +48,7 @@ internal class AccountViewModel(
             if (value.profile?.userId != mutable.value.profile?.userId) {
                 diary?.close()
                 val next = value.profile?.let { profile ->
-                    service?.invoke(profile.userId)?.let { Diary(it, viewModelScope, ::sessionError) }
+                    service?.invoke(profile.userId)?.let { Diary(it, viewModelScope, drafts?.invoke(profile.userId), ::sessionError) }
                 }
                 mutable.value = value.copy(diary = next)
             } else mutable.value = value
@@ -71,7 +73,7 @@ internal class AccountViewModel(
 
     fun stop() {
         foreground = false
-        diary?.recorder?.let { if (it.state.value.failure == null) it.schedule() }
+        diary?.recorder?.leave()
         if (current.profile != null || current.check != Check.Ready) {
             needsCheck = true
             current = current.copy(check = Check.Loading)
@@ -170,6 +172,8 @@ internal class AccountViewModel(
         if (current.screen != Screen.Logout) return
         perform(Action.Logout) {
             account.logout()
+            diary?.close()
+            diary?.clearDraft()
             current = AccountState(screen = Screen.Email)
         }
     }
@@ -200,6 +204,8 @@ internal class AccountViewModel(
         perform(Action.Confirm) {
             if (current.screen == Screen.DeleteCode) {
                 account.deleteAccount(code)
+                diary?.close()
+                diary?.clearDraft()
                 current = AccountState(screen = Screen.Email, deleted = true)
             } else {
                 account.login(current.recipient, code)

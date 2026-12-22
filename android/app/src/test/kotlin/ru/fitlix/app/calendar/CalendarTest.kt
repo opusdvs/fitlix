@@ -1,0 +1,214 @@
+package ru.fitlix.app.calendar
+
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.*
+import org.junit.Test
+import ru.fitlix.app.home.cardioText
+import ru.fitlix.app.identity.*
+import ru.fitlix.app.workouts.DiaryApi
+import java.time.LocalDate
+import java.time.YearMonth
+
+class CalendarTest {
+    private val token = "x".repeat(43)
+    private fun withCalendar(test: suspend CoroutineScope.(MockWebServer, CalendarService) -> Unit) {
+        MockWebServer().use { server ->
+            val store = object : SessionStore {
+                var value: SessionCookie? = SessionCookie("abc", Long.MAX_VALUE)
+                override fun read() = value
+                override fun write(cookie: SessionCookie?) { value = cookie }
+            }
+            val session = SessionRepository(IdentityApi(server.url("/").toString().trimEnd('/')), store)
+            server.enqueue(MockResponse().setBody("""{"userId":"1","email":"a@example.com","name":null,"csrfToken":"$token"}"""))
+            runBlocking {
+                session.restore()
+                server.takeRequest()
+                withTimeout(5000) { test(server, DiaryApi(session, "1")) }
+            }
+        }
+    }
+
+    private val month = """{"month":"2026-12","plannedCount":1,"completedCount":1,"days":[
+        {"date":"2026-12-15","plannedCount":1,"completedCount":1,"workouts":[
+            {"id":"5","version":3,"status":"planned","name":"План","notes":"","exercises":["Бег"],
+             "goals":[{"setCount":0,"durationMinutes":20}]},
+            {"id":"6","version":1,"status":"completed","name":"Зал",
+             "result":{"exerciseCount":2,"setCount":3,"durationMinutes":11,"distanceMeters":null}}
+        ]}]}"""
+
+    @Test fun calendarLoadsBothKindsOnTheSameDay() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(month))
+        val data = api.month(YearMonth.of(2026, 12))
+        val read = server.takeRequest()
+        assertEquals("GET /api/v1/workouts/calendar?month=2026-12 HTTP/1.1", read.requestLine)
+        assertEquals("__Host-fitlix_session=abc", read.getHeader("Cookie"))
+        val entries = data.days.single().workouts
+        assertEquals(listOf("5", "6"), entries.map { it.id })
+        assertEquals(20, entries.first().goals.single().durationMinutes)
+        assertEquals(3, entries.last().result?.setCount)
+    }
+
+    @Test fun calendarDisplaysCardioTotalsLargerThanASingleResult() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(month.replace(
+            """"setCount":3,"durationMinutes":11,"distanceMeters":null""",
+            """"setCount":0,"durationMinutes":3000000000,"distanceMeters":4000000123""",
+        )))
+        val data = api.month(YearMonth.of(2026, 12))
+        val result = data.days.single().workouts.last().result!!
+        assertEquals("3000000000 мин · 4000000,123 км", cardioText(result.durationMinutes, result.distanceMeters))
+    }
+
+    private val runId = "f31f6761-4adf-4078-a782-a11699a64c64"
+    private val liftId = "f31f6761-4adf-4078-a782-a11699a64c65"
+    private val setId = "f31f6761-4adf-4078-a782-a11699a64c66"
+    private val run = """{"id":"$runId","exerciseId":"12","name":"Бег","isBodyweight":false,
+        "cardio":{"durationMinutes":null,"distanceMeters":1234}}"""
+    private val lift = """{"id":"$liftId","exerciseId":"13","name":"Брусья","isBodyweight":true,
+        "sets":[{"id":"$setId","weightGrams":500,"reps":null}]}"""
+    private fun plan(version: Int = 1, date: String = "2026-12-15", blocks: String = "$run,$lift") =
+        """{"id":"5","version":$version,"status":"planned","name":"План","notes":"","date":"$date","exercises":[$blocks]}"""
+
+    @Test fun movePreservesOptionalGoalsIdsAndOrderWithoutSendingResults() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(plan()))
+        val existing = api.plan("5")
+        assertEquals("GET /api/v1/workouts/5/plan HTTP/1.1", server.takeRequest().requestLine)
+        val edited = existing.edit().let { it.copy(draft = it.draft.move(runId, 1).copy(date = "2028-01-03")) }
+        server.enqueue(MockResponse().setBody(plan(2, "2028-01-03", "$lift,$run")))
+        assertEquals(2, api.savePlan(edited, 180).version)
+        val saved = server.takeRequest()
+        assertEquals("PUT /api/v1/workouts/5/plan HTTP/1.1", saved.requestLine)
+        assertEquals(token, saved.getHeader("X-CSRF-Token"))
+        val expected = """{"version":1,"date":"2028-01-03","utcOffsetMinutes":180,"name":"План","notes":"","exercises":[
+            {"id":"$liftId","exerciseId":"13","sets":[{"id":"$setId","weightGrams":500,"reps":null}]},
+            {"id":"$runId","exerciseId":"12","cardio":{"durationMinutes":null,"distanceMeters":1234}}
+        ]}"""
+        assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement(saved.body.readUtf8()))
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.deletePlan("5", 2)
+        val deleted = server.takeRequest()
+        assertEquals("DELETE /api/v1/workouts/5/plan?version=2 HTTP/1.1", deleted.requestLine)
+        assertEquals(token, deleted.getHeader("X-CSRF-Token"))
+    }
+
+    @Test fun changingMonthRemembersPreferredDayRejectsStaleDataAndKeepsSelectionOnRetry() = withCalendar { server, api ->
+        val calendar = CalendarController(api, this) { fail() }
+        server.enqueue(MockResponse().setBody(month))
+        calendar.open(LocalDate.of(2026, 12, 31))
+        calendar.state.first { it.month != null }
+        calendar.stepMonth(1)
+        assertEquals("2027-01-31", calendar.selected.toString())
+        calendar.stepMonth(1)
+        assertEquals("2027-02-28", calendar.selected.toString())
+        server.enqueue(MockResponse().setResponseCode(503))
+        calendar.stepMonth(1)
+        assertEquals("2027-03-31", calendar.selected.toString())
+        assertNull(calendar.state.first { it.error != null }.month)
+        server.enqueue(MockResponse().setBody("""{"month":"2027-03","plannedCount":0,"completedCount":0,"days":[]}"""))
+        calendar.select(LocalDate.of(2027, 3, 5))
+        calendar.refresh()
+        assertEquals("2027-03", calendar.state.first { it.month != null }.month?.month)
+        assertEquals("2027-03-05", calendar.selected.toString())
+    }
+
+    @Test fun failedCreationKeepsInputAndRetriesSameRequestOnlyOnce() = withCalendar { server, api ->
+        val calendar = CalendarController(api, this) { fail() }
+        val date = LocalDate.now().plusDays(2)
+        val empty = """{"month":"${YearMonth.from(date)}","plannedCount":0,"completedCount":0,"days":[]}"""
+        server.enqueue(MockResponse().setBody(empty))
+        calendar.open(date)
+        calendar.state.first { it.month != null }
+        server.takeRequest()
+        calendar.create()
+        calendar.edit { copy(name = "План") }
+        server.enqueue(MockResponse().setResponseCode(503))
+        calendar.save()
+        calendar.save()
+        val failed = calendar.state.first { it.error != null }
+        assertEquals("План", failed.form?.draft?.name)
+        val first = server.takeRequest()
+        assertEquals("POST /api/v1/workouts/plans HTTP/1.1", first.requestLine)
+        assertEquals(token, first.getHeader("X-CSRF-Token"))
+        val sent = Json.parseToJsonElement(first.body.readUtf8()).jsonObject
+        assertEquals(date.toString(), sent["date"]?.jsonPrimitive?.content)
+        assertEquals(36, sent["requestId"]?.jsonPrimitive?.content?.length)
+        assertFalse("version" in sent)
+        server.enqueue(MockResponse().setBody(plan(date = date.toString(), blocks = "")))
+        server.enqueue(MockResponse().setBody("""{"month":"${YearMonth.from(date)}","plannedCount":1,"completedCount":0,
+            "days":[{"date":"$date","plannedCount":1,"completedCount":0,"workouts":[
+            {"id":"5","version":1,"status":"planned","name":"План","notes":"","exercises":[],"goals":[]}]}]}"""))
+        calendar.save()
+        calendar.state.first { it.form == null && it.month != null }
+        assertEquals(sent, Json.parseToJsonElement(server.takeRequest().body.readUtf8()))
+        assertEquals(date, calendar.selected)
+        calendar.create()
+        assertNotEquals(failed.form?.requestId, calendar.state.value.form?.requestId)
+    }
+
+    @Test fun lostUpdateIsConfirmedOnlyByTheNextMatchingVersion() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(plan()))
+        val original = api.plan("5").edit()
+        val date = "2030-01-03"
+        val moved = original.copy(draft = original.draft.copy(date = date))
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"plan_conflict","plan":${plan(2, date)}}"""))
+        assertEquals(2, api.savePlan(moved, 0).version)
+        // The network dropped after an update. Reading the plan back must preserve other clients' edits.
+        server.enqueue(MockResponse().setBody("{"))
+        server.enqueue(MockResponse().setBody(plan(2, date, "$lift,$run")))
+        try {
+            api.savePlan(moved, 0)
+            fail("Порядок упражнений изменился")
+        } catch (e: ApiFailure) {
+            assertEquals(409, e.status)
+        }
+    }
+
+    @Test fun changingAPlanElsewhereRequiresExplicitReloadBeforeDelete() = withCalendar { server, api ->
+        val calendar = CalendarController(api, this) { fail() }
+        val date = LocalDate.of(2026, 12, 15)
+        server.enqueue(MockResponse().setBody(month))
+        calendar.open(date)
+        val day = calendar.state.first { it.month != null }.month!!.days.single()
+        server.enqueue(MockResponse().setBody(plan(3)))
+        calendar.view(day.workouts.first())
+        calendar.state.first { it.details != null }
+        calendar.editPlan()
+        calendar.edit { copy(notes = "Правка с телефона") }
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"plan_conflict","plan":${plan(4)}}"""))
+        calendar.save()
+        val conflict = calendar.state.first { it.conflict }
+        assertEquals("Правка с телефона", conflict.form?.draft?.notes)
+        calendar.delete()
+        assertFalse(calendar.state.value.saving)
+
+        server.enqueue(MockResponse().setBody(plan(4)))
+        calendar.reloadPlan()
+        calendar.state.first { it.form?.original?.version == 4 }
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setBody("""{"month":"2026-12","plannedCount":0,"completedCount":1,"days":[
+            {"date":"2026-12-15","plannedCount":0,"completedCount":1,"workouts":[
+            {"id":"6","version":1,"status":"completed","name":"Зал",
+             "result":{"exerciseCount":2,"setCount":3,"durationMinutes":11,"distanceMeters":null}}]}]}"""))
+        calendar.delete()
+        val after = calendar.state.first { it.form == null && it.month?.plannedCount == 0 }
+        assertEquals(date, after.selected)
+        assertEquals(1, after.month?.completedCount)
+        repeat(4) { server.takeRequest() }
+        assertEquals("DELETE /api/v1/workouts/5/plan?version=4 HTTP/1.1", server.takeRequest().requestLine)
+    }
+
+    @Test fun ambiguousPlanChangesAreReadBackBeforeAnyRetry() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(plan()))
+        val form = api.plan("5").edit()
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setBody(plan(2)))
+        assertEquals(2, api.savePlan(form, 0).version)
+        server.enqueue(MockResponse().setResponseCode(502))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"workout_not_found"}"""))
+        api.deletePlan("5", 2)
+        assertEquals(listOf("GET", "PUT", "GET", "DELETE", "GET"), List(5) { server.takeRequest().method })
+    }
+}

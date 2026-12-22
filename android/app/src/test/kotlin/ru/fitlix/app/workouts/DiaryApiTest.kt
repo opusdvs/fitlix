@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.identity.*
 
@@ -42,6 +43,38 @@ class DiaryApiTest {
         assertEquals("__Host-fitlix_session=abc", sent.getHeader("Cookie"))
         assertEquals(token, sent.getHeader("X-CSRF-Token"))
         assertEquals("""{"version":3,"utcOffsetMinutes":180}""", sent.body.readUtf8())
+    }
+
+    @Test fun backdatedStartSendsLocalDateAndAcceptsAnAlreadyActiveWorkoutUnchanged() = withDiary { server, api ->
+        server.enqueue(MockResponse().setBody(active))
+        val workout = api.startDate(LocalDate.of(2026, 12, 15), 180)
+        assertEquals("2026-12-22", workout.date)
+        val sent = server.takeRequest()
+        assertEquals("POST /api/v1/workouts HTTP/1.1", sent.requestLine)
+        assertEquals(token, sent.getHeader("X-CSRF-Token"))
+        assertEquals("""{"date":"2026-12-15","utcOffsetMinutes":180}""", sent.body.readUtf8())
+    }
+
+    @Test fun repeatUsesSourceVersionAndReceivesSourceAndDatedHints() = withDiary { server, api ->
+        val repeated = active.dropLast(3) + """[{
+            "id":"fad709ff-7ad1-4adb-aa6a-be77e8e31755",
+            "exercise":{"id":"1","name":"Бег","type":"cardio","isPersonal":false},
+            "sets":[],"cardio":{"durationMinutes":null,"distanceMeters":null,"completed":false}}],
+            "sourceWorkout":{"id":"4","version":2,"date":"2026-12-15"},
+            "previousResults":[{"blockId":"fad709ff-7ad1-4adb-aa6a-be77e8e31755","date":"2026-12-15",
+                "cardio":{"durationMinutes":20,"distanceMeters":3200}}]}"""
+        for (code in listOf(201, 200)) {
+            server.enqueue(MockResponse().setResponseCode(code).setBody(repeated))
+            val workout = api.repeat("4", 2, -120)
+            val sent = server.takeRequest()
+            assertEquals("POST /api/v1/workouts/4/repeat HTTP/1.1", sent.requestLine)
+            assertEquals(token, sent.getHeader("X-CSRF-Token"))
+            assertEquals("""{"version":2,"utcOffsetMinutes":-120}""", sent.body.readUtf8())
+            assertEquals("2026-12-15", workout.sourceWorkout?.date)
+            val previous = workout.previousResults.single()
+            assertEquals("2026-12-15", previous.date)
+            assertEquals(3200, previous.cardio?.distanceMeters)
+        }
     }
 
     @Test fun saveMixedWorkoutSendsClearedFieldsAndUncheckedResults() = withDiary { server, api ->

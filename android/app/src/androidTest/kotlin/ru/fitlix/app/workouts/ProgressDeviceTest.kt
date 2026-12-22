@@ -1,0 +1,84 @@
+package ru.fitlix.app.workouts
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import kotlinx.coroutines.*
+import org.junit.*
+import org.junit.Assert.*
+import ru.fitlix.app.DiaryScreen
+import ru.fitlix.app.TestDiary
+import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.home.Diary
+import ru.fitlix.app.ui.theme.FitlixTheme
+import java.io.IOException
+
+class ProgressDeviceTest {
+    @get:Rule val compose = createComposeRule()
+    private val scope = MainScope()
+    @After fun close() { scope.cancel() }
+
+    private val service = object : TestDiary() {
+        var current = Summary("7", "Грудь", "2024-12-18", "После работы", listOf(
+            ResultBlock("Жим", 2, sets = listOf(ResultSet(3, 60000, 12)), exerciseId = "1",
+                comparison = ResultComparison("2024-12-15", listOf(SetChange(ResultSet(3, 60000, 10), 0, 2)))),
+        ), false, version = 4)
+        var reads = 0
+        var offline = false
+        override suspend fun summary(id: String): Summary {
+            reads++
+            if (offline) throw IOException()
+            return current
+        }
+        override suspend fun history(id: String, countOnly: Boolean) = ExerciseHistory(
+            Exercise("1", "Жим", "strength", false, "chest"), 1,
+            listOf(HistoryWorkout(current.id, current.date, current.name, current.exercises.map { it.result() })),
+        )
+        override suspend fun editSummary(summary: Summary, offset: Int): Summary {
+            current = summary.copy(version = summary.version + 1)
+            return current
+        }
+    }
+    private val diary = Diary(service, scope) { fail() }
+
+    private fun tap(text: String) {
+        val node = compose.onNodeWithText(text)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.performClick()
+    }
+
+    @Test fun historyOpensRecordWithResultsAndReturnsThroughExerciseTitle() {
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        compose.runOnIdle { diary.openHistory("1") }
+        compose.onNodeWithText("История упражнения").assertExists()
+        tap("Открыть тренировку")
+        compose.onNodeWithText("Завершена").assertExists()
+        compose.onNodeWithText("После работы").assertExists()
+        compose.onNodeWithText("+2 повт.").assertDoesNotExist()
+        tap("Редактировать")
+        compose.onNodeWithContentDescription("Название тренировки").performScrollTo().performTextReplacement("Верх")
+        tap("Сохранить изменения")
+        compose.onNodeWithText("Верх").assertExists()
+        tap("Удалить")
+        tap("Оставить запись")
+        tap("Жим")
+        compose.onNodeWithText("История упражнения").assertExists()
+        compose.onNodeWithText("Верх").assertExists()
+    }
+
+    @Test fun failedSummaryKeepsSavedStatusAndRetriesOnlySummaryGet() {
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        compose.runOnIdle {
+            service.offline = true
+            diary.showSummary("7")
+        }
+        compose.onNodeWithText("Сохранено").assertIsDisplayed()
+        compose.onNodeWithText("Открыть календарь").assertExists()
+        compose.runOnIdle { service.offline = false }
+        tap("Повторить")
+        compose.onNodeWithText("Сохранено").assertIsDisplayed()
+        compose.onNodeWithText("60 × 10").assertExists()
+        compose.onNodeWithText("60 × 12").assertExists()
+        compose.onNodeWithText("+2 повт.").assertExists()
+        compose.runOnIdle { assertEquals(2, service.reads) }
+    }
+}

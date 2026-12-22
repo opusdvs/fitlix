@@ -13,6 +13,8 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import ru.fitlix.app.workouts.MemoryDrafts
+import ru.fitlix.app.workouts.RecoveryService
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountViewModelTest {
@@ -27,6 +29,50 @@ class AccountViewModelTest {
     }
 
     @After fun reset() = Dispatchers.resetMain()
+
+    @Test fun stoppingBeforeDebounceSurvivesProcessRestartUntilOwnersExplicitLogout() = runTest {
+        val service = RecoveryService()
+        val stores = mapOf("1" to MemoryDrafts(), "2" to MemoryDrafts())
+        fun fresh() = AccountViewModel(fake, service = { service }, drafts = stores::getValue)
+        val alice = Profile("1", null, "alice@example.com")
+        fake.user = alice
+        model = fresh()
+        model.start()
+        runCurrent()
+        model.diary!!.resume()
+        runCurrent()
+        model.diary!!.recorder!!.edit { copy(notes = "Зал") }
+        model.stop()
+        assertEquals(Check.Loading, state.check)
+        model.diary!!.close()
+        fake.user = Profile("2", null, "bob@example.com")
+        model = fresh()
+        model.start()
+        runCurrent()
+        model.diary!!.home()
+        runCurrent()
+        assertFalse(model.diary!!.hasDraft)
+        model.stop()
+        fake.user = alice
+        model.start()
+        runCurrent()
+        model.diary!!.home()
+        runCurrent()
+        assertTrue(model.diary!!.hasDraft)
+        assertEquals("Зал", stores.getValue("1").read()?.draft?.notes)
+        model.openProfile()
+        model.openLogout()
+        fake.logoutError = IOException()
+        model.logout()
+        runCurrent()
+        assertNotNull(stores.getValue("1").read())
+        fake.logoutError = null
+        model.logout()
+        runCurrent()
+        assertNull(stores.getValue("1").read())
+        assertEquals(Screen.Email, state.screen)
+        assertEquals(listOf("GET"), service.requests)
+    }
 
     @Test fun limitedUserCanEnterExistingCodeAndRetryProfileWithoutRepeatingLogin() = runTest {
         model.start()
@@ -94,7 +140,11 @@ class AccountViewModelTest {
             saveError?.let { throw it }
             return user!!.copy(name = name).also { user = it }
         }
-        override suspend fun logout() { throw ApiFailure(401) }
+        var logoutError: IOException? = ApiFailure(401)
+        override suspend fun logout() {
+            logoutError?.let { throw it }
+            user = null
+        }
         override suspend fun requestDeletionCode() = Unit
         override suspend fun deleteAccount(code: String) {
             if (code != "654321") throw ApiFailure(422)

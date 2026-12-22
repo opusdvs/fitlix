@@ -8,7 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.fitlix.app.calendar.CalendarScreen
 import ru.fitlix.app.exercises.CatalogScreen
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
@@ -22,17 +24,40 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val ui by diary.state.collectAsStateWithLifecycle()
     LaunchedEffect(diary) { diary.refresh() }
     BackHandler(ui.page != Page.Home) { diary.back() }
+    if (ui.restoring) {
+        RestoringWorkout()
+        return
+    }
+    StartDialog(diary, ui)
     val record = ui.recorder
     key(ui.page) {
         when (ui.page) {
             Page.Home -> HomeScreen(diary, profile, initial)
+            Page.Record -> RecordScreen(diary, profile, initial)
+            Page.History -> HistoryScreen(diary, profile, initial)
+            Page.Calendar -> CalendarScreen(diary, profile, initial)
             Page.Catalog -> CatalogScreen(diary)
             Page.Workout -> if (record != null) {
                 val state by record.state.collectAsStateWithLifecycle()
                 WorkoutScreen(diary, record, state)
             }
-            Page.Summary -> SummaryScreen(diary)
+            Page.Summary -> SummaryScreen(diary, profile, initial)
         }
+    }
+}
+
+@Composable
+internal fun DiaryHeader(
+    profile: () -> Unit, initial: String, enabled: Boolean = true, actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Brand()
+        Spacer(Modifier.weight(1f))
+        actions()
+        Box(
+            Modifier.size(44.dp).background(C.tint, S.pill).clickable(enabled = enabled, onClick = profile)
+                .semantics { contentDescription = "Профиль" }, contentAlignment = Alignment.Center,
+        ) { Text(initial, style = T.button, color = C.ink) }
     }
 }
 
@@ -68,7 +93,9 @@ internal fun Heading(title: String, back: () -> Unit, label: String = "Закр�
 @Composable
 internal fun Feedback(diary: Diary) {
     val ui by diary.state.collectAsStateWithLifecycle()
+    if (ui.repeat != null) return
     if (ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = C.ink, trackColor = C.soft)
+    ui.notice?.let { Text(it, color = C.secondary, style = T.label) }
     ui.error?.let {
         Text(it, color = C.error, style = T.label)
         if (ui.canRetry) LinkButton("Повторить", diary::retry, !ui.loading)

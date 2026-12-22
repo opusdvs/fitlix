@@ -1,11 +1,14 @@
 package ru.fitlix.app.workouts
 
+import kotlinx.serialization.Serializable
 import ru.fitlix.app.exercises.Exercise
 import java.math.BigDecimal
 import java.util.UUID
 
-internal fun formatAmount(value: Int?): String =
-    value?.let { BigDecimal.valueOf(it.toLong(), 3).stripTrailingZeros().toPlainString().replace('.', ',') }.orEmpty()
+internal fun formatAmount(value: Int?): String = value?.let { formatAmount(it.toLong()) }.orEmpty()
+
+internal fun formatAmount(value: Long): String =
+    BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString().replace('.', ',')
 
 private val decimal = Regex("[0-9]+([.,][0-9]{1,3})?")
 private val whole = Regex("[0-9]+")
@@ -20,6 +23,7 @@ private fun String.amount(): Int? {
 private fun String.positive() = takeIf { matches(whole) }?.toIntOrNull()?.takeIf { it > 0 }
 
 // Keep exact input (including incomplete decimals) separate from the last accepted numbers.
+@Serializable
 internal data class Line(
     val id: String = UUID.randomUUID().toString(),
     val first: String = "",
@@ -39,6 +43,7 @@ internal data class Line(
     fun cardio() = Cardio(first.positive(), second.amount(), done)
 }
 
+@Serializable
 internal data class EditableBlock(val id: String, val exercise: Exercise, val lines: List<Line>) {
     val cardio get() = exercise.isCardio
     val hasInput get() = lines.any { it.first.isNotEmpty() || it.second.isNotEmpty() }
@@ -48,6 +53,7 @@ internal data class EditableBlock(val id: String, val exercise: Exercise, val li
     fun replace(line: Line) = copy(lines = lines.map { if (it.id == line.id) line else it })
 }
 
+@Serializable
 internal data class Draft(val name: String, val date: String, val notes: String, val blocks: List<EditableBlock>) {
     val validName get() = name.codePointCount(0, name.length) <= 100 && !name.any(Char::isISOControl)
     val validNotes get() = notes.codePointCount(0, notes.length) <= 2000 && '\u0000' !in notes
@@ -57,9 +63,9 @@ internal data class Draft(val name: String, val date: String, val notes: String,
     }
     val canFinish get() = validDetails && validResults && blocks.any { block -> block.lines.any { it.done } }
 
-    fun add(exercise: Exercise): Draft {
+    fun add(exercise: Exercise, initialSets: Int = 0): Draft {
         val id = UUID.randomUUID().toString()
-        val rows = if (exercise.isCardio) listOf(Line(id)) else emptyList()
+        val rows = if (exercise.isCardio) listOf(Line(id)) else List(initialSets) { Line() }
         return copy(blocks = blocks + EditableBlock(id, exercise, rows))
     }
 

@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import ru.fitlix.app.Confirm
 import ru.fitlix.app.DiaryCard
 import ru.fitlix.app.home.cardioText
+import ru.fitlix.app.home.displayDate
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmType as T
@@ -26,6 +27,9 @@ internal fun ExerciseCard(
     val item = block.exercise
     val plan = state.confirmed.planGoals.find { it.id == block.id }
     val previous = state.confirmed.previousResults.find { it.blockId == block.id }
+    val repeating = state.confirmed.sourceWorkout != null
+    val showPrevious = !block.cardio && (repeating || previous != null)
+    val noHistory = repeating && previous == null && block.lines.none { it.done }
     var options by remember { mutableStateOf(false) }
     var removal by remember { mutableStateOf<String?>(null) }
     fun remove(id: String) {
@@ -51,6 +55,12 @@ internal fun ExerciseCard(
                             onClick = { options = false; recorder.edit(true) { move(block.id, step) } },
                         )
                     }
+                    if (showPrevious) block.lines.forEachIndexed { i, line ->
+                        DropdownMenuItem({ Text("Удалить подход ${i + 1}") }, {
+                            options = false
+                            if (line.first.isEmpty() && line.second.isEmpty()) remove(line.id) else removal = line.id
+                        })
+                    }
                     DropdownMenuItem({ Text("Убрать упражнение", color = C.error) }, {
                         options = false
                         if (block.hasInput) removal = "block" else remove("block")
@@ -60,7 +70,7 @@ internal fun ExerciseCard(
         }
         if (block.cardio) {
             plan?.cardio?.let { CardioHint("План", it) }
-            previous?.cardio?.let { CardioHint("Ранее", it) }
+            previous?.cardio?.let { CardioHint(previous.date?.displayDate() ?: "Ранее", it) }
         } else if (item.isBodyweight) Text("Указывайте только дополнительный вес.", color = C.secondary, style = T.small)
 
         block.lines.forEachIndexed { i, line ->
@@ -68,20 +78,20 @@ internal fun ExerciseCard(
                 val n = i + 1
                 if (!block.cardio) {
                     val goal = plan?.sets?.find { it.id == line.id }
-                    val last = previous?.sets?.find { it.id == line.id }
-                    if (goal != null) Text("План · ${goal.text()}", color = C.ink, style = T.small)
-                    if (last != null) Text("Ранее · ${last.text()}", color = C.secondary, style = T.small)
+                    if (goal != null) Text("План · ${goal.text(item.isBodyweight, units = true)}", color = C.ink, style = T.small)
                 }
                 val cardio = block.cardio
                 val left = if (cardio) "Время, мин" else if (item.isBodyweight) "+ кг" else "Кг"
                 val right = if (cardio) "Дистанция, км" else "Повт."
-                if (i == 0 || plan != null || previous != null) {
+                if (i == 0) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!cardio) Text("№", Modifier.width(20.dp), style = T.caption)
+                        if (showPrevious) Text(previous?.date?.displayDate("d MMM")?.trimEnd('.') ?: "Ранее",
+                            Modifier.weight(1f), color = C.secondary, textAlign = TextAlign.Center, style = T.caption)
                         Text(left, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption)
                         Text(right, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption)
                         Text("Готов", Modifier.width(44.dp), style = T.caption)
-                        if (!cardio) Spacer(Modifier.width(44.dp))
+                        if (!cardio && !showPrevious) Spacer(Modifier.width(44.dp))
                     }
                 }
                 val requester = remember { FocusRequester() }
@@ -93,6 +103,11 @@ internal fun ExerciseCard(
                 val focusFirst = !line.firstValid(cardio) || line.secondValid(cardio) && (cardio || line.first.isEmpty())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!cardio) Text(n.toString(), Modifier.width(20.dp), style = T.label)
+                    if (showPrevious) {
+                        val last = previous?.sets?.find { it.id == line.id }
+                        Text(last?.text(item.isBodyweight) ?: "—", Modifier.weight(1f), color = C.secondary,
+                            textAlign = TextAlign.Center, style = T.small)
+                    }
                     for (isLeft in listOf(true, false)) {
                         val input = if (focusFirst == isLeft) Modifier.focusRequester(requester) else Modifier
                         DiaryInput(
@@ -113,7 +128,7 @@ internal fun ExerciseCard(
                     }
                     FitlixCheckbox(if (cardio) "Выполнено, ${item.name}" else "Готов, подход $n", line.done,
                         { onToggle(line) }, enabled = enabled && (line.done || line.ready(cardio)))
-                    if (!cardio) IconButton(
+                    if (!cardio && !showPrevious) IconButton(
                         onClick = { if (line.first.isEmpty() && line.second.isEmpty()) remove(line.id) else removal = line.id },
                         modifier = Modifier.size(44.dp).semantics { contentDescription = "Удалить подход $n" }, enabled = enabled,
                     ) { Text("×", color = C.secondary, style = T.section) }
@@ -126,6 +141,10 @@ internal fun ExerciseCard(
                 if (cardio && line.done) FitlixBadge("Готово", tone = BadgeTone.Success)
             }
         }
+        if (noHistory) {
+            Text("Нет данных для сравнения", color = C.secondary, style = T.label)
+            Text("Запишите первый результат этого упражнения.", color = C.secondary, style = T.small)
+        }
         if (!block.cardio) FitlixButton("Добавить подход", {
             recorder.edit(true) { change(block.id) { it.copy(lines = it.lines + Line()) } }
         }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
@@ -136,7 +155,12 @@ internal fun ExerciseCard(
     }
 }
 
-private fun Lift.text() = (weightGrams?.let { "${formatAmount(it)} кг" } ?: "—") + " × " + (reps ?: "—")
+private fun Lift.text(bodyweight: Boolean, units: Boolean = false): String {
+    val weight = weightGrams?.let {
+        (if (bodyweight) "+" else "") + formatAmount(it) + if (units) " кг" else ""
+    } ?: "—"
+    return "$weight × ${reps ?: "—"}"
+}
 
 @Composable
 private fun CardioHint(title: String, data: Cardio) {
