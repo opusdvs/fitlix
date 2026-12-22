@@ -2,9 +2,11 @@ package ru.fitlix.app.workouts
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 import ru.fitlix.app.identity.ApiFailure
 import java.io.IOException
 import java.time.OffsetDateTime
@@ -67,8 +69,10 @@ internal class ProgressController(
         reading = scope.launch {
             mutableRecord.value = try {
                 val summary = service.summary(state.id)
+                ensureActive()
                 RecordState(summary.id, summary.date, summary)
             } catch (e: IOException) {
+                ensureActive()
                 state.copy(loading = false, error = failure(e, "Не удалось загрузить тренировку."))
             }
         }
@@ -136,8 +140,17 @@ internal class ProgressController(
                 else RecordState(saved.id, saved.date, saved)
             } catch (e: IOException) {
                 val message = if (sent == null) "Не удалось удалить тренировку." else "Не удалось сохранить изменения."
-                if (e is ApiFailure && e.status == 409) state.copy(conflict = true, error = null)
-                else state.copy(verify = verify, error = failure(e, message))
+                if (e is ApiFailure && e.status == 409) {
+                    val latest = e.conflict?.let { body ->
+                        runCatching {
+                            val json = Json { ignoreUnknownKeys = true }
+                            val value = json.parseToJsonElement(body).jsonObject["summary"] ?: return@runCatching null
+                            json.decodeFromJsonElement<Summary>(value)
+                        }.getOrNull()
+                    }
+                    if (sent != null && latest != null && latest.confirms(sent)) RecordState(latest.id, latest.date, latest)
+                    else state.copy(conflict = true, error = null)
+                } else state.copy(verify = verify, error = failure(e, message))
             }
         }
     }
@@ -164,8 +177,11 @@ internal class ProgressController(
             mutable.value = HistoryState(id, loading = true)
             job = scope.launch {
                 mutable.value = try {
-                    HistoryState(id, service.history(id, countOnly))
+                    val history = service.history(id, countOnly)
+                    ensureActive()
+                    HistoryState(id, history)
                 } catch (e: IOException) {
+                    ensureActive()
                     HistoryState(id, error = failure(e, "Не удалось загрузить историю упражнения."))
                 }
             }

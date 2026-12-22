@@ -1,5 +1,6 @@
 package ru.fitlix.app.workouts
 
+import kotlinx.coroutines.*
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -191,5 +192,49 @@ class ProgressFlowTest {
         assertEquals(1, server.edits)
         assertNull(controller.record.value.form)
         assertEquals("Зал 2", controller.record.value.summary?.name)
+    }
+
+    @Test fun exactAlreadySavedConflictConfirmsWriteWithoutDiscardingEdits() = runTest {
+        val server = object : Server() {
+            override suspend fun editSummary(summary: Summary, offset: Int): Summary {
+                val json = kotlinx.serialization.json.Json.encodeToString(summary.copy(version = 5))
+                throw ApiFailure(409, conflict = """{"code":"summary_conflict","summary":$json}""")
+            }
+        }
+        val controller = ProgressController(server, backgroundScope) { fail() }
+        controller.openRecord(initial.id, initial.date)
+        testScheduler.runCurrent()
+        controller.edit()
+        controller.change { copy(name = "Зал 2") }
+        controller.save()
+        testScheduler.runCurrent()
+        assertFalse(controller.record.value.conflict)
+        assertNull(controller.record.value.form)
+        assertEquals(5, controller.record.value.summary?.version)
+    }
+
+    @Test fun delayedResponsesAfterCancellationCannotReplaceNewerPages() = runTest {
+        val server = object : Server() {
+            override suspend fun summary(id: String): Summary {
+                if (id == "6") withContext(NonCancellable) {
+                    delay(100)
+                    throw IOException()
+                }
+                return current
+            }
+            override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory {
+                if (id == "2") withContext(NonCancellable) { delay(100) }
+                return ExerciseHistory(exercise.copy(id = id), 0)
+            }
+        }
+        val controller = ProgressController(server, backgroundScope) { fail() }
+        controller.openRecord("6", initial.date)
+        controller.openHistory("2")
+        testScheduler.runCurrent()
+        controller.openRecord("7", initial.date)
+        controller.openHistory("1")
+        testScheduler.advanceTimeBy(101)
+        assertEquals(initial, controller.record.value.summary)
+        assertEquals("1", controller.history.value.id)
     }
 }
