@@ -12,7 +12,9 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-internal enum class Page { Home, Calendar, Workout, Catalog, Summary }
+internal enum class Page { Home, Calendar, Workout, Catalog, Summary, Record, History }
+
+private data class PreviousPage(val page: Page, val id: String = "", val date: String? = null, val catalog: Catalog? = null)
 
 internal data class RepeatRequest(val id: String, val version: Int, val name: String, val date: String)
 
@@ -62,7 +64,8 @@ internal class Diary(
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     val calendar = CalendarController(service, scope, authError)
-    private val path = mutableListOf<Page>()
+    val progress = ProgressController(service, scope, authError)
+    private val path = mutableListOf<PreviousPage>()
     private var editorScope: CoroutineScope? = null
     private val mutable = MutableStateFlow(DiaryState())
     val state = mutable.asStateFlow()
@@ -181,8 +184,33 @@ internal class Diary(
         ui = ui.copy(error = null, notice = null, canRetry = false)
     }
 
+    private fun rememberPage() {
+        path += when (ui.page) {
+            Page.Record -> PreviousPage(ui.page, progress.record.value.id, progress.recordDate)
+            Page.History -> PreviousPage(ui.page, progress.history.value.id)
+            Page.Catalog -> PreviousPage(ui.page, catalog = catalog)
+            else -> PreviousPage(ui.page)
+        }
+    }
+
+    fun openRecord(id: String, date: String) {
+        if (ui.loading) return
+        clearFeedback()
+        rememberPage()
+        progress.openRecord(id, date)
+        ui = ui.copy(page = Page.Record)
+    }
+
+    fun openHistory(id: String) {
+        if (ui.loading) return
+        clearFeedback()
+        rememberPage()
+        progress.openHistory(id)
+        ui = ui.copy(page = Page.History)
+    }
+
     private fun enterWorkout() {
-        if (ui.page != Page.Workout) path.add(ui.page)
+        if (ui.page != Page.Workout) rememberPage()
         ui = ui.copy(page = Page.Workout, repeat = null)
     }
 
@@ -193,6 +221,7 @@ internal class Diary(
             Page.Calendar -> calendar.refresh()
             Page.Workout -> resume()
             Page.Catalog -> if (catalog.form == null) loadCatalog()
+            Page.History, Page.Record -> progress.refresh()
             Page.Summary -> Unit
         }
     }
@@ -347,18 +376,28 @@ internal class Diary(
             }
             ui.page == Page.Catalog && catalog.form != null -> ui = ui.copy(catalog = catalog.copy(form = null, duplicate = null))
             ui.page == Page.Calendar && calendar.back() -> Unit
+            ui.page == Page.Record && progress.back() -> Unit
             ui.page == Page.Catalog && catalog.picking -> closePicker()
             else -> returnToPrevious()
         }
     }
 
     private fun returnToPrevious() {
-        val page = path.removeLastOrNull() ?: Page.Home
-        if (page == Page.Home) return home()
+        val previous = path.removeLastOrNull() ?: return home()
         val record = recorder.takeIf { ui.page == Page.Workout }
         record?.leave()
-        ui = ui.copy(page = page)
-        if (page == Page.Calendar) calendar.refresh()
+        when (previous.page) {
+            Page.Home -> return home()
+            Page.Calendar -> {
+                if (ui.page == Page.Record) calendar.open(progress.recordDate?.let(LocalDate::parse) ?: calendar.selected)
+                else calendar.refresh()
+            }
+            Page.History -> progress.openHistory(previous.id)
+            Page.Record -> progress.openRecord(previous.id, checkNotNull(previous.date))
+            Page.Catalog -> ui = ui.copy(catalog = checkNotNull(previous.catalog))
+            Page.Workout, Page.Summary -> Unit
+        }
+        ui = ui.copy(page = previous.page)
         if (record != null && record.state.value.failure == null) {
             request(null) { record.flush() }
         }
@@ -375,6 +414,15 @@ internal class Diary(
 
     fun openCatalog(picking: Boolean) {
         if (ui.loading) return
+        clearFeedback()
+        if (!picking && ui.page == Page.History) {
+            val index = path.indexOfLast { it.page == Page.Catalog }
+            if (index >= 0) {
+                path.subList(index + 1, path.size).clear()
+                return returnToPrevious()
+            }
+            path.clear()
+        }
         ui = ui.copy(page = Page.Catalog, catalog = Catalog(picking))
         loadCatalog()
     }

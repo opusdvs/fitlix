@@ -12,6 +12,67 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun historyKeepsCatalogFiltersAndBackRestoresUnsavedPersonalEdits() = runTest {
+        val exercise = Exercise("12", "Бег", "cardio", true)
+        val diary = Diary(object : DiaryService by RecoveryService() {
+            override suspend fun catalog() = listOf(exercise)
+            override suspend fun history(id: String, countOnly: Boolean) = ExerciseHistory(exercise, 0)
+        }, backgroundScope) { fail() }
+        diary.openCatalog(false)
+        testScheduler.runCurrent()
+        val filter = ru.fitlix.app.exercises.Filter(query = "Бе", personal = true)
+        diary.filter(filter)
+        val form = ru.fitlix.app.exercises.ExerciseForm(exercise, "Бег по парку", true, null)
+        diary.edit(form)
+        diary.openHistory("12")
+        testScheduler.runCurrent()
+        diary.back()
+        assertEquals(form, diary.state.value.catalog.form)
+        diary.back()
+        diary.openHistory("12")
+        testScheduler.runCurrent()
+        diary.openCatalog(false)
+        testScheduler.runCurrent()
+        assertEquals(Page.Catalog, diary.state.value.page)
+        assertEquals(filter, diary.state.value.catalog.filter)
+        diary.back()
+        assertEquals(Page.Home, diary.state.value.page)
+    }
+
+    @Test fun historyBackRestoresTheSelectedRecordAndItsUpdatedCalendarDate() = runTest {
+        val date = LocalDate.now().minusMonths(2)
+        val moved = date.minusMonths(1)
+        val other = date.plusDays(2)
+        val exercise = Exercise("12", "Бег", "cardio", false)
+        val service = object : DiaryService by RecoveryService() {
+            override suspend fun history(id: String, countOnly: Boolean) = ExerciseHistory(exercise, 2)
+            override suspend fun summary(id: String) = Summary(
+                id, "Утро", (if (id == "13") moved else other).toString(), "",
+                listOf(ResultBlock("Бег", 1, exerciseId = "12", cardio = Cardio(25, null))), false,
+            )
+        }
+        val diary = Diary(service, backgroundScope) { fail() }
+        diary.openCalendar(date)
+        diary.openRecord("13", date.toString())
+        testScheduler.runCurrent()
+        diary.openHistory("12")
+        testScheduler.runCurrent()
+        diary.openRecord("11", other.toString())
+        testScheduler.runCurrent()
+        diary.back()
+        testScheduler.runCurrent()
+        assertEquals(Page.History, diary.state.value.page)
+        assertEquals("12", diary.progress.history.value.id)
+        diary.back()
+        testScheduler.runCurrent()
+        assertEquals(Page.Record, diary.state.value.page)
+        assertEquals("13", diary.progress.record.value.id)
+        diary.back()
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertEquals(moved, diary.calendar.selected)
+    }
+
     @Test fun repeatAddsThreeDistinctBlankSetsAndSavesWithoutStartingAgain() = runTest {
         val server = RecoveryService().apply {
             remote = first.copy(sourceWorkout = SourceWorkout("8", 3, "2026-12-15"))
