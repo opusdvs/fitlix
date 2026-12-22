@@ -64,4 +64,21 @@ class ProgressDeviceTest {
         compose.onNodeWithText("История упражнения").assertExists()
         compose.onNodeWithText("Верх").assertExists()
     }
+
+    @Test fun failedSummaryKeepsSavedStatusAndRetriesOnlySummaryGet() {
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        compose.runOnIdle {
+            service.offline = true
+            diary.showSummary("7")
+        }
+        compose.onNodeWithText("Сохранено").assertIsDisplayed()
+        compose.onNodeWithText("Открыть календарь").assertExists()
+        compose.runOnIdle { service.offline = false }
+        tap("Повторить")
+        compose.onNodeWithText("Сохранено").assertIsDisplayed()
+        compose.onNodeWithText("60 × 10").assertExists()
+        compose.onNodeWithText("60 × 12").assertExists()
+        compose.onNodeWithText("+2 повт.").assertExists()
+        compose.runOnIdle { assertEquals(2, service.reads) }
+    }
 }
