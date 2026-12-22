@@ -164,10 +164,16 @@ private fun WorkoutHeader(state: Recording, diary: Diary, details: () -> Unit) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val plan = if (state.confirmed.sourcePlan != null) "  ·  ПО ПЛАНУ" else ""
-                Text(state.draft.date.displayDate("d MMMM") + "  ·  " + start.toLocalTime().withNano(0).withSecond(0) + plan,
-                    style = T.meta, color = C.highlight)
+                val source = state.confirmed.sourceWorkout
+                val mode = when {
+                    source != null -> "ПОВТОР  /  "
+                    state.confirmed.sourcePlan != null -> "ПО ПЛАНУ  /  "
+                    else -> ""
+                }
+                val time = start.toLocalTime().withNano(0).withSecond(0)
+                Text(mode + state.draft.date.displayDate().uppercase() + "  ·  " + time, style = T.meta, color = C.highlight)
                 Text(state.draft.name.ifBlank { "Активная тренировка" }, style = T.title, color = C.surface)
+                if (source != null) Text("По записи от ${source.date.displayDate()}", style = T.small, color = C.meta)
                 val status = when {
                     state.conflict -> "Есть изменения на сервере"
                     state.failure != null -> "Не сохранено"

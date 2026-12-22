@@ -12,6 +12,41 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun leavingStartedPlanDetailsReopensTheDayAndCancelRestoresOriginalDate() = runTest {
+        val past = LocalDate.now().minusMonths(1)
+        val server = RecoveryService().apply { remote = null }
+        val service = object : DiaryService by server {
+            override suspend fun plan(id: String): WorkoutPlan {
+                check(server.remote == null)
+                return WorkoutPlan(id, 3, "Пропущено", past.toString(), "", emptyList())
+            }
+            override suspend fun start(planId: String?, version: Int?, offset: Int): Workout {
+                assertEquals("35", planId)
+                assertEquals(3, version)
+                return server.first.copy(sourcePlan = Plan("Пропущено", past.toString())).also { server.remote = it }
+            }
+        }
+        val diary = Diary(service, backgroundScope) { fail() }
+        diary.openCalendar(past)
+        testScheduler.runCurrent()
+        diary.calendar.view(CalendarWorkout("35", "planned", 3, "Пропущено"))
+        testScheduler.runCurrent()
+        diary.startPlan("35", 3)
+        testScheduler.runCurrent()
+        diary.back()
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertNull(diary.calendar.state.value.entry)
+        assertEquals(past, diary.calendar.selected)
+        diary.resume()
+        testScheduler.runCurrent()
+        diary.end(cancel = true)
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertEquals(past, diary.calendar.selected)
+        assertNull(diary.recorder)
+    }
+
     @Test fun historyKeepsCatalogFiltersAndBackRestoresUnsavedPersonalEdits() = runTest {
         val exercise = Exercise("12", "Бег", "cardio", true)
         val diary = Diary(object : DiaryService by RecoveryService() {

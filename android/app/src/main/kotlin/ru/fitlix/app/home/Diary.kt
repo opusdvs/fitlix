@@ -389,8 +389,8 @@ internal class Diary(
         when (previous.page) {
             Page.Home -> return home()
             Page.Calendar -> {
-                if (ui.page == Page.Record) calendar.open(progress.recordDate?.let(LocalDate::parse) ?: calendar.selected)
-                else calendar.refresh()
+                val date = if (ui.page == Page.Record) progress.recordDate?.let(LocalDate::parse) else null
+                calendar.open(date ?: calendar.selected)
             }
             Page.History -> progress.openHistory(previous.id)
             Page.Record -> progress.openRecord(previous.id, checkNotNull(previous.date))
