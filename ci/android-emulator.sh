@@ -5,9 +5,13 @@ cd "$(dirname "$0")/../android"
 export PATH="${ANDROID_HOME:?Android SDK required}/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 image="system-images;android-${1:?API level required};default;x86_64"
 sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' platform-tools emulator "$image"
-echo no | avdmanager create avd --name fitlix --package "$image"
 
-mkdir -p build/emulator
+# Keep the AVD registration and images in the same directory for both tools.
+export ANDROID_AVD_HOME="${RUNNER_TEMP:-$PWD/build}/avd"
+mkdir -p "$ANDROID_AVD_HOME" build/emulator
+avdmanager create avd --name fitlix --package "$image" --device pixel_5
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fitlix
+
 "$ANDROID_HOME/emulator/emulator" @fitlix -no-window -no-audio -no-snapshot -no-boot-anim \
     -gpu swiftshader -no-metrics -accel on > build/emulator/emulator.log 2>&1 &
 emulator_pid=$!
