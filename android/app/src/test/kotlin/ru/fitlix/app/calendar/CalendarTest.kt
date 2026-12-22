@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.identity.*
+import ru.fitlix.app.workouts.DiaryApi
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -25,7 +26,7 @@ class CalendarTest {
             runBlocking {
                 session.restore()
                 server.takeRequest()
-                test(server, CalendarApi(session, "1"))
+                withTimeout(5000) { test(server, DiaryApi(session, "1")) }
             }
         }
     }
@@ -134,5 +135,69 @@ class CalendarTest {
         assertEquals(date, calendar.selected)
         calendar.create()
         assertNotEquals(failed.form?.requestId, calendar.state.value.form?.requestId)
+    }
+
+    @Test fun lostUpdateIsConfirmedOnlyByTheNextMatchingVersion() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(plan()))
+        val original = api.plan("5").edit()
+        val date = "2030-01-03"
+        val moved = original.copy(draft = original.draft.copy(date = date))
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"plan_conflict","plan":${plan(2, date)}}"""))
+        assertEquals(2, api.savePlan(moved, 0).version)
+        // The network dropped after an update. Reading the plan back must preserve other clients' edits.
+        server.enqueue(MockResponse().setBody("{"))
+        server.enqueue(MockResponse().setBody(plan(2, date, "$lift,$run")))
+        try {
+            api.savePlan(moved, 0)
+            fail("Порядок упражнений изменился")
+        } catch (e: ApiFailure) {
+            assertEquals(409, e.status)
+        }
+    }
+
+    @Test fun changingAPlanElsewhereRequiresExplicitReloadBeforeDelete() = withCalendar { server, api ->
+        val calendar = CalendarController(api, this) { fail() }
+        val date = LocalDate.of(2026, 12, 15)
+        server.enqueue(MockResponse().setBody(month))
+        calendar.open(date)
+        val day = calendar.state.first { it.month != null }.month!!.days.single()
+        server.enqueue(MockResponse().setBody(plan(3)))
+        calendar.view(day.workouts.first())
+        calendar.state.first { it.details != null }
+        calendar.editPlan()
+        calendar.edit { copy(notes = "Правка с телефона") }
+        server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"plan_conflict","plan":${plan(4)}}"""))
+        calendar.save()
+        val conflict = calendar.state.first { it.conflict }
+        assertEquals("Правка с телефона", conflict.form?.draft?.notes)
+        calendar.delete()
+        assertFalse(calendar.state.value.saving)
+
+        server.enqueue(MockResponse().setBody(plan(4)))
+        calendar.reloadPlan()
+        calendar.state.first { it.form?.original?.version == 4 }
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setBody("""{"month":"2026-12","plannedCount":0,"completedCount":1,"days":[
+            {"date":"2026-12-15","plannedCount":0,"completedCount":1,"workouts":[
+            {"id":"6","version":1,"status":"completed","name":"Зал",
+             "result":{"exerciseCount":2,"setCount":3,"durationMinutes":11,"distanceMeters":null}}]}]}"""))
+        calendar.delete()
+        val after = calendar.state.first { it.form == null && it.month?.plannedCount == 0 }
+        assertEquals(date, after.selected)
+        assertEquals(1, after.month?.completedCount)
+        repeat(4) { server.takeRequest() }
+        assertEquals("DELETE /api/v1/workouts/5/plan?version=4 HTTP/1.1", server.takeRequest().requestLine)
+    }
+
+    @Test fun ambiguousPlanChangesAreReadBackBeforeAnyRetry() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(plan()))
+        val form = api.plan("5").edit()
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setBody(plan(2)))
+        assertEquals(2, api.savePlan(form, 0).version)
+        server.enqueue(MockResponse().setResponseCode(502))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"workout_not_found"}"""))
+        api.deletePlan("5", 2)
+        assertEquals(listOf("GET", "PUT", "GET", "DELETE", "GET"), List(5) { server.takeRequest().method })
     }
 }
