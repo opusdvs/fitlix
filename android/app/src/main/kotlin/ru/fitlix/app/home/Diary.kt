@@ -13,7 +13,29 @@ import java.time.OffsetDateTime
 
 internal enum class Page { Home, Workout, Catalog, Summary }
 
+internal data class RepeatRequest(val id: String, val version: Int, val name: String, val date: String)
+
+internal data class StartIssue(val message: String, val active: Boolean = false)
+
+private val workoutActive = StartIssue("Другая тренировка уже идёт. Вы можете продолжить её.", active = true)
+
+private fun ApiFailure.startIssue(): StartIssue {
+    if (status == 404) return StartIssue("Запись больше недоступна.")
+    val code = conflict?.let {
+        runCatching { Json.parseToJsonElement(it).jsonObject["code"]?.jsonPrimitive?.content }.getOrNull()
+    }
+    return when (code) {
+        "workout_active" -> workoutActive
+        "plan_changed" -> StartIssue("План изменился. Обновите календарь и проверьте его перед стартом.")
+        "plan_exercise_changed" -> StartIssue("Тип упражнения изменился. Исправьте план в календаре.")
+        "workout_exercise_changed" -> StartIssue("Тип упражнения изменился. Эту тренировку нельзя повторить.")
+        else -> StartIssue("Запись изменилась. Обновите её перед повтором.")
+    }
+}
+
 internal data class DiaryState(
+    val startIssue: StartIssue? = null,
+    val repeat: RepeatRequest? = null,
     val page: Page = Page.Home,
     val overview: Overview? = null,
     val recorder: Recorder? = null,
@@ -26,7 +48,9 @@ internal data class DiaryState(
     val loading: Boolean = false,
     val error: String? = null,
     val canRetry: Boolean = false,
-)
+) {
+    val running get() = recorder != null || saved != null || draftUnreadable || overview?.activeWorkout != null
+}
 
 // One instance per authenticated account, owned by AccountViewModel.
 internal class Diary(
@@ -135,13 +159,47 @@ internal class Diary(
     }
 
     fun refresh() {
-        if (ui.loading || ui.error != null) return
+        if (ui.loading || ui.error != null || ui.repeat != null || ui.startIssue != null) return
         when (ui.page) {
             Page.Home -> home()
             Page.Workout -> resume()
             Page.Catalog -> if (catalog.form == null) loadCatalog()
             Page.Summary -> Unit
         }
+    }
+
+    fun askRepeat(id: String, version: Int, name: String, date: String) {
+        if (ui.loading) return
+        ui = ui.copy(repeat = RepeatRequest(id, version, name, date), error = null, canRetry = false)
+    }
+
+    fun confirmRepeat() {
+        val source = ui.repeat ?: return
+        begin { offset -> repeat(source.id, source.version, offset) }
+    }
+
+    private fun begin(create: suspend DiaryService.(Int) -> Workout) {
+        if (ui.loading) return
+        if (ui.running) {
+            startIssue(workoutActive)
+            return
+        }
+        request({ begin(create) }) {
+            val workout = try {
+                service.create(OffsetDateTime.now().offset.totalSeconds / 60)
+            } catch (e: ApiFailure) {
+                if (e.status != 409 && e.status != 404) throw e
+                startIssue(e.startIssue())
+                return@request
+            }
+            replace(workout)
+            ui = ui.copy(page = Page.Workout, repeat = null)
+        }
+    }
+
+    private fun startIssue(issue: StartIssue) {
+        retryAction = null
+        ui = ui.copy(repeat = null, startIssue = issue, canRetry = false, error = null)
     }
 
     fun start(plan: Entry? = null) {
@@ -172,7 +230,7 @@ internal class Diary(
     fun resume() {
         if (ui.loading) return
         recorder?.leave()
-        ui = ui.copy(restoring = hasDraft)
+        ui = ui.copy(restoring = hasDraft, startIssue = null, repeat = null)
         request(::resume) {
             if (ui.draftUnreadable) readDraft()
             val active = try {
@@ -248,6 +306,14 @@ internal class Diary(
         if (ui.loading) return
         ui = ui.copy(error = null)
         when {
+            ui.startIssue != null -> {
+                ui = ui.copy(startIssue = null)
+                refresh()
+            }
+            ui.repeat != null -> {
+                retryAction = null
+                ui = ui.copy(repeat = null, canRetry = false)
+            }
             ui.page == Page.Catalog && catalog.form != null -> ui = ui.copy(catalog = catalog.copy(form = null, duplicate = null))
             ui.page == Page.Catalog && catalog.picking -> ui = ui.copy(page = Page.Workout)
             else -> home()
