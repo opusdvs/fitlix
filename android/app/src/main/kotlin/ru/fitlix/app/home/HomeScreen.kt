@@ -73,7 +73,7 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 var choice by remember(data.plans) { mutableIntStateOf(0) }
                 val plan = data.plans[choice]
                 DiaryCard(hero = true) {
-                    Text("ТРЕНИРОВКА НА СЕГОДНЯ", color = C.highlight, style = T.meta)
+                    CardHeading("ТРЕНИРОВКА НА СЕГОДНЯ", data.date)
                     if (data.plans.size > 1) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             data.plans.forEachIndexed { index, item ->
@@ -87,27 +87,28 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     FitlixButton("Начать по плану", { diary.start(plan) }, Modifier.fillMaxWidth(), ButtonVariant.Highlight, enabled)
                 }
             }
-            data.lastCompleted != null -> {
-                val last = data.lastCompleted
-                val date = checkNotNull(last.date)
-                DiaryCard(hero = true) {
-                    CardHeading("ПОСЛЕДНЯЯ ТРЕНИРОВКА", date)
-                    Text(last.name.ifBlank { "Без названия" }, style = T.title)
-                    PreviewList(last)
-                    FitlixButton("Повторить тренировку", {
-                        diary.askRepeat(last.id, last.version, last.name, date)
-                    }, Modifier.fillMaxWidth(), ButtonVariant.Highlight, enabled)
-                }
-                TextButton({ diary.openRecord(last.id, date) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-                    Text("Подробнее о тренировке", style = T.label)
-                    Text("  ↗", style = T.section, color = C.ink)
-                }
-            }
-            else -> DiaryCard(hero = true) {
+            data.lastCompleted == null -> DiaryCard(hero = true) {
                 Text("ПЕРВАЯ ЗАПИСЬ", style = T.meta, color = C.highlight)
                 Text("Первая тренировка", style = T.title)
                 Text("Выберите упражнение и запишите первый подход или время кардио.", style = T.body, color = C.meta)
                 FitlixButton("Начать тренировку", { diary.start() }, Modifier.fillMaxWidth(), ButtonVariant.Highlight, enabled)
+            }
+        }
+        if (!running) data.lastCompleted?.let { last ->
+            val hero = data.plans.isEmpty()
+            val date = last.date ?: return@let
+            DiaryCard(hero = hero) {
+                if (hero) CardHeading("ПОСЛЕДНЯЯ ТРЕНИРОВКА", date)
+                else Text("ПОСЛЕДНЯЯ ТРЕНИРОВКА · ${date.displayDate("d MMM").uppercase()}", style = T.meta, color = C.secondary)
+                Text(last.name.ifBlank { "Без названия" }, style = if (hero) T.title else T.section)
+                PreviewList(last, hero)
+                FitlixButton("Повторить тренировку", {
+                    diary.askRepeat(last.id, last.version, last.name, date)
+                }, Modifier.fillMaxWidth(), if (hero) ButtonVariant.Highlight else ButtonVariant.Quiet, enabled)
+            }
+            TextButton({ diary.openRecord(last.id, date) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                Text("Подробнее о тренировке", style = T.label)
+                Text("  ↗", style = T.section, color = C.ink)
             }
         }
     }
@@ -128,15 +129,15 @@ private fun activity(cardio: Boolean, done: Int, total: Int): String = when {
 }
 
 @Composable
-private fun PreviewRow(name: String, result: String) {
+private fun PreviewRow(name: String, result: String, hero: Boolean = true) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, Modifier.weight(1f), style = T.label)
-        Text(result, style = T.label, color = C.meta)
+        Text(result, style = T.label, color = if (hero) C.meta else C.secondary)
     }
 }
 
 @Composable
-private fun PreviewList(entry: Entry) {
+private fun PreviewList(entry: Entry, hero: Boolean = true) {
     if (entry.exercises.isEmpty()) Text("Пока без упражнений", style = T.label, color = C.meta)
     entry.exercises.forEachIndexed { index, item ->
         if (index > 0) HorizontalDivider(color = C.meta)
@@ -146,7 +147,7 @@ private fun PreviewList(entry: Entry) {
             item.setCount > 0 -> count(item.setCount, "подход", "подхода", "подходов")
             else -> cardioText(item.durationMinutes, item.distanceMeters).ifBlank { "Без целей" }
         }
-        PreviewRow(item.name, text)
+        PreviewRow(item.name, text, hero)
     }
 }
 
@@ -157,7 +158,10 @@ private fun WeekCard(data: Overview, open: (LocalDate) -> Unit) {
     val monday = today.minusDays(today.dayOfWeek.value - 1L)
     DiaryCard {
         val totals = listOfNotNull(
-            week.completedCount.takeIf { it > 0 }?.let { count(it, "тренировка", "тренировки", "тренировок") },
+            week.completedCount.takeIf { it > 0 }?.let {
+                if (week.plannedCount > 0) count(it, "занятие", "занятия", "занятий")
+                else count(it, "тренировка", "тренировки", "тренировок")
+            },
             week.plannedCount.takeIf { it > 0 }?.let { count(it, "план", "плана", "планов") },
         )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
