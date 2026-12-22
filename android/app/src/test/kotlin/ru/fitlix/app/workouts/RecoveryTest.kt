@@ -1,6 +1,8 @@
 package ru.fitlix.app.workouts
 
 import java.io.IOException
+import ru.fitlix.app.calendar.*
+import java.time.YearMonth
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
@@ -36,8 +38,17 @@ internal class RecoveryService : DiaryService {
     override suspend fun complete(workout: Workout) { remote = null }
     override suspend fun start(planId: String?, version: Int?, offset: Int): Workout = error("unexpected")
     override suspend fun summary(id: String): Summary = error("unexpected")
+    override suspend fun startDate(date: LocalDate, offset: Int): Workout = error("unexpected")
+    override suspend fun repeat(id: String, version: Int, offset: Int): Workout = error("unexpected")
     override suspend fun catalog(): List<Exercise> = error("unexpected")
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
+    override suspend fun month(month: YearMonth) = CalendarMonth(month.toString(), 0, 0, emptyList())
+    override suspend fun plan(id: String): WorkoutPlan = error("unexpected")
+    override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan = error("unexpected")
+    override suspend fun deletePlan(id: String, version: Int): Unit = error("unexpected")
+    override suspend fun editSummary(summary: Summary, offset: Int): Summary = error("unexpected")
+    override suspend fun deleteSummary(id: String, version: Int): Unit = error("unexpected")
+    override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory = error("unexpected")
     override suspend fun archive(id: String): Unit = error("unexpected")
 }
 
