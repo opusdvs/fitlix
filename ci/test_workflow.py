@@ -35,7 +35,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn("continue-on-error", self.jobs[name])
             self.assertNotIn("if", self.jobs[name])
         matrix = self.jobs["android-emulator"]["strategy"]["matrix"]
-        self.assertCountEqual(matrix["api"], ["26", "37.0"])
+        self.assertCountEqual(matrix["api"], ["26", "37.2"])
 
     def test_required_check_rejects_non_success(self):
         gate = self.jobs["ci"]

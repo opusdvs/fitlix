@@ -93,9 +93,9 @@ node android/tools/check-demos.cjs
 Отчёты находятся в `app/build/reports/`. В [GitHub Actions](../deploy/ci.md) тесты интерфейса обязательны на API 26 и 37. Для локального повтора на Linux x86_64 с аппаратной виртуализацией создайте эмуляторы один раз.
 
 ```bash
-sdkmanager emulator 'system-images;android-26;default;x86_64' 'system-images;android-37.0;default;x86_64'
-echo no | avdmanager create avd --name fitlix26 --package 'system-images;android-26;default;x86_64'
-echo no | avdmanager create avd --name fitlix37 --package 'system-images;android-37.0;default;x86_64'
+sdkmanager emulator 'system-images;android-26;default;x86_64' 'system-images;android-37.2;default;x86_64'
+avdmanager create avd --device pixel_5 --name fitlix26 --package 'system-images;android-26;default;x86_64'
+avdmanager create avd --device pixel_5 --name fitlix37 --package 'system-images;android-37.2;default;x86_64'
 ```
 
 Запустите `emulator @fitlix26`. После загрузки Android выполните команды ниже в другом терминале. Первая команда включает экранную клавиатуру эмулятора даже при подключённой аппаратной. Тест ввода требует открытой клавиатуры и проверяет границы элементов относительно системных панелей и клавиатуры. Закройте эмулятор и повторите проверку с `emulator @fitlix37`.
