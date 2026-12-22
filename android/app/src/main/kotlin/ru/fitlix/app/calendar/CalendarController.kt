@@ -3,21 +3,30 @@ package ru.fitlix.app.calendar
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.workouts.Draft
-import java.time.OffsetDateTime
 import java.io.IOException
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.YearMonth
+
+internal enum class PlanAction { Details, Edit, Move }
 
 internal data class CalendarState(
     val selected: LocalDate = LocalDate.now(),
     val month: CalendarMonth? = null,
+    val entry: CalendarWorkout? = null,
+    val action: PlanAction = PlanAction.Details,
+    val details: WorkoutPlan? = null,
     val form: PlanForm? = null,
     val saving: Boolean = false,
+    val conflict: Boolean = false,
+    val missing: Boolean = false,
     val error: String? = null,
-)
+) {
+    val locked get() = saving || conflict || missing
+}
 
 internal class CalendarController(
     private val service: CalendarService,
@@ -51,40 +60,9 @@ internal class CalendarController(
     }
 
     fun refresh() {
-        if (!editing) loadMonth(selected)
-    }
-
-    fun create() {
-        if (selected <= LocalDate.now() || editing) return
-        ui = ui.copy(form = PlanForm(Draft("", selected.toString(), "", emptyList())), error = null)
-    }
-
-    fun edit(change: Draft.() -> Draft) {
-        val form = ui.form ?: return
-        if (!ui.saving) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null)
-    }
-
-    fun add(item: Exercise) = edit { add(item) }
-
-    fun back(): Boolean {
-        if (!editing) return false
-        if (!ui.saving) ui = ui.copy(form = null, error = null)
-        return true
-    }
-
-    fun save() {
-        val form = ui.form ?: return
-        if (ui.saving || !form.draft.validDetails || !form.draft.validResults) return
-        ui = ui.copy(saving = true, error = null)
-        scope.launch {
-            try {
-                val saved = service.savePlan(form, OffsetDateTime.now().offset.totalSeconds / 60)
-                open(LocalDate.parse(saved.date))
-            } catch (e: IOException) {
-                handleAuth(e)
-                ui = ui.copy(saving = false, error = "Не удалось сохранить план.")
-            }
-        }
+        if (editing) return
+        val entry = ui.entry
+        if (entry == null) loadMonth(selected) else view(entry, ui.action)
     }
 
     private fun loadMonth(date: LocalDate) {
@@ -101,6 +79,112 @@ internal class CalendarController(
                 ui = ui.copy(error = "Не удалось загрузить календарь.")
             }
         }
+    }
+
+    fun back(): Boolean {
+        if (ui.saving) return true
+        if (!editing && ui.entry == null) return false
+        read?.cancel()
+        if (ui.conflict || ui.missing || ui.month == null) loadMonth(selected)
+        else ui = CalendarState(selected, ui.month)
+        return true
+    }
+
+    fun view(entry: CalendarWorkout, action: PlanAction = PlanAction.Details) {
+        if (editing) return
+        read?.cancel()
+        ui = CalendarState(selected, ui.month, entry, action)
+        read = scope.launch {
+            try {
+                val plan = service.plan(entry.id)
+                ensureActive()
+                if (plan.version != entry.version || plan.date != selected.toString()) throw ApiFailure(409)
+                ui = ui.copy(details = plan)
+                if (action != PlanAction.Details) editPlan()
+            } catch (e: IOException) {
+                ensureActive()
+                failed(e, "Не удалось загрузить цели.")
+            }
+        }
+    }
+
+    fun reloadPlan() {
+        val id = ui.entry?.id ?: return
+        if (ui.saving) return
+        ui = ui.copy(saving = true)
+        scope.launch {
+            try {
+                val latest = service.plan(id)
+                if (!editing) {
+                    open(LocalDate.parse(latest.date))
+                    return@launch
+                }
+                // A concurrent edit can move this plan to another month.
+                preferredDay = LocalDate.parse(latest.date).dayOfMonth
+                ui = CalendarState(LocalDate.parse(latest.date), entry = ui.entry, form = latest.edit())
+            } catch (e: IOException) {
+                failed(e, "Не удалось обновить план.")
+            }
+        }
+    }
+
+    fun create() {
+        if (selected <= LocalDate.now() || editing) return
+        ui = ui.copy(form = PlanForm(Draft("", selected.toString(), "", emptyList())), error = null)
+    }
+
+    fun editPlan() {
+        val details = ui.details ?: return
+        ui = ui.copy(form = details.edit(), details = null)
+    }
+
+    fun edit(change: Draft.() -> Draft) {
+        val form = ui.form ?: return
+        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null)
+    }
+
+    fun add(item: Exercise) = edit { add(item) }
+
+    fun save() {
+        val form = ui.form ?: return
+        if (!form.draft.validDetails || !form.draft.validResults) return
+        submit {
+            service.savePlan(form, OffsetDateTime.now().offset.totalSeconds / 60).date
+        }
+    }
+
+    fun delete() {
+        val plan = ui.form?.original ?: return
+        submit {
+            service.deletePlan(plan.id, plan.version)
+            plan.date
+        }
+    }
+
+    private fun submit(change: suspend () -> String) {
+        if (ui.locked) return
+        ui = ui.copy(saving = true, error = null)
+        scope.launch {
+            try {
+                open(LocalDate.parse(change()))
+            } catch (e: IOException) {
+                failed(e, "Не удалось подтвердить изменения. Проверьте соединение и повторите попытку.")
+            }
+        }
+    }
+
+    private fun failed(e: IOException, fallback: String) {
+        handleAuth(e)
+        val status = (e as? ApiFailure)?.status
+        val message = when (status) {
+            400 -> "Проверьте дату и состав плана. Если упражнение изменилось, добавьте его заново."
+            403 -> "Сессия обновлена. Повторите действие."
+            404 -> "План больше недоступен."
+            409 -> if (ui.entry == null) "План уже сохранён с другими данными. Вернитесь в календарь."
+                else "План изменён на другом устройстве. При загрузке новой версии ваши правки будут потеряны."
+            else -> fallback
+        }
+        ui = ui.copy(saving = false, conflict = ui.conflict || status == 409, missing = status == 404, error = message)
     }
 
     private fun handleAuth(e: IOException) {

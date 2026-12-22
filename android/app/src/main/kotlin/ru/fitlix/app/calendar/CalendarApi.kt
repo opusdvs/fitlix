@@ -1,7 +1,10 @@
 package ru.fitlix.app.calendar
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.identity.SessionRepository
+import java.io.IOException
 import java.time.YearMonth
 
 @Serializable
@@ -25,6 +28,8 @@ internal data class CalendarWorkout(
     val exerciseCount: Int, val setCount: Int, val durationMinutes: Int, val distanceMeters: Int?,
 )
 
+@Serializable private class PlanConflict(val plan: WorkoutPlan)
+
 internal interface CalendarService {
     suspend fun month(month: YearMonth): CalendarMonth
     suspend fun plan(id: String): WorkoutPlan
@@ -45,14 +50,30 @@ internal class CalendarApi(
         client.call("GET", "workouts/$id/plan", auth = auth, expected = 200) { client.decode<WorkoutPlan>(it) }
     }
 
-    override suspend fun savePlan(form: PlanForm, offset: Int) = session.request(owner) { client, auth ->
-        val id = form.original?.id
-        client.call(
-            if (id == null) "POST" else "PUT",
-            if (id == null) "workouts/plans" else "workouts/$id/plan",
-            form.body(offset).toString(), auth, expected = 200, alternate = if (id == null) 201 else null,
-        ) {
-            client.decode<WorkoutPlan>(it)
+    override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
+        val original = form.original
+        val body = form.body(offset)
+        return try {
+            session.request(owner) { client, auth ->
+                client.call(
+                    if (original == null) "POST" else "PUT",
+                    if (original == null) "workouts/plans" else "workouts/${original.id}/plan",
+                    body.toString(), auth, expected = 200, alternate = if (original == null) 201 else null,
+                ) { client.decode<WorkoutPlan>(it) }
+            }
+        } catch (e: IOException) {
+            // A create can be retried under the same requestId. For a PUT the reply may
+            // have been lost after commit. Compare goal IDs and values, ignoring catalog names.
+            if (original == null) throw e
+            val current = if (e is ApiFailure) {
+                val conflict = e.conflict ?: throw e
+                val json = Json { ignoreUnknownKeys = true }
+                try { json.decodeFromString<PlanConflict>(conflict).plan } catch (_: IllegalArgumentException) { throw e }
+            } else plan(original.id)
+            if (current.version == original.version) throw e
+            if (current.id != original.id || current.version != original.version + 1 ||
+                current.edit().copy(original = original).body(offset) != body) throw ApiFailure(409)
+            current
         }
     }
 
