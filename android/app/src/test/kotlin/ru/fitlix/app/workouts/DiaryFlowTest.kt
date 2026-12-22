@@ -12,6 +12,84 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun repeatAddsThreeDistinctBlankSetsAndSavesWithoutStartingAgain() = runTest {
+        val server = RecoveryService().apply {
+            remote = first.copy(sourceWorkout = SourceWorkout("8", 3, "2026-12-15"))
+        }
+        val lift = Exercise("9", "Приседания", "strength", false, "legs")
+        val diary = Diary(object : DiaryService by server {
+            override suspend fun catalog() = listOf(lift)
+        }, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        diary.openCatalog(true)
+        testScheduler.runCurrent()
+        diary.add(lift)
+        testScheduler.runCurrent()
+        val sets = server.remote!!.exercises.single().sets
+        assertEquals(3, sets.map { it.id }.distinct().size)
+        assertTrue(sets.all { !it.completed && it.reps == null && it.weightGrams == null })
+        assertEquals("2026-12-15", diary.recorder!!.state.value.confirmed.sourceWorkout?.date)
+    }
+
+    @Test fun planPickerKeepsPlanEditsSeparateFromAnActiveWorkout() = runTest {
+        val service = RecoveryService()
+        val diary = Diary(object : DiaryService by service {
+            override suspend fun catalog() = listOf(Exercise("6", "Бег", "cardio", false))
+        }, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        diary.back()
+        testScheduler.runCurrent()
+        diary.openCalendar(LocalDate.now().plusDays(2))
+        testScheduler.runCurrent()
+        diary.calendar.create()
+        diary.calendar.edit { copy(name = "На будущее") }
+        diary.openPlanCatalog()
+        testScheduler.runCurrent()
+        diary.back()
+        assertTrue(diary.calendar.editing)
+        diary.openPlanCatalog()
+        testScheduler.runCurrent()
+        diary.add(Exercise("6", "Бег", "cardio", false))
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        val draft = diary.calendar.state.value.form!!.draft
+        assertEquals("На будущее", draft.name)
+        assertEquals("Бег", draft.blocks.single().exercise.name)
+        assertTrue(service.remote!!.exercises.isEmpty())
+    }
+
+    @Test fun backdatedWorkoutReturnsToItsCalendarDayAndResumesWithoutStartingAgain() = runTest {
+        val past = LocalDate.now().minusMonths(2)
+        val server = RecoveryService().apply { remote = null }
+        val service = object : DiaryService by server {
+            override suspend fun startDate(date: LocalDate, offset: Int): Workout {
+                assertNull(server.remote)
+                assertEquals(past, date)
+                return server.first.copy(date = date.toString()).also { server.remote = it }
+            }
+        }
+        val diary = Diary(service, backgroundScope) { fail() }
+        diary.openCalendar(past)
+        diary.startDate(past)
+        testScheduler.runCurrent()
+        assertEquals(past.toString(), diary.recorder!!.state.value.draft.date)
+        diary.recorder!!.edit { copy(notes = "Задним числом") }
+        diary.back()
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertEquals(past, diary.calendar.selected)
+        assertEquals("Задним числом", server.remote?.notes)
+        diary.startDate(past)
+        testScheduler.runCurrent()
+        assertEquals("Задним числом", diary.recorder!!.state.value.draft.notes)
+        diary.home()
+        testScheduler.runCurrent()
+        assertEquals(Page.Home, diary.state.value.page)
+        assertEquals(server.first.id, diary.state.value.overview?.activeWorkout?.id)
+    }
+
     @Test fun serverConflictOffersContinueWithoutRetryingTheStart() = runTest {
         val existing = RecoveryService()
         val service = object : DiaryService by existing {
@@ -90,6 +168,12 @@ class DiaryFlowTest {
         val service = object : DiaryService by RecoveryService() {
             var started = false
             override suspend fun overview(date: LocalDate) = Overview(today, Week(0, 1, emptyList()), listOf(plan), null, null)
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val count = if (started) 0 else 1
+                val item = CalendarWorkout("15", "planned", 3, "Зал")
+                val days = if (started) emptyList() else listOf(CalendarDay(today, 0, count, listOf(item)))
+                return CalendarMonth(month.toString(), 0, count, days)
+            }
             override suspend fun start(planId: String?, version: Int?, offset: Int): Workout {
                 assertEquals("15", planId)
                 assertEquals(2, version)
@@ -113,8 +197,9 @@ class DiaryFlowTest {
         diary.end(cancel = true)
         testScheduler.runCurrent()
         assertFalse(service.started)
-        assertEquals(Page.Home, diary.state.value.page)
+        assertEquals(Page.Calendar, diary.state.value.page)
         assertNull(diary.recorder)
-        assertEquals(plan, diary.state.value.overview!!.plans.single())
+        assertEquals(LocalDate.now(), diary.calendar.selected)
+        assertEquals(1, diary.calendar.state.value.month?.plannedCount)
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ru.fitlix.app.calendar.CalendarScreen
 import ru.fitlix.app.exercises.CatalogScreen
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
@@ -30,6 +31,7 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
     key(ui.page) {
         when (ui.page) {
             Page.Home -> HomeScreen(diary, profile, initial)
+            Page.Calendar -> CalendarScreen(diary, profile, initial)
             Page.Catalog -> CatalogScreen(diary)
             Page.Workout -> if (record != null) {
                 val state by record.state.collectAsStateWithLifecycle()
