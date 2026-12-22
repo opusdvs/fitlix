@@ -13,9 +13,11 @@ import ru.fitlix.app.exercises.*
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.theme.FitlixTheme
 import ru.fitlix.app.workouts.*
+import ru.fitlix.app.calendar.*
+import java.time.YearMonth
 import java.time.LocalDate
 
-internal class TestDiary : DiaryService {
+internal open class TestDiary : DiaryService {
     private val today get() = LocalDate.now().toString()
     private var current: Workout? = null
     private var result: Summary? = null
@@ -42,6 +44,13 @@ internal class TestDiary : DiaryService {
     }
     override suspend fun summary(id: String) = checkNotNull(result)
     override suspend fun cancel(workout: Workout) { current = null }
+    override suspend fun month(month: YearMonth) = CalendarMonth(month.toString(), 0, 0, emptyList())
+    override suspend fun plan(id: String): WorkoutPlan = error("unexpected")
+    override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan = error("unexpected")
+    override suspend fun deletePlan(id: String, version: Int): Unit = error("unexpected")
+    override suspend fun editSummary(summary: Summary, offset: Int): Summary = error("unexpected")
+    override suspend fun deleteSummary(id: String, version: Int): Unit = error("unexpected")
+    override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory = error("unexpected")
     override suspend fun archive(id: String): Unit = error("unexpected")
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
 }

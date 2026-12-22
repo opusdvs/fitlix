@@ -43,17 +43,3 @@ internal data class Lift(val id: String, val weightGrams: Int?, val reps: Int?, 
 
 @Serializable
 internal data class Cardio(val durationMinutes: Int?, val distanceMeters: Int?, val completed: Boolean = false)
-
-@Serializable
-internal data class Summary(
-    val id: String, val name: String, val date: String, val notes: String,
-    val exercises: List<ResultBlock>, val isFirstWorkout: Boolean,
-)
-
-@Serializable
-internal data class ResultBlock(
-    val name: String, val position: Int, val isBodyweight: Boolean = false,
-    val sets: List<ResultSet> = emptyList(), val cardio: Cardio? = null,
-)
-
-@Serializable internal data class ResultSet(val number: Int, val weightGrams: Int?, val reps: Int)

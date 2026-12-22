@@ -5,6 +5,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.home.*
+import ru.fitlix.app.calendar.*
+import java.time.YearMonth
 import java.time.LocalDate
 import java.io.IOException
 
@@ -85,7 +87,7 @@ class DiaryFlowTest {
     @Test fun startFromPlanAndCancelLeavesPlanAvailable() = runTest {
         val today = LocalDate.now().toString()
         val plan = Entry("15", 2, "Зал", emptyList())
-        val service = object : DiaryService {
+        val service = object : DiaryService by RecoveryService() {
             var started = false
             override suspend fun overview(date: LocalDate) = Overview(today, Week(0, 1, emptyList()), listOf(plan), null, null)
             override suspend fun start(planId: String?, version: Int?, offset: Int): Workout {
@@ -99,15 +101,6 @@ class DiaryFlowTest {
                 assertEquals(3, workout.version)
                 started = false
             }
-            override suspend fun summary(id: String): Summary = error("unexpected")
-            override suspend fun complete(workout: Workout): Unit = error("unexpected")
-            override suspend fun update(workout: Workout, details: Boolean): Workout = error("unexpected")
-            override suspend fun active(): Workout? = error("unexpected")
-            override suspend fun startDate(date: LocalDate, offset: Int): Workout = error("unexpected")
-            override suspend fun repeat(id: String, version: Int, offset: Int): Workout = error("unexpected")
-            override suspend fun catalog(): List<Exercise> = error("unexpected")
-            override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
-            override suspend fun archive(id: String): Unit = error("unexpected")
         }
         val diary = Diary(service, backgroundScope) { fail() }
         diary.home()

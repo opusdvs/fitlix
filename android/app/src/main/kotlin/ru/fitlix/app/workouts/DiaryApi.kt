@@ -2,6 +2,7 @@ package ru.fitlix.app.workouts
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import ru.fitlix.app.calendar.*
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.home.Overview
 import ru.fitlix.app.identity.SessionRepository
@@ -9,7 +10,7 @@ import java.time.LocalDate
 
 @Serializable private class Catalog(val exercises: List<Exercise>)
 
-internal interface DiaryService {
+internal interface DiaryService : CalendarService, ProgressService {
     suspend fun overview(date: LocalDate): Overview
     suspend fun active(): Workout?
     suspend fun start(planId: String?, version: Int?, offset: Int): Workout
@@ -21,10 +22,10 @@ internal interface DiaryService {
     suspend fun update(workout: Workout, details: Boolean): Workout
     suspend fun complete(workout: Workout)
     suspend fun cancel(workout: Workout)
-    suspend fun summary(id: String): Summary
 }
 
-internal class DiaryApi(private val session: SessionRepository, private val owner: String) : DiaryService {
+internal class DiaryApi(private val session: SessionRepository, private val owner: String) :
+    DiaryService, CalendarService by CalendarApi(session, owner), ProgressService by ProgressApi(session, owner) {
     private suspend inline fun <reified T> fetch(
         path: String, method: String = "GET", data: JsonObject? = null,
         status: Int = 200, alternate: Int? = null,
@@ -110,8 +111,6 @@ internal class DiaryApi(private val session: SessionRepository, private val owne
         val data = buildJsonObject { put("version", workout.version) }
         client.call("PUT", "workouts/${workout.id}/cancellation", data.toString(), auth) {}
     }
-
-    override suspend fun summary(id: String): Summary = fetch("workouts/$id/summary")
 
     // Explicit false is important: an omitted flag would retain the previous check mark.
     private val writer = Json { encodeDefaults = true }
