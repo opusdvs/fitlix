@@ -23,21 +23,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-wait_for_boot() {
-    timeout 300 adb -e wait-for-device shell 'until getprop sys.boot_completed | grep -qx 1; do sleep 2; done'
-}
-wait_for_boot
+timeout 300 adb -e wait-for-device shell 'until getprop sys.boot_completed | grep -qx 1; do sleep 2; done'
 if [[ $1 == 37.* ]]; then
-    # The API 37 ranchu mapper crashes system_server when the launcher reads
-    # recent task thumbnails. Only disable these on this disposable AVD.
-    adb -e root
-    adb -e wait-for-device shell cmd overlay fabricate --target android --name FitlixTest \
-        android:bool/config_disableTaskSnapshots 0x12 1
-    adb -e shell cmd overlay enable --user 0 com.android.shell:FitlixTest
-    # WindowManager reads this resource at startup.
-    adb -e reboot
-    wait_for_boot
-    adb -e shell cmd overlay lookup android android:bool/config_disableTaskSnapshots | grep -Fx true
+    javac --release 8 -d build/emulator ../ci/DisableTaskSnapshots.java
+    "$ANDROID_HOME/build-tools/36.0.0/d8" --min-api 26 --output build/emulator/snapshots.jar \
+        build/emulator/DisableTaskSnapshots.class
+    adb -e push build/emulator/snapshots.jar /data/local/tmp/snapshots.jar
+    adb -e shell chmod 444 /data/local/tmp/snapshots.jar
+    adb -e shell CLASSPATH=/data/local/tmp/snapshots.jar app_process /system/bin DisableTaskSnapshots
 fi
 adb shell input keyevent 82
 # Exercise window insets with a real software keyboard even on AVDs with hw.keyboard=yes.
