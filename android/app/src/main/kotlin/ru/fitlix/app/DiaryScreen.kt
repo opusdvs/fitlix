@@ -31,6 +31,8 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
     key(ui.page) {
         when (ui.page) {
             Page.Home -> HomeScreen(diary, profile, initial)
+            Page.Record -> RecordScreen(diary, profile, initial)
+            Page.History -> HistoryScreen(diary, profile, initial)
             Page.Calendar -> CalendarScreen(diary, profile, initial)
             Page.Catalog -> CatalogScreen(diary)
             Page.Workout -> if (record != null) {
