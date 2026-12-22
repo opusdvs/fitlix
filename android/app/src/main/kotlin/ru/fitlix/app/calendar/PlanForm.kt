@@ -1,0 +1,66 @@
+package ru.fitlix.app.calendar
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.workouts.*
+import java.util.UUID
+
+@Serializable
+internal data class WorkoutPlan(
+    val id: String, val version: Int, val name: String, val date: String, val notes: String,
+    val exercises: List<PlanExercise>,
+) {
+    fun edit() = PlanForm(Draft(name, date, notes, exercises.map { it.edit() }), this)
+}
+
+@Serializable
+internal data class PlanExercise(
+    val id: String, val exerciseId: String, val name: String, val isBodyweight: Boolean,
+    val sets: List<Lift> = emptyList(), val cardio: Cardio? = null,
+) {
+    fun edit(): EditableBlock {
+        val exercise = Exercise(exerciseId, name, if (cardio == null) "strength" else "cardio", false,
+            isBodyweight = isBodyweight)
+        val rows = cardio?.let {
+            listOf(Line(id, it.durationMinutes?.toString().orEmpty(), formatAmount(it.distanceMeters)))
+        } ?: sets.map { Line(it.id, formatAmount(it.weightGrams), it.reps?.toString().orEmpty()) }
+        return EditableBlock(id, exercise, rows)
+    }
+}
+
+internal data class PlanForm(
+    val draft: Draft,
+    val original: WorkoutPlan? = null,
+    val requestId: String = UUID.randomUUID().toString(),
+) {
+    fun body(offset: Int) = buildJsonObject {
+        if (original == null) put("requestId", requestId) else put("version", original.version)
+        put("date", draft.date)
+        put("utcOffsetMinutes", offset)
+        put("name", draft.name)
+        put("notes", draft.notes)
+        putJsonArray("exercises") {
+            draft.blocks.forEach { block ->
+                addJsonObject {
+                    put("id", block.id)
+                    put("exerciseId", block.exercise.id)
+                    if (block.cardio) putJsonObject("cardio") {
+                        val goal = block.lines.single().cardio()
+                        put("durationMinutes", goal.durationMinutes)
+                        put("distanceMeters", goal.distanceMeters)
+                    } else putJsonArray("sets") {
+                        block.lines.forEach { line ->
+                            val goal = line.lift()
+                            addJsonObject {
+                                put("id", goal.id)
+                                put("weightGrams", goal.weightGrams)
+                                put("reps", goal.reps)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
