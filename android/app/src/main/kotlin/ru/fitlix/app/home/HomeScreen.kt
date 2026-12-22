@@ -41,7 +41,7 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val ui by diary.state.collectAsStateWithLifecycle()
     val data = ui.overview
     val active = data?.activeWorkout
-    val running = active != null || ui.recorder != null
+    val running = active != null || ui.recorder != null || ui.saved != null
     val enabled = !ui.loading
     DiaryPage(bottom = {
         FitlixButton(
@@ -67,7 +67,7 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
         WeekCard(data)
         when {
             running -> DiaryCard(hero = true) {
-                val draft = ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft
+                val draft = ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft ?: ui.saved?.draft
                 Text("ИДЁТ ТРЕНИРОВКА", style = T.meta, color = C.highlight)
                 Text((draft?.name ?: active?.name).orEmpty().ifBlank { "Активная тренировка" }, style = T.title)
                 (draft?.date ?: active?.date)?.let { Text(it.displayDate(), style = T.label) }

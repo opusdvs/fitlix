@@ -15,13 +15,15 @@ import ru.fitlix.app.identity.KeystoreSessionStore
 import ru.fitlix.app.identity.SessionRepository
 import ru.fitlix.app.ui.theme.FitlixTheme
 import ru.fitlix.app.workouts.DiaryApi
+import ru.fitlix.app.workouts.KeystoreDraftStore
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<AccountViewModel> {
         viewModelFactory {
             initializer {
                 val session = SessionRepository(IdentityApi(BuildConfig.ORIGIN), KeystoreSessionStore(applicationContext))
-                AccountViewModel(session, service = { DiaryApi(session, it) })
+                val context = applicationContext
+                AccountViewModel(session, service = { DiaryApi(session, it) }, drafts = { KeystoreDraftStore(context, it) })
             }
         }
     }

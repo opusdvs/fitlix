@@ -39,6 +39,14 @@ internal fun DiaryInput(
         snapshotFlow { field.text.toString() }.collect { if (it != external) onChange(it) }
     }
     var focused by remember { mutableStateOf(false) }
+    // A Back or Stop can remove a field before its last snapshotFlow emission.
+    fun commitInput() {
+        val text = field.text.toString()
+        if (text != external) onChange(text)
+    }
+    DisposableEffect(field) {
+        onDispose { if (focused) commitInput() }
+    }
     val color = when {
         invalid -> C.error
         focused -> C.ink
@@ -50,6 +58,7 @@ internal fun DiaryInput(
         state = field,
         modifier = modifier.keepVisible(focused).onFocusChanged {
             if (it.isFocused != focused) {
+                if (!it.isFocused) commitInput()
                 focused = it.isFocused
                 focus(focused)
             }

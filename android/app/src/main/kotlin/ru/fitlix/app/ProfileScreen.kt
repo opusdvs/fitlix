@@ -158,7 +158,7 @@ internal fun ProfileScreen(state: AccountState, model: AccountViewModel) {
 @Composable
 private fun ConfirmDialog(state: AccountState, model: AccountViewModel) {
     val deleting = state.screen == Screen.Deletion
-    val pending = model.diary?.recorder?.pending == true
+    val pending = model.diary?.hasDraft == true
     val enabled = state.action == null
     Dialog(onDismissRequest = model::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Space.s16)) {

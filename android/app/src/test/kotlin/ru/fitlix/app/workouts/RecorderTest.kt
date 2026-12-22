@@ -14,6 +14,20 @@ class RecorderTest {
     private val bench = Exercise("1", "Жим", "strength", false, "chest")
     private val run = Exercise("2", "Бег", "cardio", false)
 
+    @Test fun restartRetainsExactInputBeforeDebounceAndDoesNotSubmitInvalidResults() = runTest {
+        val disk = MemoryDrafts()
+        val recorder = Recorder(first, this, { _, _ -> error("invalid input") }, {}, disk)
+        recorder.edit {
+            copy(blocks = listOf(EditableBlock("block", bench, listOf(Line("line", "62,", "8")))))
+        }
+        runCurrent()
+        val saved = checkNotNull(disk.read())
+        val next = Recorder(first, this, { _, _ -> error("invalid input") }, {}, disk, saved)
+        assertEquals("62,", next.state.value.draft.blocks.single().lines.single().first)
+        assertFalse(next.flush())
+        assertNotNull(disk.read())
+    }
+
     @Test fun queuedInputSurvivesEarlierResponseAndUsesNextVersion() = runTest {
         val gate = CompletableDeferred<Unit>()
         val sent = mutableListOf<Workout>()
@@ -34,6 +48,44 @@ class RecorderTest {
         assertEquals(listOf(1, 2), sent.map { it.version })
         assertEquals(2, sent.last().exercises.map { it.id }.distinct().size)
         assertFalse(recorder.pending)
+    }
+
+    @Test fun lostResponseIsVerifiedBeforeSubmittingOnlyTheRemainingSection() = runTest {
+        val disk = MemoryDrafts()
+        var remote = first
+        val saved = mutableListOf<Pair<Int, Boolean>>()
+        val recorder = Recorder(first, this, { data, details ->
+            saved.add(data.version to details)
+            remote = data.copy(version = data.version + 1)
+            if (details) throw java.io.IOException()
+            remote
+        }, {}, disk, active = { remote })
+        recorder.edit { copy(name = "Зал").add(bench) }
+        advanceUntilIdle()
+        assertNotNull(disk.read()?.sent)
+        recorder.retry()
+        advanceUntilIdle()
+        assertEquals(listOf(1 to true, 2 to false), saved)
+        assertEquals(1, remote.exercises.size)
+        assertNull(disk.read())
+    }
+
+    @Test fun restartDuringConflictRequiresConsentEvenAfterMoreEdits() = runTest {
+        val disk = MemoryDrafts()
+        val remote = first.copy(name = "Сервер", version = 2)
+        val local = DraftSnapshot(first, first.draft().copy(name = "Телефон"), null, false, false)
+        val sent = mutableListOf<Workout>()
+        val recorder = Recorder(remote, this, { data, _ -> sent.add(data); data.copy(version = 3) }, {}, disk, local)
+        recorder.edit { copy(name = "Общий вариант") }
+        advanceUntilIdle()
+        assertTrue(checkNotNull(disk.read()).conflict)
+        val reopened = Recorder(remote, this, { data, _ -> sent.add(data); data.copy(version = 3) }, {}, disk, disk.read())
+        assertFalse(reopened.flush())
+        assertTrue(sent.isEmpty())
+        reopened.resolve(usePhone = true)
+        advanceUntilIdle()
+        assertEquals(remote.copy(name = "Общий вариант"), sent.single())
+        assertNull(disk.read())
     }
 
     @Test fun immediateDispatchKeepsAnInFlightSaveAlive() = runTest(UnconfinedTestDispatcher()) {
@@ -107,6 +159,20 @@ class RecorderTest {
         assertTrue(recorder.pending)
         assertTrue(recorder.state.value.conflict)
         assertEquals(run, recorder.state.value.draft.blocks.single().exercise)
+    }
+
+    @Test fun conflictExposesBothVersionsAndRetainsUneditedServerDetails() = runTest {
+        val remote = first.copy(version = 2, name = "В браузере", notes = "Заметка")
+        val recorder = Recorder(first, this, { _, _ ->
+            throw ApiFailure(409, conflict = """{"code":"workout_conflict","workout":${kotlinx.serialization.json.Json.encodeToString(remote)}}""")
+        }, { fail() })
+        recorder.edit { add(bench) }
+        advanceUntilIdle()
+        val state = recorder.state.value
+        assertTrue(state.conflict)
+        assertEquals(remote, state.confirmed)
+        assertEquals("Заметка", state.draft.notes)
+        assertEquals(bench, state.draft.blocks.single().exercise)
     }
 
     @Test fun serverRenamingExerciseDoesNotCauseAnotherWrite() = runTest {

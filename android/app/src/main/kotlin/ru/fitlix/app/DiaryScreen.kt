@@ -22,6 +22,10 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val ui by diary.state.collectAsStateWithLifecycle()
     LaunchedEffect(diary) { diary.refresh() }
     BackHandler(ui.page != Page.Home) { diary.back() }
+    if (ui.restoring) {
+        RestoringWorkout()
+        return
+    }
     val record = ui.recorder
     key(ui.page) {
         when (ui.page) {
@@ -69,6 +73,7 @@ internal fun Heading(title: String, back: () -> Unit, label: String = "Закр�
 internal fun Feedback(diary: Diary) {
     val ui by diary.state.collectAsStateWithLifecycle()
     if (ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = C.ink, trackColor = C.soft)
+    ui.notice?.let { Text(it, color = C.secondary, style = T.label) }
     ui.error?.let {
         Text(it, color = C.error, style = T.label)
         if (ui.canRetry) LinkButton("Повторить", diary::retry, !ui.loading)

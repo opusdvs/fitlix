@@ -1,5 +1,6 @@
 package ru.fitlix.app.workouts
 
+import kotlinx.serialization.Serializable
 import ru.fitlix.app.exercises.Exercise
 import java.math.BigDecimal
 import java.util.UUID
@@ -20,6 +21,7 @@ private fun String.amount(): Int? {
 private fun String.positive() = takeIf { matches(whole) }?.toIntOrNull()?.takeIf { it > 0 }
 
 // Keep exact input (including incomplete decimals) separate from the last accepted numbers.
+@Serializable
 internal data class Line(
     val id: String = UUID.randomUUID().toString(),
     val first: String = "",
@@ -39,6 +41,7 @@ internal data class Line(
     fun cardio() = Cardio(first.positive(), second.amount(), done)
 }
 
+@Serializable
 internal data class EditableBlock(val id: String, val exercise: Exercise, val lines: List<Line>) {
     val cardio get() = exercise.isCardio
     val hasInput get() = lines.any { it.first.isNotEmpty() || it.second.isNotEmpty() }
@@ -48,6 +51,7 @@ internal data class EditableBlock(val id: String, val exercise: Exercise, val li
     fun replace(line: Line) = copy(lines = lines.map { if (it.id == line.id) line else it })
 }
 
+@Serializable
 internal data class Draft(val name: String, val date: String, val notes: String, val blocks: List<EditableBlock>) {
     val validName get() = name.codePointCount(0, name.length) <= 100 && !name.any(Char::isISOControl)
     val validNotes get() = notes.codePointCount(0, notes.length) <= 2000 && '\u0000' !in notes

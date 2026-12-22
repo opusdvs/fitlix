@@ -17,6 +17,9 @@ internal data class DiaryState(
     val page: Page = Page.Home,
     val overview: Overview? = null,
     val recorder: Recorder? = null,
+    val saved: DraftSnapshot? = null,
+    val restoring: Boolean = false,
+    val notice: String? = null,
     val catalog: Catalog = Catalog(false),
     val summary: Summary? = null,
     val loading: Boolean = false,
@@ -28,6 +31,7 @@ internal data class DiaryState(
 internal class Diary(
     private val service: DiaryService,
     parent: CoroutineScope,
+    private val store: WorkoutDraftStore? = null,
     private val authError: (Int) -> Unit,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
@@ -39,6 +43,7 @@ internal class Diary(
         set(value) { mutable.value = value }
     private val catalog get() = ui.catalog
     val recorder get() = ui.recorder
+    val hasDraft get() = ui.saved != null || recorder?.pending == true
     private var retryAction: (() -> Unit)? = null
 
     fun close() = scope.cancel()
@@ -46,7 +51,7 @@ internal class Diary(
 
     private fun request(repeat: (() -> Unit)?, work: suspend () -> Unit) {
         if (ui.loading) return
-        ui = ui.copy(loading = true, error = null, canRetry = false)
+        ui = ui.copy(loading = true, error = null, notice = null, canRetry = false)
         retryAction = repeat
         scope.launch {
             try {
@@ -64,28 +69,61 @@ internal class Diary(
                 }
                 ui = ui.copy(error = message)
             } finally {
-                ui = ui.copy(loading = false, canRetry = retryAction != null)
+                ui = ui.copy(loading = false, restoring = false, canRetry = retryAction != null)
             }
         }
     }
 
-    private fun replace(workout: Workout?) {
+    private fun replace(workout: Workout?, saved: DraftSnapshot? = null) {
         editorScope?.cancel()
         val next = workout?.let {
             val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
             editorScope = child
-            Recorder(it, child, service::update, authError)
+            Recorder(it, child, service::update, authError, store, saved, service::active, ::closed)
         }
-        ui = ui.copy(recorder = next)
+        ui = ui.copy(recorder = next, saved = null)
+    }
+
+    suspend fun clearDraft() {
+        try {
+            store?.write(null)
+        } catch (_: IOException) {
+            ui = ui.copy(error = "Не удалось удалить черновик с телефона.")
+        }
+    }
+
+    private fun closed() {
+        replace(null)
+        ui = ui.copy(page = Page.Home, overview = null, catalog = Catalog(false),
+            notice = "Тренировка больше не активна. Черновик удалён.")
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            clearDraft()
+            try {
+                ui = ui.copy(overview = service.overview(LocalDate.now()))
+            } catch (e: IOException) {
+                if (e is ApiFailure && (e.status == 401 || e.status == 403)) authError(e.status)
+                retryAction = ::home
+                ui = ui.copy(error = "Не удалось обновить дневник.", canRetry = true)
+            }
+        }
     }
 
     fun home() {
         if (ui.loading) return
+        recorder?.leave()
         ui = ui.copy(page = Page.Home, summary = null, catalog = Catalog(false))
         request(::home) {
             val record = recorder
             if (record != null && record.state.value.failure == null) record.flush()
+            if (record != null && recorder !== record) return@request
             if (record?.pending == false) replace(null)
+            if (recorder == null && store != null) {
+                try {
+                    ui = ui.copy(saved = store.read())
+                } catch (_: IOException) {
+                    ui = ui.copy(notice = "Не удалось прочитать черновик на телефоне.")
+                }
+            }
             ui = ui.copy(overview = service.overview(LocalDate.now()))
         }
     }
@@ -94,14 +132,14 @@ internal class Diary(
         if (ui.loading || ui.error != null) return
         when (ui.page) {
             Page.Home -> home()
-            Page.Workout -> if (recorder?.pending == false) resume()
+            Page.Workout -> resume()
             Page.Catalog -> if (catalog.form == null) loadCatalog()
             Page.Summary -> Unit
         }
     }
 
     fun start(plan: Entry? = null) {
-        if (recorder != null) return resume()
+        if (recorder != null || hasDraft) return resume()
         request({ start(plan) }) {
             val now = OffsetDateTime.now()
             if (plan != null && ui.overview?.date != now.toLocalDate().toString()) {
@@ -125,21 +163,35 @@ internal class Diary(
         }
     }
 
-    fun resume(discard: Boolean = false) {
+    fun resume() {
         if (ui.loading) return
-        if (!discard && recorder?.pending == true) {
-            ui = ui.copy(page = Page.Workout)
-            return
-        }
-        request({ resume(discard) }) {
-            val active = service.active()
-            replace(active)
-            if (active == null) {
+        recorder?.leave()
+        ui = ui.copy(restoring = hasDraft)
+        request(::resume) {
+            val active = try {
+                service.active()
+            } catch (e: IOException) {
+                val current = recorder
+                if (current == null || e is ApiFailure && e.status != 503) throw e
+                // Back within the verified session must not strand an offline editor on Home.
+                current.offline()
+                ui = ui.copy(page = Page.Workout)
+                return@request
+            }
+            val saved = recorder?.state?.value?.snapshot() ?: ui.saved
+            if (saved != null && saved.confirmed.id != active?.id) {
+                closed()
+            } else if (active == null) {
+                replace(null)
                 ui = ui.copy(page = Page.Home)
                 retryAction = ::home
                 ui = ui.copy(overview = service.overview(LocalDate.now()))
                 ui = ui.copy(error = "Активной тренировки больше нет.")
-            } else ui = ui.copy(page = Page.Workout)
+            } else {
+                replace(active, saved)
+                ui = ui.copy(page = Page.Workout)
+                if (saved != null) recorder?.schedule()
+            }
         }
     }
 
@@ -151,6 +203,7 @@ internal class Diary(
 
     fun end(cancel: Boolean) {
         val record = recorder ?: return
+        if (record.state.value.conflict) return
         request(null) {
             val id = record.state.value.confirmed.id
             try {
@@ -161,12 +214,13 @@ internal class Diary(
                 }
             } catch (e: ApiFailure) {
                 if (e.status == 409 || e.status == 404) {
-                    record.conflict()
+                    record.rejected(e)
                     return@request
                 }
                 throw e
             }
             replace(null)
+            clearDraft()
             ui = ui.copy(overview = null)
             if (cancel) {
                 ui = ui.copy(page = Page.Home)

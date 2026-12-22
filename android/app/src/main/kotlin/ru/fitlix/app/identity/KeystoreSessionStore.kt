@@ -17,28 +17,45 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import ru.fitlix.app.BuildConfig
 
-internal class KeystoreSessionStore(context: Context, private val alias: String = "fitlix-session") : SessionStore {
-    private val file = AtomicFile(File(context.noBackupFilesDir, alias))
+internal class KeystoreSessionStore(context: Context, alias: String = "fitlix-session") : SessionStore {
+    private val file = EncryptedFile(context, alias, BuildConfig.ORIGIN, alias)
+
+    override fun read(): SessionCookie? {
+        val plain = file.read() ?: return null
+        if (plain.size <= Long.SIZE_BYTES) return null
+        return SessionCookie(plain.decodeToString(Long.SIZE_BYTES), ByteBuffer.wrap(plain).long)
+    }
+
+    override fun write(cookie: SessionCookie?) = file.write(cookie?.let {
+        val value = it.value.toByteArray()
+        ByteBuffer.allocate(Long.SIZE_BYTES + value.size).putLong(it.expiresAt).put(value).array()
+    })
+}
+
+internal class EncryptedFile(context: Context, name: String, private val binding: String, private val alias: String) {
+    private val file = AtomicFile(File(context.noBackupFilesDir, name))
     private val keystore get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    override fun read(): SessionCookie? = access {
-        if (!file.baseFile.exists()) return@access null
-        val bytes = file.readFully()
+    fun read(): ByteArray? = access {
+        val bytes = try {
+            file.readFully()
+        } catch (_: java.io.FileNotFoundException) {
+            return@access null
+        }
         val key = keystore.getKey(alias, null) as? SecretKey
-        if (key == null || bytes.size <= IV_SIZE + Long.SIZE_BYTES + 16) return@access discard()
+        if (key == null || bytes.size <= IV_SIZE + 16) return@access discard()
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, IV_SIZE))
-        cipher.updateAAD(BuildConfig.ORIGIN.toByteArray())
-        val plain = try {
+        cipher.updateAAD(binding.toByteArray())
+        try {
             cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE)
         } catch (_: AEADBadTagException) {
             return@access discard()
         }
-        SessionCookie(plain.decodeToString(Long.SIZE_BYTES), ByteBuffer.wrap(plain).long)
     }
 
-    override fun write(cookie: SessionCookie?) {
-        if (cookie == null) {
+    fun write(plain: ByteArray?) {
+        if (plain == null) {
             discard()
             return
         }
@@ -46,10 +63,8 @@ internal class KeystoreSessionStore(context: Context, private val alias: String 
             val key = keystore.getKey(alias, null) as? SecretKey ?: generateKey()
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, key)
-            cipher.updateAAD(BuildConfig.ORIGIN.toByteArray())
-            val value = cookie.value.toByteArray()
-            val plain = ByteBuffer.allocate(Long.SIZE_BYTES + value.size).putLong(cookie.expiresAt).put(value)
-            val encrypted = cipher.iv + cipher.doFinal(plain.array())
+            cipher.updateAAD(binding.toByteArray())
+            val encrypted = cipher.iv + cipher.doFinal(plain)
             val out = file.startWrite()
             try {
                 out.write(encrypted)
@@ -61,7 +76,7 @@ internal class KeystoreSessionStore(context: Context, private val alias: String 
         }
     }
 
-    private fun discard(): SessionCookie? {
+    private fun discard(): ByteArray? {
         file.delete()
         return null
     }

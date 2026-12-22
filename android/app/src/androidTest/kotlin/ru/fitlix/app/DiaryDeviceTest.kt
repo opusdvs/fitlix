@@ -3,6 +3,7 @@ package ru.fitlix.app
 import android.media.MediaMetadataRetriever
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.runtime.mutableStateOf
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
@@ -52,6 +53,64 @@ class DiaryDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    @Test fun systemBackAndReopeningKeepIncompleteWeightAndSetIdentity() {
+        val service = TestDiary()
+        val base = runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", null, 10))),
+            )), false)
+        }
+        val disk = object : WorkoutDraftStore {
+            var saved: DraftSnapshot? = null
+            override suspend fun read() = saved
+            override suspend fun write(snapshot: DraftSnapshot?) { saved = snapshot }
+        }
+        fun fresh() = Diary(service, scope, disk) { fail() }
+        val diary = mutableStateOf(fresh())
+        compose.setContent { FitlixTheme { DiaryScreen(diary.value, {}, "A") } }
+        tap("Продолжить тренировку")
+        val field = compose.onNodeWithContentDescription("Приседания, Кг, 1")
+        field.performScrollTo().performTextReplacement("62,")
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals("62,", disk.saved?.draft?.blocks?.single()?.lines?.single()?.first)
+            diary.value.close()
+            diary.value = fresh()
+        }
+        tap("Продолжить тренировку")
+        compose.onNodeWithText("Тренировка восстановлена").assertExists()
+        field.assertTextEquals("62,")
+        compose.runOnIdle {
+            assertEquals("set", diary.value.recorder!!.state.value.draft.blocks.single().lines.single().id)
+            assertEquals(base.version, diary.value.recorder!!.state.value.confirmed.version)
+        }
+    }
+
+    @Test fun conflictCanBeDismissedAndResolvedWithoutOverwritingServer() {
+        val service = TestDiary()
+        val base = runBlocking { service.start(null, null, 0) }
+        runBlocking { service.update(base.copy(notes = "Из браузера"), true) }
+        val disk = object : WorkoutDraftStore {
+            var saved: DraftSnapshot? = DraftSnapshot(base, base.draft().copy(notes = "Из зала"), null, false, false)
+            override suspend fun read() = saved
+            override suspend fun write(snapshot: DraftSnapshot?) { saved = snapshot }
+        }
+        val diary = Diary(service, scope, disk) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        tap("Сверить изменения")
+        compose.onNode(hasText("Из браузера") and hasAnyAncestor(isDialog())).assertExists()
+        tap("Вернуться к тренировке")
+        tap("Сверить изменения")
+        tap("Загрузить из аккаунта")
+        compose.waitForIdle()
+        assertNull(disk.saved)
+        assertEquals("Из браузера", diary.recorder!!.state.value.draft.notes)
+        assertEquals(2, runBlocking { service.active() }!!.version)
     }
 
     @Test fun startRecordResumeAndFinish() {
