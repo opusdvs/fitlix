@@ -51,7 +51,7 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
             ui.error != null -> DiaryCard {
                 Text(ui.error, color = C.error, style = T.label)
                 if (ui.locked) LinkButton("Обновить календарь", diary::back, true)
-                else LinkButton("Повторить", calendar::refresh, true)
+                else LinkButton("Повторить", diary::refresh, true)
             }
             plan == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
             plan.exercises.isEmpty() -> Text("Пока без упражнений", style = T.label)

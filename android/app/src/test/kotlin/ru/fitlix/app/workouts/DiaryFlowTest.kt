@@ -12,6 +12,68 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun calendarTracksRemoteStartsAndFinishesAndKeepsTheSelectedDayAfterResume() = runTest {
+        val date = LocalDate.now().minusMonths(2)
+        val server = RecoveryService().apply { remote = null }
+        val diary = Diary(server, backgroundScope) { fail() }
+        diary.home()
+        testScheduler.runCurrent()
+        server.remote = server.first
+        diary.openCalendar(date)
+        testScheduler.runCurrent()
+        assertTrue(diary.state.value.running)
+        diary.start()
+        testScheduler.runCurrent()
+        assertEquals(Page.Workout, diary.state.value.page)
+        diary.back()
+        testScheduler.runCurrent()
+        server.remote = null
+        diary.refresh()
+        testScheduler.runCurrent()
+        assertFalse(diary.state.value.running)
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertEquals(date, diary.calendar.selected)
+
+        server.remote = server.first.copy(id = "8")
+        diary.refresh()
+        testScheduler.runCurrent()
+        assertTrue(diary.state.value.running)
+        assertEquals("8", diary.state.value.overview?.activeWorkout?.id)
+        assertEquals(date, diary.calendar.selected)
+        server.remote = null
+        diary.resume()
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertEquals(date, diary.calendar.selected)
+        assertFalse(diary.state.value.running)
+    }
+
+    @Test fun calendarRefreshKeepsWorkoutDraftAndOpenPlanWhenTheServerNoLongerHasTheWorkout() = runTest {
+        val date = LocalDate.now().plusMonths(1)
+        val server = RecoveryService()
+        val disk = MemoryDrafts()
+        val diary = Diary(server, backgroundScope, disk) { fail() }
+        diary.openCalendar(date)
+        testScheduler.runCurrent()
+        diary.resume()
+        testScheduler.runCurrent()
+        server.offline = true
+        diary.recorder!!.edit { copy(notes = "С телефона") }
+        diary.back()
+        testScheduler.runCurrent()
+        server.offline = false
+        server.remote = null
+        diary.calendar.create()
+        diary.calendar.edit { copy(name = "На будущее") }
+        diary.refresh()
+        testScheduler.runCurrent()
+        assertNull(diary.state.value.overview?.activeWorkout)
+        assertTrue(diary.state.value.running)
+        assertEquals("С телефона", disk.read()?.draft?.notes)
+        assertEquals("На будущее", diary.calendar.state.value.form?.draft?.name)
+        assertEquals(date, diary.calendar.selected)
+    }
+
     @Test fun leavingStartedPlanDetailsReopensTheDayAndCancelRestoresOriginalDate() = runTest {
         val past = LocalDate.now().minusMonths(1)
         val server = RecoveryService().apply { remote = null }
@@ -198,6 +260,8 @@ class DiaryFlowTest {
         diary.confirmRepeat()
         testScheduler.runCurrent()
         assertTrue(diary.state.value.startIssue?.active == true)
+        assertTrue(diary.state.value.running)
+        assertEquals(existing.first.id, diary.state.value.overview?.activeWorkout?.id)
         assertFalse(diary.state.value.canRetry)
         assertNull(diary.state.value.repeat)
         diary.resume()

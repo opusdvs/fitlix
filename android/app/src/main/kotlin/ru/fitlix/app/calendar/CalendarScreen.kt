@@ -44,7 +44,7 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
             when {
                 ui.error != null -> DiaryCard {
                     Text(checkNotNull(ui.error), style = T.section, color = C.error)
-                    FitlixButton("Повторить", calendar::refresh, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+                    FitlixButton("Повторить", diary::refresh, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
                 }
                 month == null -> DiaryCard {
                     Text("Загружаем календарь…", style = T.label)

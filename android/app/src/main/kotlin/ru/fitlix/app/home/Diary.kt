@@ -77,12 +77,14 @@ internal class Diary(
     val recorder get() = ui.recorder
     val hasDraft get() = ui.draftUnreadable || ui.saved != null || recorder?.pending == true
     private var retryAction: (() -> Unit)? = null
+    private var overviewRead: Job? = null
 
     fun close() = scope.cancel()
     fun retry() = retryAction?.invoke()
 
     private fun request(repeat: (() -> Unit)?, work: suspend () -> Unit) {
         if (ui.loading) return
+        overviewRead?.cancel()
         ui = ui.copy(loading = true, error = null, notice = null, canRetry = false)
         retryAction = repeat
         scope.launch {
@@ -177,6 +179,28 @@ internal class Diary(
         path.clear()
         ui = ui.copy(page = Page.Calendar, summary = null, catalog = Catalog(false))
         calendar.open(date)
+        refreshRunning()
+    }
+
+    // A background overview must not replace the visible form, feedback or retry action.
+    private fun refreshRunning() {
+        overviewRead?.cancel()
+        val page = ui.page
+        overviewRead = scope.launch {
+            try {
+                val latest = service.overview(LocalDate.now())
+                ensureActive()
+                if (ui.page != page) return@launch
+                val current = recorder?.state?.value
+                if (current != null && !current.pending && current.confirmed.id != latest.activeWorkout?.id) {
+                    replace(null)
+                }
+                ui = ui.copy(overview = latest)
+            } catch (e: IOException) {
+                ensureActive()
+                if (e is ApiFailure && (e.status == 401 || e.status == 403)) authError(e.status)
+            }
+        }
     }
 
     private fun clearFeedback() {
@@ -215,6 +239,7 @@ internal class Diary(
     }
 
     fun refresh() {
+        if (ui.page == Page.Calendar && !ui.loading) refreshRunning()
         if (ui.loading || ui.error != null || ui.repeat != null || ui.startIssue != null) return
         when (ui.page) {
             Page.Home -> home()
@@ -258,6 +283,7 @@ internal class Diary(
     private fun startIssue(issue: StartIssue) {
         retryAction = null
         ui = ui.copy(repeat = null, startIssue = issue, canRetry = false, error = null)
+        if (issue.active) refreshRunning()
     }
 
     fun startDate(date: LocalDate) {
@@ -304,9 +330,15 @@ internal class Diary(
                 closed()
             } else if (active == null) {
                 replace(null)
-                ui = ui.copy(page = Page.Home)
-                retryAction = ::home
-                ui = ui.copy(overview = service.overview(LocalDate.now()))
+                if (ui.page == Page.Calendar) {
+                    ui = ui.copy(overview = ui.overview?.copy(activeWorkout = null))
+                    calendar.refresh()
+                    refreshRunning()
+                } else {
+                    ui = ui.copy(page = Page.Home)
+                    retryAction = ::home
+                    ui = ui.copy(overview = service.overview(LocalDate.now()))
+                }
                 ui = ui.copy(error = "Активной тренировки больше нет.")
             } else {
                 replace(active, saved)
@@ -399,8 +431,11 @@ internal class Diary(
         }
         ui = ui.copy(page = previous.page)
         if (record != null && record.state.value.failure == null) {
-            request(null) { record.flush() }
-        }
+            request(null) {
+                record.flush()
+                if (ui.page == Page.Calendar) refreshRunning()
+            }
+        } else if (previous.page == Page.Calendar) refreshRunning()
     }
 
     fun openPlanCatalog() {
@@ -410,6 +445,7 @@ internal class Diary(
     private fun closePicker() {
         val page = if (pickingPlan) Page.Calendar else Page.Workout
         ui = ui.copy(catalog = Catalog(false), error = null, page = page)
+        if (page == Page.Calendar) refreshRunning()
     }
 
     fun openCatalog(picking: Boolean) {
