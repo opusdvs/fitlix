@@ -5,8 +5,10 @@ import ru.fitlix.app.exercises.Exercise
 import java.math.BigDecimal
 import java.util.UUID
 
-internal fun formatAmount(value: Int?): String =
-    value?.let { BigDecimal.valueOf(it.toLong(), 3).stripTrailingZeros().toPlainString().replace('.', ',') }.orEmpty()
+internal fun formatAmount(value: Int?): String = value?.let { formatAmount(it.toLong()) }.orEmpty()
+
+internal fun formatAmount(value: Long): String =
+    BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString().replace('.', ',')
 
 private val decimal = Regex("[0-9]+([.,][0-9]{1,3})?")
 private val whole = Regex("[0-9]+")

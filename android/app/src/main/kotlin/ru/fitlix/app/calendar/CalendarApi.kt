@@ -25,7 +25,7 @@ internal data class CalendarWorkout(
 
 @Serializable internal data class Goal(val setCount: Int, val durationMinutes: Int?)
 @Serializable internal data class DayResult(
-    val exerciseCount: Int, val setCount: Int, val durationMinutes: Int, val distanceMeters: Int?,
+    val exerciseCount: Int, val setCount: Int, val durationMinutes: Long, val distanceMeters: Long?,
 )
 
 @Serializable private class PlanConflict(val plan: WorkoutPlan)

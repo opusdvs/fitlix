@@ -32,7 +32,9 @@ internal fun count(n: Int, one: String, few: String, many: String): String {
     return "$n $word"
 }
 
-internal fun cardioText(minutes: Int?, meters: Int?) = listOfNotNull(
+internal fun cardioText(minutes: Int?, meters: Int?) = cardioText(minutes?.toLong(), meters?.toLong())
+
+internal fun cardioText(minutes: Long?, meters: Long?) = listOfNotNull(
     minutes?.let { "$it мин" }, meters?.let { "${formatAmount(it)} км" },
 ).joinToString(" · ")
 

@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import ru.fitlix.app.home.cardioText
 import ru.fitlix.app.identity.*
 import ru.fitlix.app.workouts.DiaryApi
 import java.time.LocalDate
@@ -49,6 +50,16 @@ class CalendarTest {
         assertEquals(listOf("5", "6"), entries.map { it.id })
         assertEquals(20, entries.first().goals.single().durationMinutes)
         assertEquals(3, entries.last().result?.setCount)
+    }
+
+    @Test fun calendarDisplaysCardioTotalsLargerThanASingleResult() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(month.replace(
+            """"setCount":3,"durationMinutes":11,"distanceMeters":null""",
+            """"setCount":0,"durationMinutes":3000000000,"distanceMeters":4000000123""",
+        )))
+        val data = api.month(YearMonth.of(2026, 12))
+        val result = data.days.single().workouts.last().result!!
+        assertEquals("3000000000 мин · 4000000,123 км", cardioText(result.durationMinutes, result.distanceMeters))
     }
 
     private val runId = "f31f6761-4adf-4078-a782-a11699a64c64"
