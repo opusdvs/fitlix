@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../android"
 
+export PATH="${ANDROID_HOME:?Android SDK required}/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 image="system-images;android-${1:?API level required};default;x86_64"
 sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' platform-tools emulator "$image"
 echo no | avdmanager create avd --name fitlix --package "$image"

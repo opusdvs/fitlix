@@ -52,7 +52,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - run: sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Build, test and lint Android
         working-directory: android
         run: ./gradlew assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest lintDebug lintRelease --continue
