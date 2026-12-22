@@ -21,7 +21,8 @@ internal fun PlanBlock(
     calendar: CalendarController, block: EditableBlock, index: Int, blockCount: Int, enabled: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
-    var remove by remember { mutableStateOf<String?>(null) }
+    var removeExercise by remember { mutableStateOf(false) }
+    var removeSet by remember { mutableStateOf<String?>(null) }
     val item = block.exercise
     val cardio = block.cardio
     val left = when {
@@ -31,10 +32,13 @@ internal fun PlanBlock(
     }
     val right = if (cardio) "Дистанция, км" else "Повторения"
     fun update(edit: (EditableBlock) -> EditableBlock) = calendar.edit { change(block.id, edit) }
-    fun drop(id: String) {
-        if (id == block.id) calendar.edit { copy(blocks = blocks.filterNot { it.id == block.id }) }
-        else update { current -> current.copy(lines = current.lines.filterNot { it.id == id }) }
-        remove = null
+    fun dropExercise() {
+        calendar.edit { copy(blocks = blocks.filterNot { it.id == block.id }) }
+        removeExercise = false
+    }
+    fun dropSet(id: String) {
+        update { current -> current.copy(lines = current.lines.filterNot { it.id == id }) }
+        removeSet = null
     }
     DiaryCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -61,7 +65,7 @@ internal fun PlanBlock(
                     }
                     DropdownMenuItem({ Text("Убрать упражнение", color = C.error) }, {
                         menu = false
-                        if (block.hasInput) remove = block.id else drop(block.id)
+                        if (block.hasInput) removeExercise = true else dropExercise()
                     })
                 }
             }
@@ -95,7 +99,7 @@ internal fun PlanBlock(
                     }
                     if (!cardio) IconButton(
                         onClick = {
-                            if (line.first.isEmpty() && line.second.isEmpty()) drop(line.id) else remove = line.id
+                            if (line.first.isEmpty() && line.second.isEmpty()) dropSet(line.id) else removeSet = line.id
                         },
                         modifier = Modifier.size(44.dp).semantics { contentDescription = "Удалить подход $n" },
                         enabled = enabled,
@@ -113,8 +117,12 @@ internal fun PlanBlock(
         }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
         else Text("Обе цели можно оставить пустыми.", style = T.small, color = C.secondary)
     }
-    remove?.let { id ->
-        Confirm(if (id == block.id) "Убрать упражнение?" else "Удалить подход?",
-            "Заполненные цели будут потеряны.", "Удалить", { remove = null }) { drop(id) }
+    if (removeExercise) {
+        Confirm("Убрать упражнение?", "Заполненные цели будут потеряны.", "Удалить",
+            { removeExercise = false }, ::dropExercise)
+    }
+    removeSet?.let { id ->
+        Confirm("Удалить подход?", "Заполненные цели будут потеряны.", "Удалить",
+            { removeSet = null }) { dropSet(id) }
     }
 }

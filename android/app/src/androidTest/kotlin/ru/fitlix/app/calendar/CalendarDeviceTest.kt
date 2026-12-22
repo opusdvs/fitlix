@@ -11,6 +11,7 @@ import ru.fitlix.app.TestDiary
 import ru.fitlix.app.home.Diary
 import ru.fitlix.app.home.displayDate
 import ru.fitlix.app.ui.theme.FitlixTheme
+import ru.fitlix.app.workouts.Lift
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -23,6 +24,27 @@ class CalendarDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    @Test fun removingASetWhoseIdMatchesTheExercisePreservesTheOtherGoals() {
+        val date = LocalDate.now().plusDays(2)
+        val blockId = "f31f6761-4adf-4078-a782-a11699a64c65"
+        val sets = listOf(Lift(blockId, null, null), Lift("f31f6761-4adf-4078-a782-a11699a64c66", 62500, 8))
+        val service = object : TestDiary() {
+            override suspend fun plan(id: String) = WorkoutPlan(id, 1, "Ноги", date.toString(), "",
+                listOf(PlanExercise(blockId, "1", "Приседания", false, sets = sets)))
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle {
+            diary.openCalendar(date)
+            diary.calendar.view(CalendarWorkout("5", "planned", 1, "Ноги"), PlanAction.Edit)
+        }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        val remove = compose.onNodeWithContentDescription("Удалить подход 1")
+        remove.performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Приседания, Вес, кг, 1").assertTextEquals("62,5")
+        compose.onNodeWithContentDescription("Приседания, Повторения, 1").assertTextEquals("8")
+        compose.onNodeWithContentDescription("Удалить подход 2").assertDoesNotExist()
     }
 
     @Test fun savingFromThePickerReturnsToTheSelectedDayWithItsGoals() {
