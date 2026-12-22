@@ -6,6 +6,10 @@ Fitlix — дневник тренировок для самостоятельн
 
 ## Локальный запуск
 
+Android-клиент [собирается и тестируется отдельно](android/README.md). На телефоне уже можно [войти по коду из письма](android/README.md#вход-через-локальный-go-api), управлять профилем и [вести дневник тренировок](android/README.md#дневник-тренировок). У браузера и приложения отдельные сессии. Подписанный APK опубликуем в [GitHub Releases](https://github.com/opusdvs/fitlix/releases) при выпуске v0.1.0.
+
+### Веб-клиент и API
+
 Понадобятся [Docker Engine 25 или новее](https://docs.docker.com/reference/dockerfile/#healthcheck) и Docker Compose с поддержкой [Watch](https://docs.docker.com/compose/how-tos/file-watch/). Go, Node.js, pnpm и PostgreSQL запускаются в контейнерах. Команда запуска работает из корня репозитория.
 
 ```bash

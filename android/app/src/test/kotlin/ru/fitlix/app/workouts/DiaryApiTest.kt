@@ -1,0 +1,69 @@
+package ru.fitlix.app.workouts
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.*
+import org.junit.Test
+import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.identity.*
+
+class DiaryApiTest {
+    private val token = "x".repeat(43)
+    private val active = """{"id":"7","version":4,"status":"active","date":"2026-12-22","name":"Зал","notes":"","startedAt":"2026-12-22T12:00:00+03:00","exercises":[]}"""
+
+    private fun withDiary(test: suspend (MockWebServer, DiaryApi) -> Unit) {
+        MockWebServer().use { server ->
+            val origin = server.url("/").toString().trimEnd('/')
+            val store = object : SessionStore {
+                var value: SessionCookie? = SessionCookie("abc", Long.MAX_VALUE)
+                override fun read() = value
+                override fun write(cookie: SessionCookie?) { value = cookie }
+            }
+            val session = SessionRepository(IdentityApi(origin), store)
+            val api = DiaryApi(session, "1")
+            server.enqueue(MockResponse().setBody("""{"userId":"1","email":"a@example.com","name":null,"csrfToken":"$token"}"""))
+            runBlocking {
+                session.restore()
+                server.takeRequest()
+                test(server, api)
+            }
+        }
+    }
+
+    @Test fun startFromPlanUsesCurrentSessionAndOpensExistingWorkout() = withDiary { server, api ->
+        val origin = server.url("/").toString().trimEnd('/')
+        server.enqueue(MockResponse().setBody(active))
+        assertEquals(4, api.start("7", 3, 180).version)
+        val sent = server.takeRequest()
+        assertEquals("POST /api/v1/workouts/7/plan/start HTTP/1.1", sent.requestLine)
+        assertEquals(origin, sent.getHeader("Origin"))
+        assertEquals("__Host-fitlix_session=abc", sent.getHeader("Cookie"))
+        assertEquals(token, sent.getHeader("X-CSRF-Token"))
+        assertEquals("""{"version":3,"utcOffsetMinutes":180}""", sent.body.readUtf8())
+    }
+
+    @Test fun saveMixedWorkoutSendsClearedFieldsAndUncheckedResults() = withDiary { server, api ->
+        server.enqueue(MockResponse().setBody(active))
+        val workout = checkNotNull(api.active())
+        val read = server.takeRequest()
+        assertEquals("GET /api/v1/workouts/active HTTP/1.1", read.requestLine)
+        assertEquals("__Host-fitlix_session=abc", read.getHeader("Cookie"))
+        assertNull(read.getHeader("X-CSRF-Token"))
+        val blocks = listOf(
+            Block("a", Exercise("1", "Приседания", "strength", false), listOf(Lift("s", null, 8))),
+            Block("b", Exercise("2", "Бег", "cardio", false), emptyList(), Cardio(20, null, true)),
+        )
+        server.enqueue(MockResponse().setBody(active))
+        api.update(workout.copy(exercises = blocks), details = false)
+        val sent = server.takeRequest()
+        assertEquals("PUT /api/v1/workouts/7/exercises HTTP/1.1", sent.requestLine)
+        assertEquals(token, sent.getHeader("X-CSRF-Token"))
+        val expected = """{"version":4,"exercises":[
+            {"id":"a","exerciseId":"1","sets":[{"id":"s","weightGrams":null,"reps":8,"completed":false}]},
+            {"id":"b","exerciseId":"2","cardio":{"durationMinutes":20,"distanceMeters":null,"completed":true}}
+        ]}"""
+        assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement(sent.body.readUtf8()))
+    }
+}
