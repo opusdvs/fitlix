@@ -29,6 +29,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("ci", self.jobs["publish"]["needs"])
         self.assertIn("publish", self.jobs["deploy"]["needs"])
 
+    def test_android_build_and_both_emulators_are_required(self):
+        for name in ("android", "android-emulator"):
+            self.assertIn(name, self.jobs["ci"]["needs"])
+            self.assertNotIn("continue-on-error", self.jobs[name])
+            self.assertNotIn("if", self.jobs[name])
+        matrix = self.jobs["android-emulator"]["strategy"]["matrix"]
+        self.assertCountEqual(matrix["api"], ["26", "37.0"])
+
     def test_required_check_rejects_non_success(self):
         gate = self.jobs["ci"]
         self.assertEqual(set(gate["needs"]), set(self.jobs) - {"ci", "publish", "deploy"})
