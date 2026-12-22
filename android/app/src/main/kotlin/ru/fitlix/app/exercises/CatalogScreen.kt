@@ -72,7 +72,7 @@ internal fun CatalogScreen(diary: Diary) {
                     Text("Измените запрос или создайте упражнение с этим названием.", style = T.body)
                 }
             } else DiaryCard {
-                val blocks = if (diary.pickingPlan) diary.calendar.state.value.form?.draft?.blocks else recording?.draft?.blocks
+                val blocks = if (diary.pickingPlan) diary.calendar.state.collectAsStateWithLifecycle().value.form?.draft?.blocks else recording?.draft?.blocks
                 val counts = blocks?.groupingBy { it.exercise.id }?.eachCount()
                 list.forEachIndexed { index, item ->
                     key(item.id) {
