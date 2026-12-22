@@ -13,6 +13,8 @@ internal interface DiaryService {
     suspend fun overview(date: LocalDate): Overview
     suspend fun active(): Workout?
     suspend fun start(planId: String?, version: Int?, offset: Int): Workout
+    suspend fun startDate(date: LocalDate, offset: Int): Workout
+    suspend fun repeat(id: String, version: Int, offset: Int): Workout
     suspend fun catalog(): List<Exercise>
     suspend fun saveExercise(id: String?, name: String, group: String?): Exercise
     suspend fun archive(id: String)
@@ -44,6 +46,22 @@ internal class DiaryApi(private val session: SessionRepository, private val owne
         if (planId == null) "workouts" else "workouts/$planId/plan/start", "POST",
         buildJsonObject {
             if (planId != null) put("version", requireNotNull(version))
+            put("utcOffsetMinutes", offset)
+        }, alternate = 201,
+    )
+
+    override suspend fun startDate(date: LocalDate, offset: Int): Workout = fetch(
+        "workouts", "POST",
+        buildJsonObject {
+            put("date", date.toString())
+            put("utcOffsetMinutes", offset)
+        }, alternate = 201,
+    )
+
+    override suspend fun repeat(id: String, version: Int, offset: Int): Workout = fetch(
+        "workouts/$id/repeat", "POST",
+        buildJsonObject {
+            put("version", version)
             put("utcOffsetMinutes", offset)
         }, alternate = 201,
     )

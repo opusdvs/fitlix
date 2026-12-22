@@ -24,6 +24,8 @@ internal class TestDiary : DiaryService {
     override suspend fun active() = current
     override suspend fun start(planId: String?, version: Int?, offset: Int) =
         Workout("1", 1, "Зал", today, "", today+"T12:00:00Z", emptyList()).also { current = it }
+    override suspend fun startDate(date: LocalDate, offset: Int): Workout = error("unexpected")
+    override suspend fun repeat(id: String, version: Int, offset: Int): Workout = error("unexpected")
     override suspend fun catalog() = listOf(Exercise("1", "Приседания", "strength", false, "legs"))
     override suspend fun update(workout: Workout, details: Boolean): Workout {
         check(workout.version == current?.version)

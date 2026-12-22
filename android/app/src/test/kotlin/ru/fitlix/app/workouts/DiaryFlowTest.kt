@@ -30,6 +30,8 @@ class DiaryFlowTest {
             override suspend fun complete(workout: Workout): Unit = error("unexpected")
             override suspend fun update(workout: Workout, details: Boolean): Workout = error("unexpected")
             override suspend fun active(): Workout? = error("unexpected")
+            override suspend fun startDate(date: LocalDate, offset: Int): Workout = error("unexpected")
+            override suspend fun repeat(id: String, version: Int, offset: Int): Workout = error("unexpected")
             override suspend fun catalog(): List<Exercise> = error("unexpected")
             override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
             override suspend fun archive(id: String): Unit = error("unexpected")

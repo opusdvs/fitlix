@@ -15,14 +15,17 @@ internal data class Workout(
     val sourcePlan: Plan? = null,
     val planGoals: List<Hint> = emptyList(),
     val previousResults: List<Hint> = emptyList(),
+    val sourceWorkout: SourceWorkout? = null,
 )
 
+@Serializable internal data class SourceWorkout(val id: String, val version: Int, val date: String)
 @Serializable internal data class Plan(val name: String, val date: String)
 
 @Serializable
 internal data class Hint(
     val id: String? = null,
     val blockId: String? = null,
+    val date: String? = null,
     val sets: List<Lift> = emptyList(),
     val cardio: Cardio? = null,
 )
