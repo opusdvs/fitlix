@@ -84,14 +84,13 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
     val valid = draft.validDetails && draft.validResults
     val enabled = !ui.locked
     var deleting by remember { mutableStateOf(false) }
-    var moving by remember(form.requestId) { mutableStateOf(ui.action == PlanAction.Move) }
     @OptIn(ExperimentalLayoutApi::class) val typing = WindowInsets.isImeVisible
 
     FitlixScaffold(statusBarColor = C.hero, bottomAction = {
         if (ui.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!typing && original != null && enabled && ui.error == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FitlixButton("Перенести", { moving = true }, Modifier.weight(1f), ButtonVariant.Secondary, valid)
+                FitlixButton("Перенести", { calendar.movePlan() }, Modifier.weight(1f), ButtonVariant.Secondary, valid)
                 FitlixButton("Удалить план", { deleting = true }, Modifier.weight(1f), ButtonVariant.Warning)
             }
             Spacer(Modifier.height(8.dp))
@@ -129,7 +128,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
         }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ui.error?.let { Text(it, color = C.error, style = T.label) }
-            PlanFields(calendar, draft, enabled) { moving = true }
+            PlanFields(calendar, draft, enabled)
             if (draft.blocks.isEmpty()) DiaryCard {
                 Text("Пока нет упражнений", style = T.section)
                 Text("Можно сохранить только дату, а упражнения добавить позже.", style = T.body, color = C.secondary)
@@ -145,13 +144,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
             }
         }
     }
-    if (moving) {
-        MovePlan(form, { moving = false }) { date ->
-            calendar.edit { copy(date = date.toString()) }
-            moving = false
-            if (original != null) calendar.save()
-        }
-    }
+    ui.moveTarget?.let { MovePlan(calendar, form, it) }
     if (deleting && original != null) {
         Confirm("Удалить план?",
             "План «${original.name.ifBlank { "Без названия" }}» на ${original.date.displayDate()} и его цели будут удалены. История занятий сохранится.",
@@ -160,7 +153,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
 }
 
 @Composable
-private fun PlanFields(calendar: CalendarController, draft: Draft, enabled: Boolean, pick: () -> Unit) {
+private fun PlanFields(calendar: CalendarController, draft: Draft, enabled: Boolean) {
     DiaryCard {
         Text("Название тренировки", style = T.small, color = C.secondary)
         DiaryInput(draft.name, "Название тренировки", Modifier.fillMaxWidth(), hint = "Например, грудь и кардио",
@@ -168,7 +161,7 @@ private fun PlanFields(calendar: CalendarController, draft: Draft, enabled: Bool
         if (!draft.validName) Text("Одна строка, не больше 100 символов.", style = T.label, color = C.error)
         Text("Дата", style = T.small, color = C.secondary)
         Text(draft.date.displayDate("d MMMM yyyy") + " года", Modifier.fillMaxWidth().border(1.dp, C.input, S.field)
-            .clickable(enabled = enabled, onClick = pick).padding(12.dp), style = T.body)
+            .clickable(enabled = enabled) { calendar.movePlan() }.padding(12.dp), style = T.body)
         Text("Заметки", style = T.small, color = C.secondary)
         DiaryInput(draft.notes, "Заметки", Modifier.fillMaxWidth(), hint = "По желанию", enabled = enabled,
             invalid = !draft.validNotes, multiline = true) { calendar.edit { copy(notes = it) } }
@@ -177,14 +170,22 @@ private fun PlanFields(calendar: CalendarController, draft: Draft, enabled: Bool
 }
 
 @Composable
-private fun MovePlan(form: PlanForm, dismiss: () -> Unit, confirm: (LocalDate) -> Unit) {
+private fun MovePlan(calendar: CalendarController, form: PlanForm, target: LocalDate) {
     val context = LocalContext.current
     val original = form.original
     val tomorrow = LocalDate.now().plusDays(1)
-    var target by remember { mutableStateOf(maxOf(tomorrow, LocalDate.parse(form.draft.date))) }
+    var picking by remember { mutableStateOf(false) }
     val canMove = target >= tomorrow && target.toString() != form.draft.date
+    if (picking) DisposableEffect(context) {
+        val picker = DatePickerDialog(context, { _, y, m, d -> calendar.movePlan(LocalDate.of(y, m + 1, d)) },
+            target.year, target.monthValue - 1, target.dayOfMonth)
+        picker.datePicker.minDate = tomorrow.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        picker.setOnDismissListener { picking = false }
+        picker.show()
+        onDispose { picker.dismiss() }
+    }
     AlertDialog(
-        onDismissRequest = dismiss, containerColor = C.surface,
+        onDismissRequest = { calendar.back() }, containerColor = C.surface,
         title = { Text(if (original == null) "Выберите дату" else "Перенести план?", style = T.section) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -192,19 +193,15 @@ private fun MovePlan(form: PlanForm, dismiss: () -> Unit, confirm: (LocalDate) -
                     Text("«${form.draft.name.ifBlank { "Без названия" }}» · ${original.date.displayDate()}", style = T.label)
                     Text("Вместе с новой датой сохранятся все изменения плана.", style = T.small)
                 }
-                FitlixButton(target.toString().displayDate("d MMMM yyyy"), {
-                    DatePickerDialog(context, { _, y, m, d -> target = LocalDate.of(y, m + 1, d) },
-                        target.year, target.monthValue - 1, target.dayOfMonth).apply {
-                        datePicker.minDate = tomorrow.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    }.show()
-                }, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+                FitlixButton(target.toString().displayDate("d MMMM yyyy"), { picking = true },
+                    Modifier.fillMaxWidth(), ButtonVariant.Quiet)
             }
         },
         confirmButton = {
-            TextButton(onClick = { confirm(target) }, enabled = canMove) {
+            TextButton(onClick = calendar::confirmMove, enabled = canMove) {
                 Text(if (original == null) "Выбрать" else "Перенести")
             }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Оставить дату") } },
+        dismissButton = { TextButton(onClick = { calendar.back() }) { Text("Оставить дату") } },
     )
 }

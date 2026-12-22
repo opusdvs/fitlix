@@ -20,6 +20,7 @@ internal data class CalendarState(
     val action: PlanAction = PlanAction.Details,
     val details: WorkoutPlan? = null,
     val form: PlanForm? = null,
+    val moveTarget: LocalDate? = null,
     val saving: Boolean = false,
     val deleting: Boolean = false,
     val conflict: Boolean = false,
@@ -84,6 +85,10 @@ internal class CalendarController(
 
     fun back(): Boolean {
         if (ui.saving) return true
+        if (ui.moveTarget != null) {
+            ui = ui.copy(moveTarget = null)
+            return true
+        }
         if (!editing && ui.entry == null) return false
         read?.cancel()
         if (ui.conflict || ui.missing || ui.month == null) loadMonth(selected)
@@ -136,7 +141,25 @@ internal class CalendarController(
 
     fun editPlan() {
         val details = ui.details ?: return
-        ui = ui.copy(form = details.edit(), details = null)
+        val move = ui.action == PlanAction.Move
+        ui = ui.copy(form = details.edit(), details = null, action = PlanAction.Edit)
+        if (move) movePlan()
+    }
+
+    fun movePlan(date: LocalDate? = null) {
+        val form = ui.form ?: return
+        if (ui.locked) return
+        val target = date ?: maxOf(LocalDate.now().plusDays(1), LocalDate.parse(form.draft.date))
+        ui = ui.copy(moveTarget = target)
+    }
+
+    fun confirmMove() {
+        val form = ui.form ?: return
+        val target = ui.moveTarget ?: return
+        if (ui.locked || target <= LocalDate.now() || target.toString() == form.draft.date) return
+        ui = ui.copy(moveTarget = null)
+        edit { copy(date = target.toString()) }
+        if (form.original != null) save()
     }
 
     fun edit(change: Draft.() -> Draft) {

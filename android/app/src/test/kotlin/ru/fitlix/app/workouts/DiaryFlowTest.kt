@@ -12,6 +12,32 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun dismissingMoveKeepsTheMissedPlanOpenThroughTheExercisePicker() = runTest {
+        val past = LocalDate.now().minusMonths(1)
+        val diary = Diary(object : DiaryService by RecoveryService() {
+            override suspend fun plan(id: String) = WorkoutPlan(id, 3, "Пропущено", past.toString(), "", emptyList())
+            override suspend fun catalog() = emptyList<Exercise>()
+        }, backgroundScope) { fail() }
+        diary.openCalendar(past)
+        testScheduler.runCurrent()
+        diary.calendar.view(CalendarWorkout("35", "planned", 3, "Пропущено"), PlanAction.Move)
+        testScheduler.runCurrent()
+        val target = LocalDate.now().plusMonths(2)
+        assertEquals(LocalDate.now().plusDays(1), diary.calendar.state.value.moveTarget)
+        diary.calendar.movePlan(target)
+        diary.refresh()
+        testScheduler.runCurrent()
+        assertEquals(target, diary.calendar.state.value.moveTarget)
+        diary.back()
+        diary.openPlanCatalog()
+        testScheduler.runCurrent()
+        assertEquals(Page.Catalog, diary.state.value.page)
+        diary.back()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertNull(diary.calendar.state.value.moveTarget)
+        assertEquals(past.toString(), diary.calendar.state.value.form?.draft?.date)
+    }
+
     @Test fun calendarTracksRemoteStartsAndFinishesAndKeepsTheSelectedDayAfterResume() = runTest {
         val date = LocalDate.now().minusMonths(2)
         val server = RecoveryService().apply { remote = null }
@@ -72,6 +98,30 @@ class DiaryFlowTest {
         assertEquals("С телефона", disk.read()?.draft?.notes)
         assertEquals("На будущее", diary.calendar.state.value.form?.draft?.name)
         assertEquals(date, diary.calendar.selected)
+    }
+
+    @Test fun foregroundOverviewCannotReplaceTheRetryForABackdatedStart() = runTest {
+        val past = LocalDate.now().minusMonths(2)
+        val server = RecoveryService().apply { remote = null }
+        val diary = Diary(object : DiaryService by server {
+            override suspend fun startDate(date: LocalDate, offset: Int): Workout {
+                if (server.offline) throw IOException()
+                return server.first.copy(date = date.toString()).also { server.remote = it }
+            }
+        }, backgroundScope) { fail() }
+        diary.openCalendar(past)
+        testScheduler.runCurrent()
+        server.offline = true
+        diary.startDate(past)
+        testScheduler.runCurrent()
+        server.offline = false
+        diary.refresh()
+        testScheduler.runCurrent()
+        assertTrue(diary.state.value.canRetry)
+        diary.retry()
+        testScheduler.runCurrent()
+        assertEquals(Page.Workout, diary.state.value.page)
+        assertEquals(past.toString(), server.remote?.date)
     }
 
     @Test fun leavingStartedPlanDetailsReopensTheDayAndCancelRestoresOriginalDate() = runTest {
