@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -47,7 +50,7 @@ private fun Notice(title: String, message: String, warning: Boolean = false) {
 }
 
 @Composable
-internal fun RecoveryNotice(state: Recording) {
+internal fun RecoveryNotice(state: Recording, next: String?) {
     if (state.localError) Notice("Не удалось сохранить черновик на телефоне",
         "Не закрывайте приложение до сохранения изменений в аккаунте.", true)
     when {
@@ -55,32 +58,35 @@ internal fun RecoveryNotice(state: Recording) {
             "Сверьте изменения перед сохранением.", true)
         state.failure != null -> Notice("Не удалось сохранить",
             if (state.localError) state.failure else "Правки на телефоне. ${state.failure}", true)
-        state.restored -> {
-            val next = state.draft.blocks.firstNotNullOfOrNull { block ->
-                val i = block.lines.indexOfFirst { !it.done || !it.valid(block.cardio) }
-                when {
-                    i < 0 -> null
-                    block.cardio -> "Продолжайте с кардио «${block.exercise.name}»."
-                    else -> "${block.exercise.name} · продолжайте с подхода №${i + 1}."
-                }
-            }
-            Notice("Тренировка восстановлена", next ?: "Проверьте результаты и продолжайте запись.")
-        }
+        state.restored -> Notice("Тренировка восстановлена", next ?: "Проверьте результаты и продолжайте запись.")
     }
 }
+
+private val amount = Regex("""[0-9]+([.,][0-9]*)?|—""")
 
 @Composable
 internal fun ComparisonCard(row: Difference) {
     DiaryCard {
         Text(row.title, style = T.button, color = C.primary)
-        @Composable fun Value(label: String, value: String) {
+        @Composable fun Value(label: String, value: String, other: String) {
+            val text = buildAnnotatedString {
+                append(value)
+                if (row.blockId == null) return@buildAnnotatedString
+                val numbers = amount.findAll(other).map { it.value }.toList()
+                amount.findAll(value).forEachIndexed { index, match ->
+                    if (numbers.getOrNull(index) != match.value) addStyle(
+                        SpanStyle(color = C.primary, fontWeight = FontWeight.ExtraBold),
+                        match.range.first, match.range.last + 1,
+                    )
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(label, style = T.label)
-                Text(value, Modifier.weight(1f), textAlign = TextAlign.End, color = C.secondary, style = T.label)
+                Text(text, Modifier.weight(1f), textAlign = TextAlign.End, color = C.secondary, style = T.label)
             }
         }
-        Value("На телефоне", row.phone)
-        Value("На сервере", row.server)
+        Value("На телефоне", row.phone, row.server)
+        Value("На сервере", row.server, row.phone)
     }
 }
 

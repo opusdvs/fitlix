@@ -49,7 +49,7 @@ internal fun compare(phone: Draft, confirmed: Workout): List<Difference> = build
         val name = names.getValue(id)
         val title = if (counts.getValue(name) > 1) "$name (№${if (a != null) i else j})" else name
         if (a == null || b == null || a.exercise.id != b.exercise.id || a.cardio != b.cardio) {
-            add(Difference(a?.id, title, a.describe(i), b.describe(j)))
+            add(Difference(id, title, a.describe(i), b.describe(j)))
             continue
         }
         if (id in reordered && i != j) add(Difference(id, title, "Позиция $i", "Позиция $j"))

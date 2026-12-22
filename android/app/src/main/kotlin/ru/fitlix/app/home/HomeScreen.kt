@@ -41,7 +41,7 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val ui by diary.state.collectAsStateWithLifecycle()
     val data = ui.overview
     val active = data?.activeWorkout
-    val running = active != null || ui.recorder != null || ui.saved != null
+    val running = active != null || ui.recorder != null || ui.saved != null || ui.draftUnreadable
     val enabled = !ui.loading
     DiaryPage(bottom = {
         FitlixButton(

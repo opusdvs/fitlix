@@ -43,6 +43,7 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
     val differences = remember(draft, state.confirmed, state.conflict) {
         if (state.conflict) compare(draft, state.confirmed) else emptyList()
     }
+    val byBlock = remember(differences) { differences.groupBy { it.blockId } }
     val typing = WindowInsets.isImeVisible
     val focus = LocalFocusManager.current
     var details by remember { mutableStateOf(false) }
@@ -88,8 +89,11 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
         WorkoutHeader(state, diary) { details = !details }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Feedback(diary)
-            RecoveryNotice(state)
-            differences.filter { it.blockId == null }.forEach { ComparisonCard(it) }
+            RecoveryNotice(state, targets.firstOrNull()?.let { next ->
+                if (next.block.cardio) "Продолжайте с кардио «${next.block.exercise.name}»."
+                else "${next.block.exercise.name} · продолжайте с подхода №${next.index + 1}."
+            })
+            byBlock[null]?.forEach { ComparisonCard(it) }
             if (details || draft.blocks.isEmpty() || !draft.validDetails) {
                 Details(draft, state.confirmed, recorder, enabled, !state.conflict) { confirm = "cancel" }
             }
@@ -97,8 +101,12 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
                 key(block.id) {
                     ExerciseCard(block, index, state, recorder, enabled, requesters,
                         onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) })
-                    differences.filter { it.blockId == block.id }.forEach { ComparisonCard(it) }
+                    byBlock[block.id]?.forEach { ComparisonCard(it) }
                 }
+            }
+            if (state.conflict) {
+                val localIds = draft.blocks.mapTo(mutableSetOf()) { it.id }
+                differences.filter { it.blockId != null && it.blockId !in localIds }.forEach { ComparisonCard(it) }
             }
             if (state.restored || state.conflict || state.failure != null) {
                 FitlixButton(if (draft.blocks.isEmpty()) "Открыть каталог" else "＋  Добавить упражнение",

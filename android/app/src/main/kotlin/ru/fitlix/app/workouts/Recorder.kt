@@ -103,7 +103,7 @@ internal class Recorder(
         timer.start()
     }
 
-    fun rejected(error: ApiFailure) {
+    fun rejected(error: ApiFailure, ending: Boolean = false) {
         debounce?.cancel()
         if (error.status == 404) {
             onClosed()
@@ -112,7 +112,7 @@ internal class Recorder(
         val remote = error.currentWorkout(state.value.confirmed.id)
         mutable.update {
             when {
-                remote != null -> it.reconciled(remote)
+                remote != null -> it.reconciled(remote, if (ending) CheckSource.EndConflict else CheckSource.SaveConflict)
                 active != null -> it.copy(failure = "Сверьте запись с аккаунтом.", saving = false)
                 else -> it.copy(conflict = true, saving = false)
             }
@@ -120,7 +120,7 @@ internal class Recorder(
         persist()
     }
 
-    private fun failed(error: IOException) {
+    private fun failed(error: IOException, duringSave: Boolean = false) {
         val status = (error as? ApiFailure)?.status
         val message = when (status) {
             400 -> "Проверьте данные тренировки."
@@ -129,7 +129,7 @@ internal class Recorder(
         }
         mutable.update {
             it.copy(failure = message, saving = false, forbidden = status == 403 || it.forbidden,
-                sent = if (status in listOf(400, 401, 403)) null else it.sent)
+                sent = if (duringSave && status in listOf(400, 401, 403)) null else it.sent)
         }
         persist()
         if (status == 401 || status == 403) authError(status)
@@ -185,7 +185,7 @@ internal class Recorder(
                 persist()
             } catch (e: IOException) {
                 if (e is ApiFailure && (e.status == 409 || e.status == 404)) rejected(e)
-                else failed(e)
+                else failed(e, duringSave = true)
                 return false
             }
         }

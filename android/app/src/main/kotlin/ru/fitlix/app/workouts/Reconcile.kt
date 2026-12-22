@@ -47,12 +47,17 @@ private fun Draft.merge(base: Workout, attempted: Workout, remote: Workout): Dra
     return details.copy(blocks = order.map { changed[it.id] ?: saved[it.id] ?: it })
 }
 
-internal fun Recording.reconciled(remote: Workout): Recording {
+internal enum class CheckSource { Active, SaveConflict, EndConflict }
+
+internal fun Recording.reconciled(remote: Workout, source: CheckSource = CheckSource.Active): Recording {
     require(remote.id == confirmed.id)
     val unchanged = remote.version == confirmed.version && remote.sameContent(confirmed)
-    val accepted = sent != null && remote.version == confirmed.version + 1 && remote.sameContent(sent)
-    val diverged = !unchanged && !accepted
-    val local = if (diverged) draft.merge(confirmed, sent ?: confirmed, remote) else draft
+    // Only a subsequent GET can confirm a lost response. A 409 explicitly rejected the PUT.
+    val accepted = source == CheckSource.Active && sent != null &&
+        remote.version == confirmed.version + 1 && remote.sameContent(sent)
+    val diverged = source != CheckSource.Active || !unchanged && !accepted
+    val local = if (diverged && source != CheckSource.EndConflict)
+        draft.merge(confirmed, sent ?: confirmed, remote) else draft
     val catalog = remote.exercises.associateBy { it.id }
     val next = Recording(remote, local.copy(blocks = local.blocks.map { block ->
         val item = catalog[block.id]?.exercise

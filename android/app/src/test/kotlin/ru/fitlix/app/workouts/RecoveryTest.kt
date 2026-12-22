@@ -27,7 +27,12 @@ internal class RecoveryService : DiaryService {
         check(workout.version == remote?.version)
         return workout.copy(version = workout.version + 1).also { remote = it }
     }
-    override suspend fun cancel(workout: Workout) { remote = null }
+    override suspend fun cancel(workout: Workout) {
+        val latest = checkNotNull(remote)
+        if (latest.version != workout.version) throw ru.fitlix.app.identity.ApiFailure(409,
+            conflict = """{"code":"workout_conflict","workout":${kotlinx.serialization.json.Json.encodeToString(latest)}}""")
+        remote = null
+    }
     override suspend fun complete(workout: Workout) { remote = null }
     override suspend fun start(planId: String?, version: Int?, offset: Int): Workout = error("unexpected")
     override suspend fun summary(id: String): Summary = error("unexpected")
@@ -41,6 +46,45 @@ class RecoveryTest {
     private val service = RecoveryService()
     private val disk = MemoryDrafts()
     private val saved = DraftSnapshot(service.first, service.first.draft().copy(notes = "Зал"), null, false, false)
+
+    @Test fun failedReadCannotBeMistakenForAnEmptyDraft() = runTest {
+        disk.write(saved)
+        var unavailable = true
+        val store = object : WorkoutDraftStore by disk {
+            override suspend fun read() = if (unavailable) throw IOException() else disk.read()
+        }
+        val diary = Diary(service, backgroundScope, store) { fail() }
+        diary.home()
+        runCurrent()
+        assertTrue(diary.hasDraft)
+        diary.resume()
+        runCurrent()
+        assertNull(diary.recorder)
+        assertEquals(saved, disk.read())
+        unavailable = false
+        diary.retry()
+        runCurrent()
+        assertEquals("Зал", diary.recorder!!.state.value.draft.notes)
+    }
+
+    @Test fun rejectedCancellationShowsTheChangeAndRequiresAnotherConfirmation() = runTest {
+        val diary = Diary(service, backgroundScope, disk) { fail() }
+        diary.resume()
+        runCurrent()
+        service.remote = service.first.copy(version = 2, name = "В браузере")
+        diary.end(cancel = true)
+        runCurrent()
+        val recorder = checkNotNull(diary.recorder)
+        assertTrue(recorder.state.value.conflict)
+        assertEquals("", recorder.state.value.draft.name)
+        assertEquals("В браузере", recorder.state.value.confirmed.name)
+        recorder.resolve(usePhone = false)
+        runCurrent()
+        assertNotNull(service.remote)
+        diary.end(cancel = true)
+        runCurrent()
+        assertNull(service.remote)
+    }
 
     @Test fun backWhileOfflineAllowsContinuedEditingWithoutBlindUpload() = runTest {
         val diary = Diary(service, backgroundScope, disk) { fail() }

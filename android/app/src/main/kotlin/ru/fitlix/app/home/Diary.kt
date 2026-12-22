@@ -18,6 +18,7 @@ internal data class DiaryState(
     val overview: Overview? = null,
     val recorder: Recorder? = null,
     val saved: DraftSnapshot? = null,
+    val draftUnreadable: Boolean = false,
     val restoring: Boolean = false,
     val notice: String? = null,
     val catalog: Catalog = Catalog(false),
@@ -43,7 +44,7 @@ internal class Diary(
         set(value) { mutable.value = value }
     private val catalog get() = ui.catalog
     val recorder get() = ui.recorder
-    val hasDraft get() = ui.saved != null || recorder?.pending == true
+    val hasDraft get() = ui.draftUnreadable || ui.saved != null || recorder?.pending == true
     private var retryAction: (() -> Unit)? = null
 
     fun close() = scope.cancel()
@@ -60,7 +61,8 @@ internal class Diary(
             } catch (e: IOException) {
                 val status = (e as? ApiFailure)?.status
                 if (status == 401 || status == 403) authError(status)
-                val message = when (status) {
+                val message = if (ui.draftUnreadable) "Не удалось прочитать черновик на телефоне. Повторите попытку."
+                else when (status) {
                     400 -> "Проверьте введённые данные."
                     403 -> "Сессия обновлена. Повторите действие."
                     404 -> "Запись больше недоступна."
@@ -108,6 +110,16 @@ internal class Diary(
         }
     }
 
+    private suspend fun readDraft() {
+        try {
+            val saved = store?.read()
+            ui = ui.copy(saved = saved, draftUnreadable = false)
+        } catch (e: IOException) {
+            ui = ui.copy(draftUnreadable = true)
+            throw e
+        }
+    }
+
     fun home() {
         if (ui.loading) return
         recorder?.leave()
@@ -117,13 +129,7 @@ internal class Diary(
             if (record != null && record.state.value.failure == null) record.flush()
             if (record != null && recorder !== record) return@request
             if (record?.pending == false) replace(null)
-            if (recorder == null && store != null) {
-                try {
-                    ui = ui.copy(saved = store.read())
-                } catch (_: IOException) {
-                    ui = ui.copy(notice = "Не удалось прочитать черновик на телефоне.")
-                }
-            }
+            if (recorder == null) readDraft()
             ui = ui.copy(overview = service.overview(LocalDate.now()))
         }
     }
@@ -168,6 +174,7 @@ internal class Diary(
         recorder?.leave()
         ui = ui.copy(restoring = hasDraft)
         request(::resume) {
+            if (ui.draftUnreadable) readDraft()
             val active = try {
                 service.active()
             } catch (e: IOException) {
@@ -214,7 +221,10 @@ internal class Diary(
                 }
             } catch (e: ApiFailure) {
                 if (e.status == 409 || e.status == 404) {
-                    record.rejected(e)
+                    record.rejected(e, ending = true)
+                    if (e.status == 409 && !record.state.value.conflict) {
+                        ui = ui.copy(notice = "Запись обновилась. Проверьте результаты и подтвердите действие заново.")
+                    }
                     return@request
                 }
                 throw e
