@@ -21,6 +21,7 @@ internal data class CalendarState(
     val details: WorkoutPlan? = null,
     val form: PlanForm? = null,
     val saving: Boolean = false,
+    val deleting: Boolean = false,
     val conflict: Boolean = false,
     val missing: Boolean = false,
     val error: String? = null,
@@ -140,7 +141,7 @@ internal class CalendarController(
 
     fun edit(change: Draft.() -> Draft) {
         val form = ui.form ?: return
-        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null)
+        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null, deleting = false)
     }
 
     fun add(item: Exercise) = edit { add(item) }
@@ -148,22 +149,22 @@ internal class CalendarController(
     fun save() {
         val form = ui.form ?: return
         if (!form.draft.validDetails || !form.draft.validResults) return
-        submit {
+        submit(deleting = false) {
             service.savePlan(form, OffsetDateTime.now().offset.totalSeconds / 60).date
         }
     }
 
     fun delete() {
         val plan = ui.form?.original ?: return
-        submit {
+        submit(deleting = true) {
             service.deletePlan(plan.id, plan.version)
             plan.date
         }
     }
 
-    private fun submit(change: suspend () -> String) {
+    private fun submit(deleting: Boolean, change: suspend () -> String) {
         if (ui.locked) return
-        ui = ui.copy(saving = true, error = null)
+        ui = ui.copy(saving = true, deleting = deleting, error = null)
         scope.launch {
             try {
                 open(LocalDate.parse(change()))

@@ -65,7 +65,7 @@ internal class CalendarApi(
             // A create can be retried under the same requestId. For a PUT the reply may
             // have been lost after commit. Compare goal IDs and values, ignoring catalog names.
             if (original == null) throw e
-            val current = if (e is ApiFailure) {
+            val current = if (e is ApiFailure && e.status < 500) {
                 val conflict = e.conflict ?: throw e
                 val json = Json { ignoreUnknownKeys = true }
                 try { json.decodeFromString<PlanConflict>(conflict).plan } catch (_: IllegalArgumentException) { throw e }
@@ -77,7 +77,21 @@ internal class CalendarApi(
         }
     }
 
-    override suspend fun deletePlan(id: String, version: Int) = session.request(owner) { client, auth ->
-        client.call("DELETE", "workouts/$id/plan?version=$version", auth = auth) {}
+    override suspend fun deletePlan(id: String, version: Int) {
+        try {
+            session.request(owner) { client, auth ->
+                client.call("DELETE", "workouts/$id/plan?version=$version", auth = auth) {}
+            }
+        } catch (e: IOException) {
+            if (e is ApiFailure && e.status < 500) throw e
+            val current = try {
+                plan(id)
+            } catch (read: ApiFailure) {
+                if (read.status == 404) return
+                throw read
+            }
+            if (current.version != version) throw ApiFailure(409)
+            throw e
+        }
     }
 }

@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.identity.*
+import ru.fitlix.app.workouts.DiaryApi
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -25,7 +26,7 @@ class CalendarTest {
             runBlocking {
                 session.restore()
                 server.takeRequest()
-                withTimeout(5000) { test(server, CalendarApi(session, "1")) }
+                withTimeout(5000) { test(server, DiaryApi(session, "1")) }
             }
         }
     }
@@ -186,5 +187,17 @@ class CalendarTest {
         assertEquals(1, after.month?.completedCount)
         repeat(4) { server.takeRequest() }
         assertEquals("DELETE /api/v1/workouts/5/plan?version=4 HTTP/1.1", server.takeRequest().requestLine)
+    }
+
+    @Test fun ambiguousPlanChangesAreReadBackBeforeAnyRetry() = withCalendar { server, api ->
+        server.enqueue(MockResponse().setBody(plan()))
+        val form = api.plan("5").edit()
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setBody(plan(2)))
+        assertEquals(2, api.savePlan(form, 0).version)
+        server.enqueue(MockResponse().setResponseCode(502))
+        server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"workout_not_found"}"""))
+        api.deletePlan("5", 2)
+        assertEquals(listOf("GET", "PUT", "GET", "DELETE", "GET"), List(5) { server.takeRequest().method })
     }
 }

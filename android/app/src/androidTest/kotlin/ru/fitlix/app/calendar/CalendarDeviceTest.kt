@@ -1,0 +1,88 @@
+package ru.fitlix.app.calendar
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import org.junit.*
+import org.junit.Assert.*
+import ru.fitlix.app.DiaryScreen
+import ru.fitlix.app.TestDiary
+import ru.fitlix.app.home.Diary
+import ru.fitlix.app.home.displayDate
+import ru.fitlix.app.ui.theme.FitlixTheme
+import java.time.LocalDate
+import java.time.YearMonth
+
+class CalendarDeviceTest {
+    @get:Rule val compose = createComposeRule()
+    private val scope = MainScope()
+    @After fun close() { scope.cancel() }
+
+    private fun tap(text: String) {
+        val node = compose.onNodeWithText(text)
+        if (!node.isDisplayed()) node.performScrollTo()
+        node.performClick()
+    }
+
+    @Test fun savingFromThePickerReturnsToTheSelectedDayWithItsGoals() {
+        val date = LocalDate.now().plusMonths(1).withDayOfMonth(15)
+        val service = object : TestDiary() {
+            var stored: WorkoutPlan? = null
+            override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
+                val block = form.draft.blocks.single()
+                return WorkoutPlan("8", 1, form.draft.name, form.draft.date, form.draft.notes,
+                    listOf(PlanExercise(block.id, block.exercise.id, block.exercise.name, false,
+                        sets = block.result().sets))).also { stored = it }
+            }
+            override suspend fun plan(id: String) = checkNotNull(stored)
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val plan = stored?.takeIf { it.date.startsWith(month.toString()) } ?: return super.month(month)
+                val entry = CalendarWorkout(plan.id, "planned", plan.version, plan.name, exercises = listOf("Приседания"),
+                    goals = listOf(Goal(1, null)))
+                return CalendarMonth(month.toString(), 0, 1, listOf(CalendarDay(plan.date, 0, 1, listOf(entry))))
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Календарь")
+        compose.onNodeWithContentDescription("Следующий месяц").performClick()
+        val day = compose.onNodeWithContentDescription(date.toString().displayDate("d MMMM yyyy"), substring = true)
+        day.performScrollTo().performClick()
+        tap("Запланировать тренировку")
+        compose.onNodeWithContentDescription("Название тренировки").performTextReplacement("Ноги")
+        tap("Добавить упражнение")
+        compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
+        tap("Добавить в план")
+        tap("Добавить подход")
+        compose.onNodeWithContentDescription("Приседания, Вес, кг, 1").performScrollTo().performTextReplacement("62,5")
+        compose.onNodeWithContentDescription("Готов, подход 1").assertDoesNotExist()
+        tap("Сохранить план")
+        day.assertIsSelected().assert(hasContentDescription("1 план", substring = true))
+        tap("Ноги")
+        compose.onNodeWithText("62,5 кг × —", substring = true).assertExists()
+        compose.runOnIdle {
+            assertEquals(date.toString(), service.stored?.date)
+            assertEquals(62500, service.stored?.exercises?.single()?.sets?.single()?.weightGrams)
+        }
+    }
+
+    @Test fun previousDateWithPlansAndCompletedWorkoutsAnnouncesBothTotals() {
+        val date = LocalDate.now().minusDays(1)
+        val service = object : TestDiary() {
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val plan = CalendarWorkout("1", "planned", 3, "Бег")
+                val workout = CalendarWorkout("3", "completed", 2, "Зал", result = DayResult(2, 4, 0, null))
+                return CalendarMonth(month.toString(), 1, 2, listOf(CalendarDay(date.toString(), 1, 2,
+                    listOf(plan, plan.copy(id = "2", name = "Ходьба"), workout))))
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(date) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        compose.onNodeWithContentDescription("1 тренировка · 2 плана", substring = true).assertIsSelected()
+        compose.onAllNodesWithText("Пропущено").assertCountEquals(2)
+        compose.onNodeWithText("Повторить тренировку").assertExists()
+        compose.onNodeWithText("Запланировать тренировку").assertDoesNotExist()
+    }
+}
