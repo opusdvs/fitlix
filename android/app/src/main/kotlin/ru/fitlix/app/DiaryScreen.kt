@@ -41,7 +41,7 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 val state by record.state.collectAsStateWithLifecycle()
                 WorkoutScreen(diary, record, state)
             }
-            Page.Summary -> SummaryScreen(diary)
+            Page.Summary -> SummaryScreen(diary, profile, initial)
         }
     }
 }
