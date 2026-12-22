@@ -36,7 +36,7 @@ internal fun CatalogScreen(diary: Diary) {
         if (selected == null) {
             FitlixButton("Создать упражнение", ::create, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
         } else {
-            FitlixButton("Добавить в тренировку", { diary.add(selected) }, Modifier.fillMaxWidth(), enabled = enabled)
+            FitlixButton(if (diary.pickingPlan) "Добавить в план" else "Добавить в тренировку", { diary.add(selected) }, Modifier.fillMaxWidth(), enabled = enabled)
         }
     }) {
         Brand()
@@ -71,7 +71,8 @@ internal fun CatalogScreen(diary: Diary) {
                     Text("Измените запрос или создайте упражнение с этим названием.", style = T.body)
                 }
             } else DiaryCard {
-                val counts = ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft?.blocks?.groupingBy { it.exercise.id }?.eachCount()
+                val blocks = if (diary.pickingPlan) diary.calendar.state.value.form?.draft?.blocks else recording?.draft?.blocks
+                val counts = blocks?.groupingBy { it.exercise.id }?.eachCount()
                 list.forEachIndexed { index, item ->
                     key(item.id) {
                         val demo = if (item.isPersonal) null else demos[item.name]
@@ -88,7 +89,7 @@ internal fun CatalogScreen(diary: Diary) {
                                         if (item.isPersonal) "Личное" else null,
                                         when { item.isCardio -> "Кардио"; item.isBodyweight -> "Свой вес"; else -> "Силовое" },
                                         groups[item.muscleGroup],
-                                        counts?.get(item.id)?.let { "В тренировке ×$it" },
+                                        counts?.get(item.id)?.let { if (diary.pickingPlan) "В плане ×$it" else "В тренировке ×$it" },
                                     )
                                     Text(info.joinToString(" · "), style = T.small, color = C.secondary)
                                 }
