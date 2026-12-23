@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -35,12 +34,12 @@ class AccountFlowTest {
         button.performClick()
     }
 
-    private fun enter(label: String, text: String) {
-        compose.onNodeWithContentDescription(label).performScrollTo().performTextReplacement(text)
-    }
-
-    private fun waitAboveKeyboard(button: SemanticsNodeInteraction) {
-        compose.waitUntil("Кнопка сохранения видна над клавиатурой", timeoutMillis = 10_000) {
+    private fun enterAndSubmit(label: String, text: String, action: String) {
+        compose.onNodeWithContentDescription(label)
+            .performScrollTo().performClick().performTextReplacement(text)
+        val button = compose.onNodeWithText(action)
+        // The form moves its action to the bottom bar as the keyboard opens.
+        compose.waitUntil("Кнопка «$action» видна над клавиатурой", timeoutMillis = 10_000) {
             val keyboardTop = compose.runOnUiThread {
                 val window = compose.activity.window.decorView
                 val insets = ViewCompat.getRootWindowInsets(window) ?: return@runOnUiThread null
@@ -51,6 +50,7 @@ class AccountFlowTest {
             keyboardTop != null && button.isDisplayed() &&
                 button.fetchSemanticsNode().boundsInWindow.bottom <= keyboardTop
         }
+        button.assertIsEnabled().performClick()
     }
 
     private fun login() {
@@ -66,26 +66,19 @@ class AccountFlowTest {
         compose.setContent { FitlixTheme { FitlixApp(model) } }
         compose.runOnIdle { model.start() }
         tap("Войти или зарегистрироваться")
-        enter("Электронная почта", "alex@example.com")
-        tap("Получить код")
+        enterAndSubmit("Электронная почта", "alex@example.com", "Получить код")
         compose.onNodeWithText("Отправить ещё раз через", substring = true).assertIsNotEnabled()
-        enter("Одноразовый код", "012345")
-        tap("Войти")
+        enterAndSubmit("Одноразовый код", "012345", "Войти")
         compose.onNodeWithContentDescription("Профиль").performClick()
         compose.onNodeWithText("alex@example.com").assertIsDisplayed()
     }
 
     @Test fun editProfileAndSignOut() {
         login()
-        val name = compose.onNodeWithContentDescription("Имя")
-        name.performScrollTo().performClick().performTextReplacement("Алексей")
-        val save = compose.onNodeWithText("Сохранить изменения")
-        // The button moves from the profile card to the bottom bar as the keyboard opens.
-        waitAboveKeyboard(save)
-        save.assertIsEnabled().performClick()
+        enterAndSubmit("Имя", "Алексей", "Сохранить изменения")
         compose.onNodeWithText("Изменения сохранены").performScrollTo().assertIsDisplayed()
-        name.assertTextEquals("Алексей")
-        save.assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Имя").assertTextEquals("Алексей")
+        compose.onNodeWithText("Сохранить изменения").assertIsNotEnabled()
         tap("Выйти из аккаунта")
         compose.onNodeWithText("Выйти").performClick()
         compose.onNodeWithText("Вход в Fitlix").assertIsDisplayed()
@@ -96,11 +89,9 @@ class AccountFlowTest {
         login()
         tap("Удалить аккаунт")
         compose.onNodeWithText("Получить код").performClick()
-        enter("Одноразовый код", "012345")
-        tap("Удалить навсегда")
+        enterAndSubmit("Одноразовый код", "012345", "Удалить навсегда")
         compose.onNodeWithText("Неверный код. Попробуйте ещё раз.").assertIsDisplayed()
-        enter("Одноразовый код", "654321")
-        tap("Удалить навсегда")
+        enterAndSubmit("Одноразовый код", "654321", "Удалить навсегда")
         compose.onNodeWithText("Аккаунт удалён").assertIsDisplayed()
     }
 
