@@ -1,9 +1,6 @@
 package ru.fitlix.app
 
-import android.os.Build
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,9 +11,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import org.junit.Rule
 import org.junit.Test
 import ru.fitlix.app.identity.Account
@@ -35,34 +29,12 @@ class AccountFlowTest {
     }
 
     private fun enterAndSubmit(label: String, text: String, action: String) {
-        compose.onNodeWithContentDescription(label)
-            .performScrollTo().performClick().performTextReplacement(text)
-        val button = compose.onNodeWithText(action)
-        // The form moves its action to the bottom bar as the keyboard opens.
-        compose.waitUntil("Кнопка «$action» видна над клавиатурой", timeoutMillis = 10_000) {
-            val keyboardTop = compose.runOnUiThread {
-                val window = compose.activity.window.decorView
-                val insets = ViewCompat.getRootWindowInsets(window) ?: return@runOnUiThread null
-                val ime = WindowInsetsCompat.Type.ime()
-                if (!insets.isVisible(ime)) return@runOnUiThread null
-                window.height - insets.getInsets(ime).bottom
-            }
-            keyboardTop != null && button.isDisplayed() &&
-                button.fetchSemanticsNode().boundsInWindow.bottom <= keyboardTop
-        }
-        button.assertIsEnabled().performClick()
+        compose.enterWithKeyboard(label, text, action).assertIsEnabled().performClick()
     }
 
     private fun login() {
         val model = AccountViewModel(FakeAccount(), service = { TestDiary() })
-        compose.runOnUiThread {
-            compose.activity.enableEdgeToEdge()
-            // Match MainActivity's adjustResize so Android 8 reports keyboard insets.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                @Suppress("DEPRECATION")
-                compose.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            }
-        }
+        compose.configureFormWindow()
         compose.setContent { FitlixTheme { FitlixApp(model) } }
         compose.runOnIdle { model.start() }
         tap("Войти или зарегистрироваться")
