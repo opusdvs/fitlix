@@ -1,14 +1,23 @@
 package ru.fitlix.app
 
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.junit.Rule
 import org.junit.Test
 import ru.fitlix.app.identity.Account
@@ -18,7 +27,7 @@ import ru.fitlix.app.identity.Profile
 import ru.fitlix.app.ui.theme.FitlixTheme
 
 class AccountFlowTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private fun tap(text: String) {
         val button = compose.onNodeWithText(text)
@@ -30,8 +39,30 @@ class AccountFlowTest {
         compose.onNodeWithContentDescription(label).performScrollTo().performTextReplacement(text)
     }
 
+    private fun waitAboveKeyboard(button: SemanticsNodeInteraction) {
+        compose.waitUntil("Кнопка сохранения видна над клавиатурой", timeoutMillis = 10_000) {
+            val keyboardTop = compose.runOnUiThread {
+                val window = compose.activity.window.decorView
+                val insets = ViewCompat.getRootWindowInsets(window) ?: return@runOnUiThread null
+                val ime = WindowInsetsCompat.Type.ime()
+                if (!insets.isVisible(ime)) return@runOnUiThread null
+                window.height - insets.getInsets(ime).bottom
+            }
+            keyboardTop != null && button.isDisplayed() &&
+                button.fetchSemanticsNode().boundsInWindow.bottom <= keyboardTop
+        }
+    }
+
     private fun login() {
         val model = AccountViewModel(FakeAccount(), service = { TestDiary() })
+        compose.runOnUiThread {
+            compose.activity.enableEdgeToEdge()
+            // Match MainActivity's adjustResize so Android 8 reports keyboard insets.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                @Suppress("DEPRECATION")
+                compose.activity.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+        }
         compose.setContent { FitlixTheme { FitlixApp(model) } }
         compose.runOnIdle { model.start() }
         tap("Войти или зарегистрироваться")
@@ -46,9 +77,15 @@ class AccountFlowTest {
 
     @Test fun editProfileAndSignOut() {
         login()
-        enter("Имя", "Алексей")
-        tap("Сохранить изменения")
+        val name = compose.onNodeWithContentDescription("Имя")
+        name.performScrollTo().performClick().performTextReplacement("Алексей")
+        val save = compose.onNodeWithText("Сохранить изменения")
+        // The button moves from the profile card to the bottom bar as the keyboard opens.
+        waitAboveKeyboard(save)
+        save.assertIsEnabled().performClick()
         compose.onNodeWithText("Изменения сохранены").performScrollTo().assertIsDisplayed()
+        name.assertTextEquals("Алексей")
+        save.assertIsNotEnabled()
         tap("Выйти из аккаунта")
         compose.onNodeWithText("Выйти").performClick()
         compose.onNodeWithText("Вход в Fitlix").assertIsDisplayed()
