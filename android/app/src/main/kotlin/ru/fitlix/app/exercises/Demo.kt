@@ -14,9 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import ru.fitlix.app.DiaryDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -50,7 +52,7 @@ internal fun PreviewImage(demo: Demo, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun DemoDialog(demo: Demo, close: () -> Unit) {
+internal fun DemoDialog(name: String, demo: Demo, close: () -> Unit) {
     var playing by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
     var started by remember { mutableStateOf(playing) }
     var failed by remember { mutableStateOf(false) }
@@ -59,61 +61,55 @@ internal fun DemoDialog(demo: Demo, close: () -> Unit) {
     LaunchedEffect(ready, playing) {
         ready?.let { if (playing) it.start() else if (it.isPlaying) it.pause() }
     }
-    Dialog(onDismissRequest = close) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Column(
-                Modifier.fillMaxWidth().background(C.surface, S.card).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                    if (started && !failed) AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { context ->
-                            TextureView(context).apply {
-                                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                    private var player: MediaPlayer? = null
+    DiaryDialog(name, close, inset = 20.dp) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = demo.description }) {
+            if (started && !failed) AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    TextureView(context).apply {
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            private var player: MediaPlayer? = null
 
-                                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                                        val video = MediaPlayer()
-                                        player = video
-                                        try {
-                                            context.assets.openFd("technique/${demo.file}.mp4").use { video.setDataSource(it) }
-                                            val surface = Surface(texture)
-                                            video.setSurface(surface)
-                                            surface.release()
-                                            video.isLooping = true
-                                            video.setOnPreparedListener { if (it === player) ready = it }
-                                            video.setOnErrorListener { _, _, _ -> failed = true; true }
-                                            video.prepareAsync()
-                                        } catch (_: java.io.IOException) {
-                                            failed = true
-                                        }
-                                    }
-
-                                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                                        ready = null
-                                        player?.release()
-                                        player = null
-                                        rendered = false
-                                        return true
-                                    }
-
-                                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { rendered = true }
-                                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
+                            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                                val video = MediaPlayer()
+                                player = video
+                                try {
+                                    context.assets.openFd("technique/${demo.file}.mp4").use { video.setDataSource(it) }
+                                    val surface = Surface(texture)
+                                    video.setSurface(surface)
+                                    surface.release()
+                                    video.isLooping = true
+                                    video.setOnPreparedListener { if (it === player) ready = it }
+                                    video.setOnErrorListener { _, _, _ -> failed = true; true }
+                                    video.prepareAsync()
+                                } catch (_: java.io.IOException) {
+                                    failed = true
                                 }
                             }
-                        },
-                    )
-                    if (!rendered || failed) PreviewImage(demo, Modifier.fillMaxSize())
-                }
-                Text(demo.description, style = T.body, color = C.primary)
-                if (failed) Text("Не удалось воспроизвести видео.", style = T.label, color = C.error)
-                else FitlixButton(
-                    if (!started) "Воспроизвести" else if (playing) "Пауза" else "Продолжить",
-                    { started = true; playing = !playing }, Modifier.fillMaxWidth(),
-                )
-                FitlixButton("Закрыть", close, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
-            }
+
+                            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                                ready = null
+                                player?.release()
+                                player = null
+                                rendered = false
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) { rendered = true }
+                            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
+                        }
+                    }
+                },
+            )
+            if (!rendered || failed) PreviewImage(demo, Modifier.fillMaxSize())
+        }
+        if (failed) Text("Не удалось воспроизвести видео.", style = T.label, color = C.error)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!failed) FitlixButton(
+                if (!started) "Воспроизвести" else if (playing) "Пауза" else "Продолжить",
+                { started = true; playing = !playing }, Modifier.weight(1f),
+            )
+            FitlixButton("Закрыть", close, Modifier.weight(1f), ButtonVariant.Secondary)
         }
     }
 }

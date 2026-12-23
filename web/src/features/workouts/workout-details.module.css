@@ -33,8 +33,9 @@ button.pencil[data-variant] {
 }
 
 @media (width < 1024px) {
+  /* Firefox can keep :has(> .fields:only-child) matched after a save notice appears. */
   .fields[data-expanded="false"]:not(:has(dialog[open])),
-  .body:has(> .fields[data-expanded="false"]:only-child):not(:has(dialog[open])) {
+  .body:has(> .fields[data-expanded="false"]):not(:has(> :not(.fields), dialog[open])) {
     display: none;
   }
 

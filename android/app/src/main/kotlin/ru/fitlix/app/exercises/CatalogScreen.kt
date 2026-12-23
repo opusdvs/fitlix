@@ -2,115 +2,96 @@ package ru.fitlix.app.exercises
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
+import ru.fitlix.app.R
 import ru.fitlix.app.home.Diary
-import ru.fitlix.app.workouts.HistoryCount
 import ru.fitlix.app.ui.components.*
+import ru.fitlix.app.workouts.HistoryCount
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
-internal fun CatalogScreen(diary: Diary) {
+internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val ui by diary.state.collectAsStateWithLifecycle()
     val catalog = ui.catalog
-    val recording = ui.recorder?.state?.collectAsStateWithLifecycle()?.value
-    val form = catalog.form
-    if (form != null) {
-        ExerciseEditor(diary, form)
-        return
-    }
+    val plan = diary.pickingPlan
     val filter = catalog.filter
-    val enabled = !ui.loading
     val selected = catalog.selected
-    var demonstration by remember { mutableStateOf<Demo?>(null) }
+    val enabled = !ui.loading
+    val results = remember(catalog.items, filter) { catalog.items?.filter(filter::matches) }
+    val blocks = when {
+        plan -> diary.calendar.state.collectAsStateWithLifecycle().value.form?.draft?.blocks
+        catalog.picking -> ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft?.blocks
+        else -> null
+    }
+    val counts = remember(blocks) { blocks?.groupingBy { it.exercise.id }?.eachCount().orEmpty() }
     val demos = rememberDemos()
-    fun create() = diary.edit(ExerciseForm(null, filter.query, filter.type == "cardio", filter.group))
-    DiaryPage(bottom = {
-        if (selected == null) {
-            FitlixButton("Создать упражнение", ::create, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
-        } else {
-            FitlixButton(if (diary.pickingPlan) "Добавить в план" else "Добавить в тренировку", { diary.add(selected) }, Modifier.fillMaxWidth(), enabled = enabled)
+    var demonstration by remember { mutableStateOf<Pair<String, Demo>?>(null) }
+    val create: @Composable () -> Unit = {
+        FitlixButton("Создать упражнение", {
+            diary.edit(ExerciseForm(null, filter.query, filter.type == "cardio", filter.group))
+        }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+    }
+    val picker: @Composable ColumnScope.() -> Unit = {
+        if (selected == null && !plan) create()
+        else FitlixButton(if (plan) "Добавить в план" else "Добавить в тренировку",
+            { selected?.let(diary::add) }, Modifier.fillMaxWidth(), enabled = enabled && selected != null)
+    }
+    DiaryPage(bottom = if (catalog.picking && results != null) picker else null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DiaryHeader(profile, initial, enabled)
+            Heading("Упражнения", diary::back)
         }
-    }) {
-        Brand()
-        Heading("Упражнения", diary::back)
-        DiaryCard {
-            DiaryInput(filter.query, "Найти упражнение", Modifier.fillMaxWidth(), hint = "Найти упражнение") {
-                diary.filter(filter.copy(query = it))
-            }
-            TypePicker(filter.type, true) {
-                diary.filter(filter.copy(type = it, group = if (it == "strength") filter.group else null))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    GroupPicker(filter.group, "Все группы мышц") { group ->
-                        diary.filter(filter.copy(type = if (group == null) filter.type else "strength", group = group))
-                    }
-                }
-                FilterChip(filter.personal, { diary.filter(filter.copy(personal = !filter.personal)) },
-                    label = { Text("Только мои", style = T.small) })
-            }
-            if (filter != Filter()) LinkButton("Сбросить", { diary.filter(Filter()) }, true)
+        if (catalog.items?.isEmpty() != true) {
+            if (plan) DiaryCard { CatalogFilters(filter, diary::filter) }
+            else CatalogFilters(filter, diary::filter)
         }
-        Feedback(diary)
-        if (!catalog.picking && diary.hasDraft) {
-            Text("Сохраните изменения тренировки перед правкой упражнений.", color = C.error, style = T.label)
+        if (catalog.form == null) when {
+            ui.loading && results == null -> LoadingCard()
+            ui.error != null && results == null && ui.canRetry -> LoadError("Не удалось загрузить упражнения", diary::retry)
+            else -> Feedback(diary)
         }
-        catalog.items?.let { items ->
-            val list = items.filter(filter::matches)
-            if (list.isEmpty()) {
-                DiaryCard {
-                    Text("Ничего не найдено", style = T.section)
-                    Text("Измените запрос или создайте упражнение с этим названием.", style = T.body)
-                }
-            } else DiaryCard {
-                val blocks = if (diary.pickingPlan) diary.calendar.state.collectAsStateWithLifecycle().value.form?.draft?.blocks else recording?.draft?.blocks
-                val counts = blocks?.groupingBy { it.exercise.id }?.eachCount()
-                list.forEachIndexed { index, item ->
-                    key(item.id) {
-                        val demo = if (item.isPersonal) null else demos[item.name]
-                        if (index > 0) HorizontalDivider(color = C.subtle)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val action = if (demo == null) Modifier else Modifier.clickable(onClickLabel = "Показать технику") {
-                                demonstration = demo
-                            }
-                            Row(Modifier.weight(1f).then(action), verticalAlignment = Alignment.CenterVertically) {
-                                if (demo != null) PreviewImage(demo, Modifier.padding(end = 8.dp).size(48.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(item.name, style = T.label)
-                                    val info = listOfNotNull(
-                                        if (item.isPersonal) "Личное" else null,
-                                        when { item.isCardio -> "Кардио"; item.isBodyweight -> "Свой вес"; else -> "Силовое" },
-                                        groups[item.muscleGroup],
-                                        counts?.get(item.id)?.let { if (diary.pickingPlan) "В плане ×$it" else "В тренировке ×$it" },
-                                    )
-                                    Text(info.joinToString(" · "), style = T.small, color = C.secondary)
-                                }
-                            }
-                            if (catalog.picking) {
-                                val chosen = selected == item
-                                FitlixButton(if (chosen) "Выбрано" else "+", { diary.select(item) },
-                                    Modifier.semantics { contentDescription = if (chosen) "Снять выбор: ${item.name}" else "Выбрать: ${item.name}" },
-                                    if (chosen) ButtonVariant.Primary else ButtonVariant.Quiet, enabled)
-                            } else {
-                                Column(horizontalAlignment = Alignment.End) {
-                                    TextButton({ diary.openHistory(item.id) }, enabled = enabled,
-                                        modifier = Modifier.semantics { contentDescription = "История: ${item.name}" }) {
-                                        Text("История", style = T.label)
-                                    }
-                                    if (item.isPersonal) TextButton({
-                                        diary.edit(ExerciseForm(item, item.name, item.isCardio, item.muscleGroup))
-                                    }, enabled = enabled && !diary.hasDraft) {
-                                        Text("Изменить", style = T.label)
-                                    }
+        if (results == null) return@DiaryPage
+        if (!catalog.picking) {
+            if (diary.hasDraft) Text("Сохраните изменения тренировки перед правкой упражнений.", color = C.error, style = T.label)
+            create()
+        }
+        if (results.isEmpty()) {
+            val empty = catalog.items?.isEmpty() == true
+            DiaryCard(inset = 20.dp) {
+                Text(if (empty) "Каталог пока пуст" else "Ничего не найдено", style = T.section)
+                Text(when {
+                    empty -> "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
+                    plan -> "Измените запрос или сбросьте фильтры."
+                    else -> "Измените запрос, сбросьте фильтры или создайте своё упражнение."
+                }, style = T.body, color = C.secondary)
+            }
+        }
+        for (cardio in listOf(false, true)) {
+            val items = results.filter { it.isCardio == cardio }
+            if (items.isEmpty()) continue
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!plan) Text(if (cardio) "Кардио" else "Силовые", style = T.section, modifier = Modifier.semantics { heading() })
+                BoxWithConstraints(Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card)) {
+                    val compact = maxWidth < 358.dp
+                    Column(Modifier.padding(horizontal = 17.dp, vertical = 5.dp)) {
+                        items.forEachIndexed { index, item ->
+                            key(item.id) {
+                                if (index > 0) HorizontalDivider(color = C.subtle)
+                                val demo = if (item.isPersonal) null else demos[item.name]
+                                CatalogItem(diary, item, catalog, counts[item.id], compact, demo, enabled) {
+                                    if (demo != null) demonstration = item.name to demo
                                 }
                             }
                         }
@@ -118,40 +99,62 @@ internal fun CatalogScreen(diary: Diary) {
                 }
             }
         }
+        if (!catalog.picking) FitlixButton(
+            if (ui.running) "Вернуться к тренировке" else "Начать тренировку",
+            { diary.start() }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled,
+        )
     }
-    demonstration?.let { DemoDialog(it) { demonstration = null } }
+    catalog.form?.let { ExerciseEditor(diary, it) }
+    demonstration?.let { (name, demo) -> DemoDialog(name, demo) { demonstration = null } }
 }
 
 @Composable
-private fun TypePicker(type: String?, all: Boolean, choose: (String?) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val options = if (all) listOf(null, "strength", "cardio") else listOf("strength", "cardio")
-        for (option in options) {
-            val label = when (option) { "strength" -> "Силовые"; "cardio" -> "Кардио"; else -> "Все" }
-            TextButton(
-                onClick = { choose(option) },
-                modifier = Modifier.weight(1f).background(if (option == type) C.action else C.soft, S.field)
-                    .semantics { selected = option == type },
-                contentPadding = PaddingValues(2.dp),
-            ) { Text(label, style = T.label, color = if (option == type) C.onAction else C.ink) }
+private fun CatalogItem(
+    diary: Diary, item: Exercise, catalog: Catalog, count: Int?, compact: Boolean,
+    demo: Demo?, enabled: Boolean, show: () -> Unit,
+) {
+    val chosen = catalog.selected == item
+    val choice = Modifier.heightIn(min = 44.dp).clickable(enabled = enabled, role = Role.Button) { diary.select(item) }
+        .semantics {
+            contentDescription = if (chosen) "Снять выбор: ${item.name}" else "Выбрать: ${item.name}"
+            selected = chosen
         }
-    }
-}
-
-@Composable
-private fun GroupPicker(group: String?, title: String, choose: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        LinkButton(groups[group] ?: title, { open = true }, true)
-        DropdownMenu(open, { open = false }) {
-            DropdownMenuItem(text = { Text(title) }, onClick = { open = false; choose(null) })
-            for ((id, name) in groups) {
-                DropdownMenuItem(text = { Text(name) }, onClick = { open = false; choose(id) })
+    val plan = diary.pickingPlan
+    Row(if (plan) choice.padding(vertical = 12.dp) else Modifier,
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+        if (plan) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.name, style = T.button)
+                ExerciseGroup(item)
+                if (item.isPersonal) FitlixBadge("Личное")
+                if (count != null) Text("В плане ×$count", style = T.small, color = C.secondary)
+            }
+        } else {
+            ExerciseRow(item, demo, compact, Modifier.weight(1f), count = count, show = show)
+        }
+        if (catalog.picking) {
+            Box(if (plan) Modifier else choice, contentAlignment = Alignment.Center) {
+                if (chosen) FitlixBadge("Выбрано", tone = BadgeTone.Success)
+                else Box(Modifier.size(44.dp).background(C.soft, S.field), contentAlignment = Alignment.Center) {
+                    RhythmIcon(R.drawable.plus)
+                }
+            }
+        } else {
+            Box(Modifier.heightIn(min = 44.dp).clickable(enabled = enabled) { diary.openHistory(item.id) }
+                .semantics { contentDescription = "История: ${item.name}" }, contentAlignment = Alignment.Center) {
+                Text("История", style = T.label, color = C.ink)
+            }
+            if (item.isPersonal) IconButton(
+                { diary.edit(ExerciseForm(item, item.name, item.isCardio, item.muscleGroup)) },
+                enabled = enabled && !diary.hasDraft, modifier = Modifier.size(44.dp).background(C.tint, S.control),
+            ) {
+                Icon(painterResource(R.drawable.pencil), "Изменить упражнение «${item.name}»", tint = C.ink)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseEditor(diary: Diary, form: ExerciseForm) {
     val ui by diary.state.collectAsStateWithLifecycle()
@@ -159,47 +162,57 @@ private fun ExerciseEditor(diary: Diary, form: ExerciseForm) {
     val creating = form.original == null
     val enabled = !ui.loading
     var confirm by remember { mutableStateOf(false) }
-    DiaryPage(bottom = {
-        val label = when {
-            !enabled -> "Сохраняем…"
-            !creating -> "Сохранить"
-            picking -> "Создать и добавить"
-            else -> "Создать"
-        }
-        FitlixButton(label, diary::save, Modifier.fillMaxWidth(), enabled = enabled && form.valid)
-    }) {
-        Heading(if (creating) "Новое упражнение" else "Изменить упражнение", diary::back)
-        DiaryCard {
-            Text("Название", style = T.label)
+    DiaryDialog(if (creating) "Личное упражнение" else "Изменить упражнение", diary::back, inset = 20.dp, gap = 12.dp) {
+        FieldGroup("Название") {
             DiaryInput(form.name, "Название", Modifier.fillMaxWidth(), enabled = enabled) { diary.edit(form.copy(name = it)) }
             if (form.name.isNotEmpty() && !form.validName) {
                 Text("Введите название от 1 до 100 символов.", style = T.small, color = C.error)
             }
-            Text("Тип упражнения", style = T.label)
-            TypePicker(if (form.cardio) "cardio" else "strength", false) {
-                if (enabled) diary.edit(form.copy(cardio = it == "cardio"))
-            }
-            if (!form.cardio) {
-                Text("Основная группа мышц", style = T.label)
-                GroupPicker(form.group, "Выберите группу") { if (enabled) diary.edit(form.copy(group = it)) }
-            }
-            if (form.typeChanged) {
-                Text(if (form.cardio) "В текущей тренировке исчезнут подходы этого упражнения. Группа мышц будет сброшена."
-                    else "В текущей тренировке исчезнут время, дистанция и отметки этого упражнения.",
-                    style = T.label, color = C.error)
-            }
-            Feedback(diary)
-            ui.catalog.duplicate?.let { item ->
-                FitlixButton(if (picking) "Добавить «${item.name}»" else "Показать «${item.name}»", {
-                    if (picking) diary.add(item) else {
-                        diary.back()
-                        diary.filter(Filter(query = item.name))
+        }
+        FieldGroup("Тип упражнения") {
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for (cardio in listOf(false, true)) {
+                    val checked = form.cardio == cardio
+                    Row(Modifier.heightIn(min = 44.dp).selectable(checked, enabled = enabled, role = Role.RadioButton) {
+                        diary.edit(form.copy(cardio = cardio, group = if (cardio) null else form.group))
+                    }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RadioButton(checked, onClick = null, modifier = Modifier.size(20.dp), enabled = enabled)
+                        Text(if (cardio) "Кардио" else "Силовое", style = T.label)
                     }
-                }, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
+                }
             }
         }
-        form.original?.let { HistoryCount(diary, it.id) }
-        if (!creating) FitlixButton("Архивировать", { confirm = true }, Modifier.fillMaxWidth(), ButtonVariant.Warning, enabled)
+        if (!form.cardio) FieldGroup("Группа мышц") {
+            GroupPicker(form.group, "Выберите группу", enabled = enabled) { diary.edit(form.copy(group = it)) }
+        }
+        if (form.typeChanged) {
+            Text(if (form.cardio) "При сохранении будут удалены все подходы этого упражнения в текущей тренировке. Отменить удаление нельзя."
+                else "При сохранении будут удалены время, дистанция и отметки выполнения этого упражнения в текущей тренировке. Отменить удаление нельзя.",
+                style = T.label, color = C.error)
+        }
+        form.original?.let { DiaryCard { HistoryCount(diary, it.id) } }
+        Feedback(diary)
+        val duplicate = ui.catalog.duplicate
+        if (duplicate != null) {
+            FitlixButton(if (picking) "Добавить «${duplicate.name}»" else "Показать в каталоге", {
+                if (picking) diary.add(duplicate) else {
+                    diary.back()
+                    diary.filter(Filter(query = duplicate.name))
+                }
+            }, Modifier.fillMaxWidth())
+        } else {
+            val label = when {
+                !enabled -> "Сохраняем…"
+                !creating -> "Сохранить"
+                picking -> "Создать и добавить"
+                else -> "Создать"
+            }
+            FitlixButton(label, diary::save, Modifier.fillMaxWidth(), enabled = enabled && form.valid)
+        }
+        if (!creating) TextButton({ confirm = true }, Modifier.fillMaxWidth(), enabled = enabled) {
+            Text("Архивировать", color = C.error, style = T.label)
+        }
+        FitlixButton("Отмена", diary::back, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
     }
     if (confirm) Confirm("Архивировать упражнение?", "«${form.original?.name}» исчезнет из каталога. Записанные результаты сохранятся.",
         "Архивировать", { confirm = false }) { confirm = false; diary.archive() }

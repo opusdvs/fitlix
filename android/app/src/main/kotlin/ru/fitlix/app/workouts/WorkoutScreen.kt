@@ -10,17 +10,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
+import ru.fitlix.app.R
 import ru.fitlix.app.home.*
+import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.ui.components.*
-import ru.fitlix.app.ui.theme.RhythmColors as C
-import ru.fitlix.app.ui.theme.RhythmType as T
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import ru.fitlix.app.ui.theme.RhythmColors as C
+import ru.fitlix.app.ui.theme.RhythmType as T
 
 private data class Target(val block: EditableBlock, val index: Int) {
     val line get() = block.lines[index]
@@ -28,7 +33,7 @@ private data class Target(val block: EditableBlock, val index: Int) {
     val ready get() = line.ready(block.cardio)
     val label get() = when {
         !block.cardio -> (if (ready) "Отметить" else "Ввести") + " подход ${index + 1}"
-        ready -> "Отметить кардио выполненным"
+        ready -> if (block.exercise.name == "Бег") "Отметить бег выполненным" else "Отметить «${block.exercise.name}»"
         !line.secondValid(true) -> "Исправить дистанцию"
         else -> "Ввести время"
     }
@@ -46,7 +51,13 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
     val byBlock = remember(differences) { differences.groupBy { it.blockId } }
     val typing = WindowInsets.isImeVisible
     val focus = LocalFocusManager.current
+    val scroll = rememberScrollState()
+    val demos = rememberDemos()
+    val order = rememberExerciseOrder(draft.blocks, scroll) { id, delta ->
+        recorder.edit(true) { move(id, delta) }
+    }
     var details by remember { mutableStateOf(false) }
+    val showDetails = details || draft.blocks.isEmpty() || !draft.validDetails
     var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
     val requesters = remember { mutableMapOf<Pair<String, String>, FocusRequester>() }
     val targets = draft.blocks.flatMap { block -> block.lines.indices.map { Target(block, it) } }
@@ -59,65 +70,79 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
         recorder.edit(true) { change(block.id) { it.replace(line.copy(done = !line.done)) } }
     }
     fun finish() { focus.clearFocus(); confirm = "finish" }
+    val addExercise: @Composable () -> Unit = {
+        FitlixButton("Добавить упражнение", { diary.openCatalog(true) },
+            Modifier.fillMaxWidth(), if (target == null && !draft.canFinish) ButtonVariant.Primary else ButtonVariant.SecondaryCompact,
+            enabled) { Icon(painterResource(R.drawable.add_set), null) }
+    }
 
-    FitlixScaffold(statusBarColor = C.hero, bottomAction = {
+    FitlixScaffold(statusBarColor = C.hero, scroll = scroll, bottomAction = {
         if (state.conflict) {
             FitlixButton("Сверить изменения", { focus.clearFocus(); confirm = "compare" },
                 Modifier.fillMaxWidth(), enabled = enabled)
         } else if (state.failure != null && !typing) {
             FitlixButton("Повторить отправку", recorder::retry, Modifier.fillMaxWidth(), enabled = enabled && !state.saving)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(12.dp))
             FitlixButton("Завершить тренировку", ::finish, Modifier.fillMaxWidth(), enabled = false)
         } else {
-            if (!typing && !state.restored) {
-                FitlixButton(if (draft.blocks.isEmpty()) "Открыть каталог" else "＋  Добавить упражнение",
-                    { diary.openCatalog(true) }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
-                Spacer(Modifier.height(6.dp))
+            if (!typing && draft.blocks.isNotEmpty()) {
+                addExercise()
+                if (target != null || draft.canFinish) Spacer(Modifier.height(12.dp))
+                if (target != null && draft.canFinish && state.failure == null) {
+                    FitlixButton("Завершить тренировку", ::finish, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
+                    Spacer(Modifier.height(12.dp))
+                }
             }
             if (target != null) {
                 FitlixButton(target.label, {
                     if (target.ready) toggle(target.block, target.line)
                     else requesters[target.key]?.requestFocus()
-                }, Modifier.fillMaxWidth(), enabled = enabled)
+                }, Modifier.fillMaxWidth(), enabled = enabled,
+                    icon = if (target.ready) ({ RhythmIcon(R.drawable.check, Modifier.size(20.dp)) }) else null)
             } else if (draft.canFinish && state.failure == null) {
-                FitlixButton("Завершить тренировку", ::finish, Modifier.fillMaxWidth(), enabled = enabled)
+                FitlixButton("Завершить тренировку", ::finish, Modifier.fillMaxWidth(), enabled = enabled) {
+                    RhythmIcon(R.drawable.check, Modifier.size(20.dp))
+                }
             } else if (typing) {
                 FitlixButton("Готово", { focus.clearFocus() }, Modifier.fillMaxWidth())
             }
         }
     }) {
-        WorkoutHeader(state, diary) { details = !details }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        WorkoutHeader(state, diary, showDetails) { details = !details }
+        Column(Modifier.fillMaxWidth().onGloballyPositioned { order.viewport = it.boundsInRoot() }.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (draft.blocks.isEmpty()) 16.dp else 12.dp)) {
             Feedback(diary)
             RecoveryNotice(state, targets.firstOrNull()?.let { next ->
                 if (next.block.cardio) "Продолжайте с кардио «${next.block.exercise.name}»."
                 else "${next.block.exercise.name} · продолжайте с подхода №${next.index + 1}."
             })
             byBlock[null]?.forEach { ComparisonCard(it) }
-            if (details || draft.blocks.isEmpty() || !draft.validDetails) {
-                Details(draft, state.confirmed, recorder, enabled, !state.conflict) { confirm = "cancel" }
+            if (showDetails) {
+                Details(draft, state.confirmed, recorder, enabled) {
+                    FitlixButton("Отменить тренировку", { confirm = "cancel" }, Modifier.fillMaxWidth(),
+                        ButtonVariant.Warning, enabled && !state.conflict)
+                }
+            }
+            if (draft.blocks.isEmpty()) DiaryCard(inset = 21.dp) {
+                Text("Пока нет упражнений", style = T.section)
+                Text("Выберите упражнения из каталога или создайте своё.", style = T.label, color = C.secondary)
+                FitlixButton("Открыть каталог", { diary.openCatalog(true) }, Modifier.fillMaxWidth(), enabled = enabled)
             }
             draft.blocks.forEachIndexed { index, block ->
                 key(block.id) {
-                    ExerciseCard(block, index, state, recorder, enabled, requesters,
-                        onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) })
-                    byBlock[block.id]?.forEach { ComparisonCard(it) }
+                    order.Item(index) {
+                        val demo = if (block.exercise.isPersonal) null else demos[block.exercise.name]
+                        ExerciseCard(block, index, state, recorder, enabled, requesters, order, demo,
+                            onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) })
+                        byBlock[block.id]?.forEach { ComparisonCard(it) }
+                    }
                 }
             }
             if (state.conflict) {
                 val localIds = draft.blocks.mapTo(mutableSetOf()) { it.id }
                 differences.filter { it.blockId != null && it.blockId !in localIds }.forEach { ComparisonCard(it) }
             }
-            if (state.restored || state.conflict || state.failure != null) {
-                FitlixButton(if (draft.blocks.isEmpty()) "Открыть каталог" else "＋  Добавить упражнение",
-                    { diary.openCatalog(true) }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
-            }
-            if (draft.canFinish && target != null && state.failure == null && !state.conflict) {
-                FitlixButton("Завершить тренировку", ::finish, Modifier.fillMaxWidth(), enabled = enabled)
-            }
-            if (!details && draft.blocks.isNotEmpty() && draft.validDetails) {
-                LinkButton("Отменить тренировку", { confirm = "cancel" }, enabled && !state.conflict)
-            }
+            if (draft.blocks.isNotEmpty() && (state.conflict || state.failure != null)) addExercise()
         }
     }
     when (confirm) {
@@ -127,13 +152,11 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
             val plan = state.confirmed.sourcePlan
             val note = if (plan != null) " План «${plan.name.ifBlank { "Без названия" }}» вернётся на ${plan.date.displayDate()}." else ""
             Confirm("Отменить тренировку?", "Результаты этого занятия будут удалены без возможности восстановления.$note",
-                "Отменить тренировку", { confirm = null }) { confirm = null; diary.end(cancel = true) }
+                "Отменить тренировку", { confirm = null }, "Продолжить запись") { confirm = null; diary.end(cancel = true) }
         }
-        "finish" -> AlertDialog(
-            onDismissRequest = { confirm = null }, containerColor = C.surface,
-            title = { Text("Завершить тренировку?", style = T.section) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Сохраним за ${draft.date.displayDate("d MMMM yyyy")} только отмеченные результаты.")
+        "finish" -> DiaryDialog("Завершить тренировку?", { confirm = null }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Сохраним за ${draft.date.displayDate("d MMMM yyyy")} только отмеченные результаты.", color = C.secondary, style = T.body)
                 draft.blocks.forEachIndexed { index, block ->
                     val done = block.lines.filter { it.done }
                     if (done.isNotEmpty()) {
@@ -142,77 +165,81 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
                         Text("${index + 1}. ${block.exercise.name} · $value", style = T.label)
                     }
                 }
-            } },
-            confirmButton = { TextButton({ confirm = null; diary.end(cancel = false) }, enabled = draft.canFinish && enabled) {
-                Text("Завершить тренировку") } },
-            dismissButton = { TextButton({ confirm = null }) { Text("Продолжить запись") } },
-        )
+            }
+            FitlixButton("Завершить тренировку", { confirm = null; diary.end(cancel = false) },
+                Modifier.fillMaxWidth(), enabled = draft.canFinish && enabled)
+            FitlixButton("Продолжить запись", { confirm = null }, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+        }
     }
 }
 
 @Composable
-private fun WorkoutHeader(state: Recording, diary: Diary, details: () -> Unit) {
+private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, details: () -> Unit) {
     val ui by diary.state.collectAsStateWithLifecycle()
     val sets = state.draft.blocks.filterNot { it.cardio }.flatMap { it.lines }
     val completed = sets.count { it.done }
+    val source = state.confirmed.sourceWorkout
     val start = OffsetDateTime.parse(state.confirmed.startedAt)
-    Column(Modifier.fillMaxWidth().background(C.hero).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Fitlix", style = T.section, color = C.highlight, modifier = Modifier.weight(1f))
-            TextButton(onClick = details) { Text("Сведения", color = C.meta, style = T.label) }
-            TextButton(onClick = diary::home, enabled = !ui.loading) { Text("Свернуть", color = C.surface, style = T.label) }
+    Column(Modifier.fillMaxWidth().background(C.hero).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Brand(inverse = true)
+            Spacer(Modifier.weight(1f))
+            if (state.draft.blocks.isNotEmpty()) {
+                IconButton(details, enabled = !ui.loading, modifier = Modifier.size(44.dp).semantics {
+                    stateDescription = if (expanded) "Раскрыто" else "Свёрнуто"
+                }) {
+                    Icon(painterResource(R.drawable.pencil), "Название, дата и заметки", tint = C.onHero)
+                }
+            }
+            TextButton(onClick = diary::home, enabled = !ui.loading, modifier = Modifier.height(44.dp)) {
+                Text("Свернуть", color = C.surface, style = T.label)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val source = state.confirmed.sourceWorkout
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (sets.isEmpty()) 8.dp else 4.dp)) {
                 val mode = when {
                     source != null -> "ПОВТОР  /  "
                     state.confirmed.sourcePlan != null -> "ПО ПЛАНУ  /  "
                     else -> ""
                 }
                 val time = start.toLocalTime().withNano(0).withSecond(0)
-                Text(mode + state.draft.date.displayDate().uppercase() + "  ·  " + time, style = T.meta, color = C.highlight)
+                Text(mode + state.draft.date.displayDate("d MMMM yyyy").uppercase() + " · " + time, style = T.meta, color = C.highlight)
                 Text(state.draft.name.ifBlank { "Активная тренировка" }, style = T.title, color = C.surface)
-                if (source != null) Text("По записи от ${source.date.displayDate()}", style = T.small, color = C.meta)
+                if (source != null) Text("По записи от ${source.date.displayDate()}", style = T.caption, color = C.meta)
                 val status = when {
                     state.conflict -> "Есть изменения на сервере"
                     state.failure != null -> "Не сохранено"
                     !state.draft.validResults || !state.draft.validDetails -> "Исправьте ошибки ввода"
                     state.pending -> "Сохраняем…"
+                    state.draft.blocks.isEmpty() -> null
                     else -> "Изменения сохранены"
                 }
-                Text(status, style = T.small, color = C.meta)
+                status?.let { Text(it, Modifier.padding(top = 4.dp), style = T.small, color = C.meta) }
             }
             if (sets.isNotEmpty()) Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(progress = { completed.toFloat() / sets.size }, Modifier.size(74.dp),
-                    color = C.highlight, trackColor = C.secondary, strokeWidth = 3.dp)
-                Text("$completed / ${sets.size}", style = T.button, color = C.surface)
+                CircularProgressIndicator(progress = { completed.toFloat() / sets.size }, Modifier.size(76.dp),
+                    color = C.highlight, trackColor = C.highlight.copy(alpha = .2f), strokeWidth = 3.5.dp, gapSize = 0.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$completed / ${sets.size}", style = T.number, color = C.surface)
+                    Text(plural(sets.size, "подход", "подхода", "подходов"), style = T.caption, color = C.meta)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Details(draft: Draft, workout: Workout, recorder: Recorder, enabled: Boolean, canCancel: Boolean, cancel: () -> Unit) {
+private fun Details(draft: Draft, workout: Workout, recorder: Recorder, enabled: Boolean, action: @Composable () -> Unit) {
     val context = LocalContext.current
     val date = LocalDate.parse(draft.date)
     val today = LocalDate.now(OffsetDateTime.parse(workout.startedAt).offset)
-    DiaryCard {
-        Text("Сведения о тренировке", style = T.section)
-        DiaryInput(draft.name, "Название тренировки", Modifier.fillMaxWidth(), hint = "Название тренировки", enabled = enabled,
-            invalid = !draft.validName, focus = { if (!it) recorder.schedule() }) { recorder.edit { copy(name = it) } }
-        if (!draft.validName) Text("Название должно занимать одну строку и содержать до 100 символов.", style = T.label, color = C.error)
-        FitlixButton(draft.date.displayDate("d MMMM yyyy"), {
-            DatePickerDialog(context, { _, y, m, d ->
-                val selected = LocalDate.of(y, m + 1, d)
-                if (selected <= today) recorder.edit(true) { copy(date = selected.toString()) }
-            }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
-                datePicker.maxDate = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            }.show()
-        }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
-        DiaryInput(draft.notes, "Заметки", Modifier.fillMaxWidth(), hint = "Заметки", enabled = enabled, multiline = true,
-            invalid = !draft.validNotes, focus = { if (!it) recorder.schedule() }) { recorder.edit { copy(notes = it) } }
-        if (!draft.validNotes) Text("Проверьте текст заметок. Максимум 2000 символов.", style = T.label, color = C.error)
-        LinkButton("Отменить тренировку", cancel, enabled && canCancel)
-    }
+    WorkoutFields(draft, enabled, chooseDate = {
+        DatePickerDialog(context, { _, y, m, d ->
+            val selected = LocalDate.of(y, m + 1, d)
+            if (selected <= today) recorder.edit(true) { copy(date = selected.toString()) }
+        }, date.year, date.monthValue - 1, date.dayOfMonth).apply {
+            datePicker.maxDate = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.show()
+    }, change = { recorder.edit(change = it) }, onBlur = { recorder.schedule() }, action = action)
 }

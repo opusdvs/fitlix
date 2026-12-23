@@ -1,11 +1,9 @@
 package ru.fitlix.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,18 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import ru.fitlix.app.home.DiaryNavigation
 import ru.fitlix.app.identity.AccountState
 import ru.fitlix.app.identity.AccountViewModel
 import ru.fitlix.app.identity.Action
@@ -34,68 +29,31 @@ import ru.fitlix.app.identity.Problem
 import ru.fitlix.app.identity.Screen
 import ru.fitlix.app.ui.components.ButtonVariant
 import ru.fitlix.app.ui.components.FitlixButton
-import ru.fitlix.app.ui.components.FitlixScaffold
 import ru.fitlix.app.ui.components.FitlixTextField
 import ru.fitlix.app.ui.theme.RhythmColors as Colors
 import ru.fitlix.app.ui.theme.RhythmShapes as Shapes
 import ru.fitlix.app.ui.theme.RhythmSpace as Space
 import ru.fitlix.app.ui.theme.RhythmType as Type
 
-@Composable
-private fun ProfilePage(
-    back: (() -> Unit)? = null,
-    bottomAction: @Composable ColumnScope.() -> Unit = {},
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    FitlixScaffold(bottomAction) {
-        Column(
-            Modifier.fillMaxWidth().padding(Space.screen),
-            verticalArrangement = Arrangement.spacedBy(Space.s16),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Brand()
-                if (back != null) LinkButton("На главную", back, true)
-            }
-            if (back != null) Text("Профиль", color = Colors.primary, style = Type.title)
-            content()
-        }
-    }
-}
+internal fun profileInitial(name: String?) =
+    name?.takeIf { it.isNotBlank() }?.let { it.substring(0, it.offsetByCodePoints(0, 1)).uppercase() }.orEmpty()
 
 @Composable
-private fun Avatar(initial: String) {
-    Box(Modifier.size(44.dp).background(Colors.tint, Shapes.pill), contentAlignment = Alignment.Center) {
-        Text(initial, color = Colors.ink, style = Type.button)
+internal fun Avatar(initial: String, modifier: Modifier = Modifier) {
+    Box(modifier.size(44.dp).background(Colors.tint, Shapes.pill), contentAlignment = Alignment.Center) {
+        if (initial.isEmpty()) Icon(painterResource(R.drawable.profile), null, tint = Colors.ink)
+        else Text(initial, color = Colors.ink, style = Type.button)
     }
-}
-
-@Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(Colors.surface, Shapes.card)
-            .border(1.dp, Colors.subtle, Shapes.card).padding(Space.s16),
-        verticalArrangement = Arrangement.spacedBy(Space.s12),
-        content = content,
-    )
 }
 
 @Composable
 internal fun ProfileCheck(check: Check, retry: () -> Unit) {
-    ProfilePage {
-        Card {
-            if (check == Check.Failed) {
-                Text("Ошибка", color = Colors.error, style = Type.label)
-                Text("Не удалось проверить сессию", color = Colors.primary, style = Type.section)
-                Text("Проверьте подключение к интернету и попробуйте ещё раз.", color = Colors.secondary, style = Type.body)
-                FitlixButton("Повторить", retry, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
-            } else {
-                Text("Проверяем сессию…", color = Colors.secondary, style = Type.label)
-                repeat(3) { Spacer(Modifier.fillMaxWidth().height(Space.s48).background(Colors.soft, Shapes.field)) }
-            }
+    DiaryPage {
+        Brand()
+        if (check == Check.Failed) LoadError("Не удалось проверить сессию", retry)
+        else {
+            Text("Проверяем сессию…", color = Colors.secondary, style = Type.label)
+            LoadingCard()
         }
     }
 }
@@ -104,8 +62,7 @@ internal fun ProfileCheck(check: Check, retry: () -> Unit) {
 @Composable
 internal fun ProfileScreen(state: AccountState, model: AccountViewModel) {
     val profile = requireNotNull(state.profile)
-    val source = profile.name ?: profile.email
-    val initial = source.takeIf { it.isNotEmpty() }?.let { it.substring(0, it.offsetByCodePoints(0, 1)).uppercase() }.orEmpty()
+    val initial = profileInitial(profile.name)
     val typing = WindowInsets.isImeVisible && state.screen == Screen.Profile
     val enabled = state.action == null
     val changed = state.name.text.toString() != profile.name.orEmpty()
@@ -117,14 +74,29 @@ internal fun ProfileScreen(state: AccountState, model: AccountViewModel) {
         }
         FitlixButton(label, model::saveName, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled && changed)
     }
-    ProfilePage(model::back, bottomAction = { if (typing) save() }) {
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s12)) {
+    val diary = state.diary
+    DiaryPage(navigationBar = !typing && diary != null, bottom = {
+        if (typing) save()
+        else if (diary != null) DiaryNavigation(diary, enabled = enabled, leaveProfile = model::back)
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.s8)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Brand()
+                Avatar(initial)
+            }
+            Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+                Text("Профиль", color = Colors.primary, style = Type.title)
+            }
+        }
+        DiaryCard(inset = 21.dp, gap = Space.s16) {
+            Row(Modifier.heightIn(min = Space.s48), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s12)) {
                 Avatar(initial)
                 Text("Личные данные", color = Colors.primary, style = Type.section)
             }
             FitlixTextField(
-                "Имя", state.name, enabled = enabled,
+                "Имя", state.name, placeholder = "Введите имя", enabled = enabled,
                 error = if (state.problem == Problem.Name) "До 80 символов без управляющих знаков." else null,
             )
             Column(verticalArrangement = Arrangement.spacedBy(Space.s4)) {
@@ -139,15 +111,18 @@ internal fun ProfileScreen(state: AccountState, model: AccountViewModel) {
             }
             if (!typing) save()
         }
-        Card {
-            Text("Управление аккаунтом", color = Colors.primary, style = Type.section)
-            FitlixButton("Выйти из аккаунта", model::openLogout, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
+        DiaryCard(inset = 21.dp, gap = Space.s16) {
+            Box(Modifier.heightIn(min = Space.s48), contentAlignment = Alignment.CenterStart) {
+                Text("Управление аккаунтом", color = Colors.primary, style = Type.section)
+            }
+            Text("На других устройствах вы останетесь в аккаунте.", style = Type.small, color = Colors.secondary)
+            FitlixButton("Выйти из аккаунта", model::openLogout, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(Colors.subtle))
             Text(
-                "При удалении аккаунта вы потеряете все тренировки и личные упражнения.",
+                "Удаление аккаунта и всех данных нельзя отменить.",
                 style = Type.small, color = Colors.secondary,
             )
-            FitlixButton("Удалить аккаунт", model::openDeletion, Modifier.fillMaxWidth(), ButtonVariant.Warning, enabled)
+            FitlixButton("Удалить аккаунт", model::openDeletion, Modifier.fillMaxWidth(), ButtonVariant.WarningLarge, enabled)
         }
     }
     if (state.screen == Screen.Logout || state.screen == Screen.Deletion) {
@@ -160,47 +135,41 @@ private fun ConfirmDialog(state: AccountState, model: AccountViewModel) {
     val deleting = state.screen == Screen.Deletion
     val pending = model.diary?.hasDraft == true
     val enabled = state.action == null
-    Dialog(onDismissRequest = model::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxWidth().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(Space.s16)) {
-            Card {
-                Text(
-                    if (deleting) "Удалить аккаунт?" else "Выйти из аккаунта?",
-                    style = Type.section, color = Colors.primary,
-                )
-                Text(
-                    if (deleting) "Профиль, тренировки и личные упражнения будут удалены навсегда. Для подтверждения отправим код на почту."
-                    else if (pending) "Несохранённые правки тренировки будут потеряны."
-                    else "На других устройствах вход сохранится.",
-                    style = Type.body, color = Colors.secondary,
-                )
-                if (state.problem != null) {
-                    Text(
-                        if (deleting) "Не удалось отправить код. Попробуйте ещё раз." else "Не удалось выйти. Попробуйте ещё раз.",
-                        style = Type.label, color = Colors.error,
-                    )
-                }
-                val label = when {
-                    deleting -> if (enabled) "Получить код" else "Отправляем код…"
-                    !enabled -> "Выходим…"
-                    state.problem != null -> "Повторить выход"
-                    pending -> "Выйти без сохранения"
-                    else -> "Выйти"
-                }
-                FitlixButton(
-                    label, if (deleting) model::sendCode else model::logout, Modifier.fillMaxWidth(),
-                    enabled = enabled,
-                )
-                FitlixButton(
-                    if (deleting) "Сохранить аккаунт" else if (pending) "Вернуться к тренировке" else "Отмена",
-                    {
-                        model.back()
-                        if (pending && !deleting) {
-                            model.back()
-                            model.diary?.resume()
-                        }
-                    }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled,
-                )
-            }
+    DiaryDialog(if (deleting) "Удалить аккаунт?" else "Выйти из аккаунта?", model::back) {
+        Text(
+            if (deleting) "Профиль, тренировки и личные упражнения будут удалены навсегда. Для подтверждения отправим код на почту."
+            else if (pending) "Несохранённые правки тренировки будут потеряны."
+            else "На других устройствах вход сохранится.",
+            style = Type.body, color = Colors.secondary,
+        )
+        if (state.problem != null) {
+            Text(
+                if (deleting) "Не удалось отправить код. Попробуйте ещё раз." else "Не удалось выйти. Попробуйте ещё раз.",
+                style = Type.label, color = Colors.error,
+            )
         }
+        val label = when {
+            deleting -> if (enabled) "Получить код" else "Отправляем код…"
+            !enabled -> "Выходим…"
+            state.problem != null -> "Повторить выход"
+            pending -> "Выйти без сохранения"
+            else -> "Выйти"
+        }
+        val returnToWorkout = pending && !deleting
+        if (!returnToWorkout) {
+            FitlixButton(label, if (deleting) model::sendCode else model::logout,
+                Modifier.fillMaxWidth(), enabled = enabled)
+        }
+        FitlixButton(
+            if (deleting) "Сохранить аккаунт" else if (pending) "Вернуться к тренировке" else "Отмена",
+            {
+                model.back()
+                if (pending && !deleting) {
+                    model.back()
+                    model.diary?.resume()
+                }
+            }, Modifier.fillMaxWidth(), if (returnToWorkout) ButtonVariant.Primary else ButtonVariant.Quiet, enabled,
+        )
+        if (returnToWorkout) FitlixButton(label, model::logout, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
     }
 }

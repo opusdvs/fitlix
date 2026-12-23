@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.identity.AccountViewModel
 import ru.fitlix.app.identity.Check
 import ru.fitlix.app.identity.Screen
+import ru.fitlix.app.ui.components.FitlixBadge
 import ru.fitlix.app.ui.components.FitlixButton
 import ru.fitlix.app.ui.components.FitlixScaffold
 import ru.fitlix.app.ui.theme.RhythmColors as Colors
@@ -40,11 +41,7 @@ internal fun FitlixApp(model: AccountViewModel) {
     when (state.check) {
         Check.Loading, Check.Failed -> ProfileCheck(state.check, model::retry)
         Check.Ready -> when (state.screen) {
-            Screen.Diary -> state.diary?.let {
-                val user = requireNotNull(state.profile)
-                val label = user.name.orEmpty().ifBlank { user.email }
-                DiaryScreen(it, model::openProfile, label.substring(0, label.offsetByCodePoints(0, 1)).uppercase())
-            }
+            Screen.Diary -> state.diary?.let { DiaryScreen(it, model::openProfile, profileInitial(state.profile?.name)) }
             Screen.Welcome -> Welcome(model::openEmail)
             Screen.Email, Screen.LoginCode, Screen.DeleteCode -> key(state.screen) { CodeForm(state, model) }
             Screen.Profile, Screen.Logout, Screen.Deletion -> ProfileScreen(state, model)
@@ -53,10 +50,10 @@ internal fun FitlixApp(model: AccountViewModel) {
 }
 
 @Composable
-internal fun Brand() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
-        Image(painterResource(R.drawable.fitlix_mark), contentDescription = null)
-        Text("Fitlix", style = Type.section, color = Colors.primary)
+internal fun Brand(inverse: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Image(painterResource(if (inverse) R.drawable.fitlix_mark_inverse else R.drawable.fitlix_mark), contentDescription = null)
+        Text("Fitlix", style = Type.brand, color = if (inverse) Colors.onHero else Colors.primary)
     }
 }
 
@@ -70,21 +67,21 @@ internal fun LinkButton(text: String, onClick: () -> Unit, enabled: Boolean) {
 @Composable
 private fun Welcome(login: () -> Unit) {
     FitlixScaffold(fillViewport = true, bottomAction = {
-        FitlixButton("Войти по почте", login, Modifier.fillMaxWidth().padding(horizontal = Space.s8))
+        FitlixButton("Войти или зарегистрироваться", login, Modifier.fillMaxWidth().padding(horizontal = Space.s8))
         Text(
-            "Один аккаунт для приложения и веб-версии", color = Colors.secondary, style = Type.small,
+            "Бесплатно. Для входа нужна только почта.", color = Colors.secondary, style = Type.small,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = Space.s20, bottom = Space.s16),
         )
     }) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Space.s24, vertical = Space.s32)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Space.s24).padding(top = Space.s32, bottom = Space.s20)) {
             Brand()
         }
         Spacer(Modifier.weight(1f))
         Column(Modifier.padding(horizontal = Space.s24)) {
-            Text("Дневник тренировок", Modifier.padding(top = Space.s32), color = Colors.primary, style = Type.title)
+            Text("Дневник тренировок", color = Colors.primary, style = Type.title)
             Text(
-                "Планируйте занятия и записывайте подходы в зале. Следите за прогрессом на любом устройстве.",
-                Modifier.padding(vertical = Space.s16), color = Colors.secondary, style = Type.body,
+                "Записывайте подходы, следите за регулярностью и сравнивайте результаты.",
+                Modifier.padding(vertical = Space.s20), color = Colors.secondary, style = Type.body,
             )
             Column(
                 Modifier.fillMaxWidth().background(Colors.hero, Shapes.card).padding(Space.s20),
@@ -96,11 +93,7 @@ private fun Welcome(login: () -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("70 кг × 12", Modifier.weight(1f), color = Colors.onHero, style = Type.title)
-                    Text(
-                        "+2 повтора", Modifier.background(Colors.tint, Shapes.pill)
-                            .padding(horizontal = Space.s12, vertical = Space.s4),
-                        color = Colors.ink, style = Type.caption,
-                    )
+                    FitlixBadge("+2 повтора")
                 }
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(Colors.subtle))
                 Row {

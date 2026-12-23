@@ -7,8 +7,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.calendar.CalendarScreen
 import ru.fitlix.app.exercises.CatalogScreen
@@ -36,7 +39,7 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
             Page.Record -> RecordScreen(diary, profile, initial)
             Page.History -> HistoryScreen(diary, profile, initial)
             Page.Calendar -> CalendarScreen(diary, profile, initial)
-            Page.Catalog -> CatalogScreen(diary)
+            Page.Catalog -> CatalogScreen(diary, profile, initial)
             Page.Workout -> if (record != null) {
                 val state by record.state.collectAsStateWithLifecycle()
                 WorkoutScreen(diary, record, state)
@@ -50,23 +53,27 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
 internal fun DiaryHeader(
     profile: () -> Unit, initial: String, enabled: Boolean = true, actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Brand()
         Spacer(Modifier.weight(1f))
         actions()
-        Box(
-            Modifier.size(44.dp).background(C.tint, S.pill).clickable(enabled = enabled, onClick = profile)
-                .semantics { contentDescription = "Профиль" }, contentAlignment = Alignment.Center,
-        ) { Text(initial, style = T.button, color = C.ink) }
+        Spacer(Modifier.weight(1f))
+        Avatar(initial, Modifier.clickable(enabled = enabled, role = Role.Button, onClick = profile)
+            .semantics { contentDescription = "Профиль" })
     }
 }
 
 @Composable
-internal fun DiaryCard(hero: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun DiaryCard(
+    hero: Boolean = false,
+    inset: Dp = if (hero) 20.dp else 17.dp,
+    gap: Dp = if (hero) 16.dp else 12.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         Modifier.fillMaxWidth().background(if (hero) C.hero else C.surface, S.card)
-            .border(1.dp, if (hero) C.hero else C.subtle, S.card).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .border(1.dp, if (hero) C.hero else C.subtle, S.card).padding(inset),
+        verticalArrangement = Arrangement.spacedBy(gap),
     ) {
         CompositionLocalProvider(LocalContentColor provides if (hero) C.onHero else C.primary) { content() }
     }
@@ -74,11 +81,40 @@ internal fun DiaryCard(hero: Boolean = false, content: @Composable ColumnScope.(
 
 @Composable
 internal fun DiaryPage(
-    bottom: @Composable ColumnScope.() -> Unit = {},
+    navigationBar: Boolean = false,
+    bottom: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    FitlixScaffold(bottomAction = bottom) {
+    FitlixScaffold(bottomAction = bottom, navigationBar = navigationBar) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+    }
+}
+
+@Composable
+internal fun LoadingCard(rows: Int = 3) {
+    DiaryCard(inset = 21.dp, gap = 20.dp) {
+        Skeleton(.54f, 24.dp)
+        repeat(rows) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Skeleton(1f, 16.dp)
+                Skeleton(.72f, 12.dp)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Skeleton(fraction: Float, height: Dp) {
+    Spacer(Modifier.fillMaxWidth(fraction).height(height).background(C.soft, S.field))
+}
+
+@Composable
+internal fun LoadError(title: String, retry: () -> Unit, message: String = "Проверьте подключение к интернету и попробуйте ещё раз.") {
+    DiaryCard(inset = 21.dp) {
+        FitlixBadge("Ошибка", tone = BadgeTone.Error)
+        Text(title, style = T.section)
+        Text(message, style = T.body, color = C.secondary)
+        FitlixButton("Повторить", retry, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
     }
 }
 
@@ -103,12 +139,28 @@ internal fun Feedback(diary: Diary) {
 }
 
 @Composable
-internal fun Confirm(title: String, message: String, action: String, dismiss: () -> Unit, accept: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = dismiss, containerColor = C.surface,
-        title = { Text(title, style = T.section) },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(message, style = T.body) } },
-        confirmButton = { TextButton(onClick = accept) { Text(action, color = C.error, style = T.button) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Назад", style = T.button) } },
-    )
+internal fun DiaryDialog(
+    title: String, dismiss: () -> Unit,
+    inset: Dp = 25.dp, gap: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxWidth().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            DiaryCard(inset = inset, gap = gap) {
+                Text(title, style = T.section)
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Confirm(
+    title: String, message: String, action: String, dismiss: () -> Unit,
+    cancelLabel: String = "Назад", accept: () -> Unit,
+) {
+    DiaryDialog(title, dismiss) {
+        Text(message, style = T.body, color = C.secondary)
+        FitlixButton(action, accept, Modifier.fillMaxWidth(), ButtonVariant.Danger)
+        FitlixButton(cancelLabel, dismiss, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+    }
 }

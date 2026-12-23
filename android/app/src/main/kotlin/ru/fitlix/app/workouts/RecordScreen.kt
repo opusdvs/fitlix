@@ -6,15 +6,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
+import java.time.LocalDate
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmType as T
-import androidx.compose.ui.platform.LocalFocusManager
-import java.time.LocalDate
 
 @Composable
 internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
@@ -37,29 +37,31 @@ internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 FitlixButton("Повторить тренировку", {
                     diary.askRepeat(summary.id, summary.version, summary.name, summary.date)
                 }, Modifier.fillMaxWidth(), enabled = enabled)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FitlixButton("Редактировать", progress::edit, Modifier.weight(1.3f), ButtonVariant.Quiet, enabled)
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FitlixButton("Изменить", progress::edit, Modifier.weight(4f / 3), ButtonVariant.Quiet, enabled)
                     TextButton(progress::askDelete, Modifier.weight(1f), enabled = enabled) {
                         Text("Удалить", style = T.label, color = C.error)
                     }
                 }
             }
         }) {
-            DiaryHeader(profile, initial, enabled)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when {
-                    form != null -> "Правка тренировки"
-                    summary == null -> "Тренировка"
-                    else -> summary.name.ifBlank { "Без названия" }
-                }, Modifier.weight(1f), style = T.title)
-                FitlixButton("Календарь", ::calendar, variant = ButtonVariant.Quiet, enabled = !ui.loading && !state.writing)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DiaryHeader(profile, initial, enabled)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(when {
+                        form != null -> "Правка записи"
+                        summary == null -> "Тренировка"
+                        else -> summary.name.ifBlank { "Без названия" }
+                    }, Modifier.weight(1f), style = T.title)
+                    FitlixButton("Календарь", ::calendar, variant = ButtonVariant.Quiet, enabled = !ui.loading && !state.writing)
+                }
             }
             Feedback(diary)
-            if (state.loading || state.writing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.loading) LoadingCard()
+            if (state.writing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (summary == null && state.error != null) {
-                Text(state.error!!, style = T.label, color = C.error)
-                LinkButton("Повторить", progress::reload, enabled)
+                LoadError(state.error!!, progress::reload)
             }
             if (form != null && summary != null) {
                 RecordEditor(progress, summary, form, enabled)
@@ -69,10 +71,11 @@ internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     FitlixBadge("Завершена", tone = BadgeTone.Success)
                 }
                 summary.exercises.forEach { block ->
-                    DiaryCard {
+                    DiaryCard(gap = 8.dp) {
                         ResultTitle(block.name, resultKind(block.cardio != null, block.isBodyweight),
-                            Modifier.clickable(enabled = enabled && block.exerciseId.isNotBlank(),
-                                onClickLabel = "Открыть историю упражнения") { diary.openHistory(block.exerciseId) })
+                            onHistory = if (enabled && block.exerciseId.isNotBlank()) {
+                                { diary.openHistory(block.exerciseId) }
+                            } else null)
                         ResultMetrics(block.result(), block.isBodyweight)
                     }
                 }
@@ -91,7 +94,6 @@ private fun EditActions(progress: ProgressController, state: RecordState, form: 
         state.error?.let { Text(it, color = C.error, style = T.label) }
         if (state.conflict) Text("Запись изменилась в аккаунте. При загрузке несохранённые правки пропадут.",
             style = T.label, color = C.error)
-        TextButton({ progress.back() }, Modifier.fillMaxWidth(), enabled = enabled) { Text("Отменить правки") }
     }
     if (state.conflict && !typing) FitlixButton("Загрузить из аккаунта", progress::reload, Modifier.fillMaxWidth(), enabled = enabled)
     else if (typing && (!form.validRecord || state.conflict)) {
@@ -100,29 +102,24 @@ private fun EditActions(progress: ProgressController, state: RecordState, form: 
         FitlixButton(if (state.error == null) "Сохранить изменения" else "Повторить",
             { focus.clearFocus(); progress.save() }, Modifier.fillMaxWidth(), enabled = enabled && form.validRecord)
     }
+    if (!typing) {
+        Spacer(Modifier.height(12.dp))
+        LinkButton("Отменить правки", { progress.back() }, enabled)
+    }
 }
 
 @Composable
 private fun DeleteRecord(progress: ProgressController, state: RecordState, summary: Summary, enabled: Boolean) {
-    AlertDialog(
-        onDismissRequest = { progress.back() }, containerColor = C.surface,
-        title = { Text("Удалить тренировку?", style = T.section) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(summary.name.ifBlank { "Без названия" }, style = T.section)
-                Text(summary.date.displayDate("d MMMM yyyy"), style = T.label)
-                Text("Тренировка исчезнет из календаря, а результаты — из истории упражнений. Упражнения останутся в каталоге. Восстановить запись нельзя.")
-                if (state.conflict) Text("Тренировка изменилась. Загрузите её и проверьте перед удалением.", color = C.error)
-                state.error?.let { Text(it, color = C.error) }
-                if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            if (state.conflict) TextButton(progress::reload, enabled = enabled) { Text("Загрузить из аккаунта") }
-            else TextButton(progress::delete, enabled = enabled) {
-                Text(if (state.error == null) "Удалить тренировку" else "Повторить", color = C.error)
-            }
-        },
-        dismissButton = { TextButton({ progress.back() }, enabled = enabled) { Text("Оставить запись") } },
-    )
+    DiaryDialog("Удалить тренировку?", { progress.back() }) {
+        val name = summary.name.ifBlank { "Без названия" }
+        Text("Запись «$name» за ${summary.date.displayDate("d MMMM yyyy")} исчезнет из календаря и истории упражнений. Восстановить запись нельзя.",
+            style = T.body, color = C.secondary)
+        if (state.conflict) Text("Тренировка изменилась. Загрузите её и проверьте перед удалением.", color = C.error)
+        state.error?.let { Text(it, color = C.error) }
+        if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.conflict) FitlixButton("Загрузить из аккаунта", progress::reload, Modifier.fillMaxWidth(), enabled = enabled)
+        else FitlixButton(if (state.error == null) "Удалить тренировку" else "Повторить",
+            progress::delete, Modifier.fillMaxWidth(), ButtonVariant.Danger, enabled)
+        FitlixButton("Оставить запись", { progress.back() }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
+    }
 }

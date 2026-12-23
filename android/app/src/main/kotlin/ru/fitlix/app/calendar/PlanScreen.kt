@@ -7,57 +7,51 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
+import ru.fitlix.app.workouts.WorkoutFields
+import ru.fitlix.app.workouts.formatAmount
+import ru.fitlix.app.workouts.rememberExerciseOrder
+import java.time.LocalDate
+import java.time.ZoneId
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
-import ru.fitlix.app.workouts.Draft
-import ru.fitlix.app.workouts.formatAmount
-import java.time.LocalDate
-import java.time.ZoneId
 
 @Composable
 internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout) {
     val calendar = diary.calendar
     val plan = ui.details
     val today = LocalDate.now()
-    DiaryPage(bottom = {
-        if (plan != null) {
-            if (ui.selected <= today) {
-                FitlixButton(if (ui.selected == today) "Начать по плану" else "Начать сегодня", {
-                    calendar.back()
-                    diary.startPlan(plan.id, plan.version)
-                }, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-            }
-            FitlixButton("Изменить план", calendar::editPlan, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
-        }
-    }) {
-        Heading("План тренировки", diary::back)
-        DiaryCard {
-            Text(entry.name.ifBlank { "Без названия" }, style = T.section)
-            Text(ui.selected.toString().displayDate("d MMMM yyyy"), style = T.label)
+    DiaryDialog(entry.name.ifBlank { "Без названия" }, diary::back) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ui.selected.toString().displayDate("d MMMM yyyy"), Modifier.weight(1f), style = T.label)
             FitlixBadge(if (ui.selected < today) "Пропущено" else "Запланировано")
-            if (entry.notes.isNotBlank()) Text(entry.notes, style = T.body)
-            if (plan == null) Text(entry.description(), style = T.small, color = C.secondary)
         }
+        if (entry.notes.isNotBlank()) Text(entry.notes, style = T.body)
         when {
-            ui.error != null -> DiaryCard {
+            ui.error != null -> {
                 Text(ui.error, color = C.error, style = T.label)
                 if (ui.locked) LinkButton("Обновить календарь", diary::back, true)
                 else LinkButton("Повторить", diary::refresh, true)
             }
-            plan == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            plan == null -> {
+                Text(entry.description(), style = T.small, color = C.secondary)
+                Text("Загружаем цели…", style = T.label)
+            }
             plan.exercises.isEmpty() -> Text("Пока без упражнений", style = T.label)
             else -> plan.exercises.forEach { item ->
-                DiaryCard {
-                    Text(item.name, style = T.section)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(item.name, style = T.button)
                     if (item.isBodyweight) Text("Свой вес · указан дополнительный вес", style = T.small)
                     if (item.cardio != null) {
                         val minutes = item.cardio.durationMinutes?.let { "$it мин" } ?: "—"
@@ -73,6 +67,10 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
                 }
             }
         }
+        if (plan != null && ui.selected < today) {
+            FitlixButton("Изменить план", calendar::editPlan, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
+        }
+        FitlixButton("Закрыть", diary::back, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
     }
 }
 
@@ -84,9 +82,19 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
     val valid = draft.validDetails && draft.validResults
     val enabled = !ui.locked
     var deleting by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
+    val showFields = original != null || draft.blocks.isEmpty() || !draft.validDetails || details
+    val scroll = rememberScrollState()
+    LaunchedEffect(details) {
+        if (details) scroll.scrollTo(0)
+    }
+    val order = rememberExerciseOrder(draft.blocks, scroll) { id, delta ->
+        calendar.edit { move(id, delta) }
+    }
     @OptIn(ExperimentalLayoutApi::class) val typing = WindowInsets.isImeVisible
 
-    FitlixScaffold(statusBarColor = C.hero, bottomAction = {
+    FitlixScaffold(statusBarColor = C.hero, scroll = scroll, bottomAction = {
+        ui.error?.let { Text(it, color = C.error, style = T.label, modifier = Modifier.padding(bottom = 8.dp)) }
         if (ui.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!typing && original != null && enabled && ui.error == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,8 +104,19 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
             Spacer(Modifier.height(8.dp))
         }
         if (!typing && draft.blocks.isNotEmpty() && original == null && enabled && ui.error == null) {
-            FitlixButton("Добавить упражнение", diary::openPlanCatalog, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
-            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FitlixButton(if (draft.blocks.size > 1) "Добавить ещё" else "Добавить упражнение",
+                    diary::openPlanCatalog, Modifier.weight(1f), ButtonVariant.Secondary)
+                if (draft.validDetails) IconButton(
+                    onClick = { details = !details },
+                    modifier = Modifier.size(52.dp).background(C.tint, S.control).semantics {
+                        stateDescription = if (details) "Раскрыто" else "Свёрнуто"
+                    },
+                ) {
+                    Icon(painterResource(R.drawable.pencil), "Название, дата и заметки", tint = C.ink)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
         when {
             ui.missing || ui.conflict && original == null ->
@@ -115,29 +134,35 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
             )
         }
     }) {
-        Column(Modifier.fillMaxWidth().background(C.hero).padding(horizontal = 20.dp, vertical = 14.dp)) {
+        Column(Modifier.fillMaxWidth().background(C.hero).padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Image(painterResource(R.drawable.fitlix_mark), contentDescription = null)
-                Text("Fitlix", style = T.section, color = C.onHero, modifier = Modifier.weight(1f))
-                TextButton(onClick = diary::back, enabled = !ui.saving) {
+                Brand(inverse = true)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = diary::back, enabled = !ui.saving, modifier = Modifier.widthIn(min = 88.dp).height(44.dp)) {
                     Text("Назад", color = C.onHero, style = T.label)
                 }
             }
+            Spacer(Modifier.height(8.dp))
             Text("ПЛАН    /    " + draft.date.displayDate("EE, d MMMM").uppercase(), style = T.meta, color = C.highlight)
-            Text(if (original == null) "План тренировки" else "Изменить план", style = T.title, color = C.onHero)
+            Spacer(Modifier.height(4.dp))
+            val heading = if (original == null) "План тренировки" else "Изменить план"
+            Text(if (original != null || draft.blocks.isEmpty()) heading else draft.name.ifBlank { heading },
+                style = T.title, color = C.onHero)
         }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ui.error?.let { Text(it, color = C.error, style = T.label) }
-            PlanFields(calendar, draft, enabled)
-            if (draft.blocks.isEmpty()) DiaryCard {
+        Column(Modifier.fillMaxWidth().onGloballyPositioned { order.viewport = it.boundsInRoot() }
+            .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showFields) WorkoutFields(draft, enabled, { calendar.movePlan() }, calendar::edit)
+            if (draft.blocks.isEmpty()) DiaryCard(inset = 21.dp) {
                 Text("Пока нет упражнений", style = T.section)
-                Text("Можно сохранить только дату, а упражнения добавить позже.", style = T.body, color = C.secondary)
+                Text("Можно сохранить только дату или добавить упражнения без целей.", style = T.body, color = C.secondary)
                 FitlixButton("Добавить упражнение", diary::openPlanCatalog, Modifier.fillMaxWidth(),
                     ButtonVariant.Secondary, enabled)
             }
             draft.blocks.forEachIndexed { index, block ->
-                key(block.id) { PlanBlock(calendar, block, index, draft.blocks.size, enabled) }
+                key(block.id) { order.Item(index) { PlanBlock(calendar, block, index, order, enabled) } }
             }
+            if (draft.blocks.isNotEmpty()) Text("Все цели необязательны.", Modifier.align(Alignment.CenterHorizontally),
+                style = T.small, color = C.secondary)
             if (original != null && draft.blocks.isNotEmpty()) {
                 FitlixButton("Добавить упражнение", diary::openPlanCatalog, Modifier.fillMaxWidth(),
                     ButtonVariant.Secondary, enabled)
@@ -149,23 +174,6 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
         Confirm("Удалить план?",
             "План «${original.name.ifBlank { "Без названия" }}» на ${original.date.displayDate()} и его цели будут удалены. История занятий сохранится.",
             "Удалить план", { deleting = false }) { deleting = false; calendar.delete() }
-    }
-}
-
-@Composable
-private fun PlanFields(calendar: CalendarController, draft: Draft, enabled: Boolean) {
-    DiaryCard {
-        Text("Название тренировки", style = T.small, color = C.secondary)
-        DiaryInput(draft.name, "Название тренировки", Modifier.fillMaxWidth(), hint = "Например, грудь и кардио",
-            enabled = enabled, invalid = !draft.validName) { calendar.edit { copy(name = it) } }
-        if (!draft.validName) Text("Одна строка, не больше 100 символов.", style = T.label, color = C.error)
-        Text("Дата", style = T.small, color = C.secondary)
-        Text(draft.date.displayDate("d MMMM yyyy") + " года", Modifier.fillMaxWidth().border(1.dp, C.input, S.field)
-            .clickable(enabled = enabled) { calendar.movePlan() }.padding(12.dp), style = T.body)
-        Text("Заметки", style = T.small, color = C.secondary)
-        DiaryInput(draft.notes, "Заметки", Modifier.fillMaxWidth(), hint = "По желанию", enabled = enabled,
-            invalid = !draft.validNotes, multiline = true) { calendar.edit { copy(notes = it) } }
-        if (!draft.validNotes) Text("Проверьте заметки. Максимум 2000 символов.", style = T.label, color = C.error)
     }
 }
 
@@ -184,24 +192,15 @@ private fun MovePlan(calendar: CalendarController, form: PlanForm, target: Local
         picker.show()
         onDispose { picker.dismiss() }
     }
-    AlertDialog(
-        onDismissRequest = { calendar.back() }, containerColor = C.surface,
-        title = { Text(if (original == null) "Выберите дату" else "Перенести план?", style = T.section) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (original != null) {
-                    Text("«${form.draft.name.ifBlank { "Без названия" }}» · ${original.date.displayDate()}", style = T.label)
-                    Text("Вместе с новой датой сохранятся все изменения плана.", style = T.small)
-                }
-                FitlixButton(target.toString().displayDate("d MMMM yyyy"), { picking = true },
-                    Modifier.fillMaxWidth(), ButtonVariant.Quiet)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = calendar::confirmMove, enabled = canMove) {
-                Text(if (original == null) "Выбрать" else "Перенести")
-            }
-        },
-        dismissButton = { TextButton(onClick = { calendar.back() }) { Text("Оставить дату") } },
-    )
+    DiaryDialog(if (original == null) "Выберите дату" else "Перенести план?", { calendar.back() }) {
+        if (original != null) {
+            Text("«${form.draft.name.ifBlank { "Без названия" }}» · ${original.date.displayDate()}", style = T.label)
+            Text("Вместе с новой датой сохранятся все изменения плана.", style = T.body, color = C.secondary)
+        }
+        FitlixButton(target.toString().displayDate("d MMMM yyyy"), { picking = true },
+            Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+        FitlixButton(if (original == null) "Выбрать" else "Перенести", calendar::confirmMove,
+            Modifier.fillMaxWidth(), enabled = canMove)
+        FitlixButton("Оставить дату", { calendar.back() }, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+    }
 }
