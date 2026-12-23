@@ -1,13 +1,16 @@
 package ru.fitlix.app.calendar
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.junit.*
 import org.junit.Assert.*
 import ru.fitlix.app.DiaryScreen
 import ru.fitlix.app.TestDiary
+import ru.fitlix.app.configureFormWindow
+import ru.fitlix.app.enterWithKeyboard
 import ru.fitlix.app.home.Diary
 import ru.fitlix.app.home.displayDate
 import ru.fitlix.app.ui.theme.FitlixTheme
@@ -16,7 +19,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 class CalendarDeviceTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val scope = MainScope()
     @After fun close() { scope.cancel() }
 
@@ -66,20 +69,21 @@ class CalendarDeviceTest {
             }
         }
         val diary = Diary(service, scope) { fail() }
+        compose.configureFormWindow()
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
         tap("Календарь")
         compose.onNodeWithContentDescription("Следующий месяц").performClick()
         val day = compose.onNodeWithContentDescription(date.toString().displayDate("d MMMM yyyy"), substring = true)
         day.performScrollTo().performClick()
         tap("Запланировать тренировку")
-        compose.onNodeWithContentDescription("Название тренировки").performTextReplacement("Ноги")
-        tap("Добавить упражнение")
+        compose.enterWithKeyboard("Название тренировки", "Ноги", "Сохранить план")
+        compose.onNodeWithText("Добавить упражнение").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
         tap("Добавить в план")
         tap("Добавить подход")
-        compose.onNodeWithContentDescription("Приседания, Вес, кг, 1").performScrollTo().performTextReplacement("62,5")
+        val save = compose.enterWithKeyboard("Приседания, Вес, кг, 1", "62,5", "Сохранить план")
         compose.onNodeWithContentDescription("Готов, подход 1").assertDoesNotExist()
-        tap("Сохранить план")
+        save.assertIsEnabled().performClick()
         day.assertIsSelected().assert(hasContentDescription("1 план", substring = true))
         tap("Ноги")
         compose.onNodeWithText("62,5 кг × —", substring = true).assertExists()
