@@ -19,11 +19,21 @@ import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
+internal fun FieldGroup(label: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = C.secondary, style = T.small)
+        content()
+    }
+}
+
+@Composable
 internal fun DiaryInput(
     value: String, label: String, modifier: Modifier = Modifier,
     hint: String = "", numeric: Boolean = false, decimal: Boolean = false,
     done: Boolean = false, invalid: Boolean = false, multiline: Boolean = false,
-    enabled: Boolean = true, focus: (Boolean) -> Unit = {}, change: (String) -> Unit,
+    metric: Boolean = false, enabled: Boolean = true, focus: (Boolean) -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(horizontal = if (numeric && !metric) 4.dp else 12.dp, vertical = 8.dp),
+    change: (String) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val color = when {
@@ -32,7 +42,8 @@ internal fun DiaryInput(
         done -> C.tint
         else -> C.input
     }
-    val style = if (numeric) T.number.copy(textAlign = TextAlign.Center) else T.body
+    val compact = numeric && !metric
+    val style = if (compact) T.number.copy(textAlign = TextAlign.Center) else T.body
     // Back or onStop can dispose the editor before snapshotFlow emits. Deliver edits synchronously.
     @Suppress("DEPRECATION")
     BasicTextField(
@@ -58,10 +69,10 @@ internal fun DiaryInput(
         }),
         decorationBox = { input ->
             Box(
-                Modifier.heightIn(min = 48.dp).padding(horizontal = if (numeric) 4.dp else 12.dp, vertical = 8.dp),
-                contentAlignment = if (numeric) Alignment.Center else Alignment.CenterStart,
+                Modifier.heightIn(min = if (compact) 44.dp else 48.dp).padding(contentPadding),
+                contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart,
             ) {
-                if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = C.secondary, style = T.small)
+                if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = C.secondary, style = style)
                 input()
             }
         },

@@ -227,6 +227,7 @@ class DiaryDeviceTest {
         val diary = Diary(TestDiary(), scope) { fail() }
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
         tap("Начать тренировку")
+        compose.onNodeWithText("Отменить тренировку").assertHasClickAction()
         tap("Открыть каталог")
         compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
         tap("Добавить в тренировку")
@@ -239,7 +240,64 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
         tap("Завершить тренировку")
         compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
-        compose.onNodeWithText("62,5 кг × 8").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Подход 1, 62,5 кг × 8").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun activeWorkoutExposesTechniqueAndRowActionsWithoutLeavingTheWorkout() {
+        val service = TestDiary()
+        val exercise = Exercise("1", "Болгарские выпады", "strength", false, "legs", true)
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("legs", exercise, listOf(Lift("first", 3000, 3, true), Lift("second", null, null))),
+                Block("run", Exercise("2", "Бег", "cardio", false), emptyList(), Cardio(null, null)),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Продолжить тренировку")
+        fun action(label: String) = compose.onNodeWithContentDescription(label).performScrollTo().performClick()
+
+        action("Показать технику упражнения «Болгарские выпады»")
+        tap("Закрыть")
+        compose.onNodeWithText("1 / 2").assertExists()
+        compose.onNodeWithText("Завершить тренировку").assertIsDisplayed()
+        action("Удалить подход 1 «Болгарские выпады»")
+        tap("Назад")
+        compose.onNodeWithText("1 / 2").assertExists()
+        action("Удалить подход 2 «Болгарские выпады»")
+        compose.onNodeWithText("1 / 1").assertExists()
+        action("Переместить упражнение «Болгарские выпады»")
+        tap("Вниз")
+        action("Переместить упражнение «Болгарские выпады»")
+        compose.onNodeWithText("Вниз").assertIsNotEnabled()
+        action("Убрать из тренировки «Бег»")
+        compose.onNodeWithText("Бег").assertDoesNotExist()
+        action("Название, дата и заметки")
+        compose.onNodeWithText("Название тренировки").assertExists()
+        compose.onNodeWithContentDescription("Болгарские выпады, + кг, 1").assertTextEquals("3")
+    }
+
+    @Test fun catalogFiltersAndPersonalExerciseDialogKeepTheSearch() {
+        val diary = Diary(TestDiary(), scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Упражнения")
+        val search = compose.onNodeWithContentDescription("Поиск по названию")
+        search.performTextReplacement("Приседания")
+        compose.onNodeWithText("Все группы").assertExists()
+        tap("Кардио")
+        compose.onNodeWithText("Все группы").assertDoesNotExist()
+        compose.onNodeWithText("Ничего не найдено").assertExists()
+        tap("Сбросить")
+        compose.onNodeWithContentDescription("Показать технику упражнения «Приседания»").assertHasClickAction()
+        search.performTextReplacement("Жим с паузой")
+        tap("Создать упражнение")
+        compose.onNode(hasText("Личное упражнение") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNodeWithContentDescription("Название").assertTextEquals("Жим с паузой")
+        tap("Отмена")
+        search.assertTextEquals("Жим с паузой")
+        tap("Только мои")
+        compose.onNodeWithText("Только мои").assertIsOn()
     }
 
     @Test fun catalogTechniqueCanBePausedAndResumed() {

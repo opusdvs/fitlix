@@ -12,6 +12,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import ru.fitlix.app.DiaryCard
+import ru.fitlix.app.LoadingCard
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
@@ -19,33 +20,11 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
 internal fun RestoringWorkout() {
-    FitlixScaffold(statusBarColor = C.hero, bottomAction = {}) {
-        Column(Modifier.fillMaxWidth().background(C.hero).padding(20.dp)) {
-            Text("Fitlix", style = T.section, color = C.highlight)
-            Spacer(Modifier.height(32.dp))
-            Text("Тренировка", style = T.title, color = C.surface)
+    FitlixScaffold {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Сверяем изменения с аккаунтом…", style = T.body)
+            LoadingCard(rows = 2)
         }
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            DiaryCard {
-                repeat(3) {
-                    Spacer(Modifier.fillMaxWidth(0.55f).height(24.dp).background(C.soft, S.pill))
-                    Spacer(Modifier.fillMaxWidth().height(16.dp).background(C.soft, S.pill))
-                    Spacer(Modifier.fillMaxWidth(0.72f).height(16.dp).background(C.soft, S.pill))
-                }
-            }
-            Notice("Восстанавливаем тренировку", "Сверяем черновик на телефоне с последней записью в аккаунте.")
-        }
-    }
-}
-
-@Composable
-private fun Notice(title: String, message: String, warning: Boolean = false) {
-    Column(
-        Modifier.fillMaxWidth().background(if (warning) C.errorBackground else C.tint, S.card).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(title, style = T.button, color = if (warning) C.error else C.ink)
-        Text(message, style = T.label, color = C.primary)
     }
 }
 

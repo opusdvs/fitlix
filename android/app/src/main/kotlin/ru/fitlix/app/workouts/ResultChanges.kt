@@ -71,7 +71,37 @@ private fun ResultBlock.cardioExample(change: CardioChange): String? {
     }
     val period = minutes(change.previous.durationMinutes ?: return null)
     return if (name == "Бег" && meters > 0) "за $period пробежали на $distance дальше"
-    else "за $period преодолели на $distance ${direction(meters)}"
+    else "за $period вы преодолели на $distance ${direction(meters)}"
+}
+
+private val ordinals = listOf("первом", "втором", "третьем", "четвёртом", "пятом")
+
+private fun setRange(first: Int, last: Int): String {
+    val start = ordinals.getOrNull(first - 1)
+    val end = ordinals.getOrNull(last - 1)
+    val preposition = if (first == 2) "во" else "в"
+    return when {
+        first == last && start != null -> "$preposition $start подходе"
+        first == last -> "в подходе $first"
+        last == first + 1 && start != null && end != null -> "$preposition $start и $end подходах"
+        else -> "в подходах $first–$last"
+    }
+}
+
+private fun ResultBlock.setChange(place: String, weight: Int?, reps: Int): String {
+    val n = count(abs(reps), "повтор", "повтора", "повторов")
+    val repetitions = "вы сделали на $n ${direction(reps)}"
+    if (weight == null) return "$place $repetitions"
+    if (weight == 0) {
+        val same = if (isBodyweight) "при том же дополнительном весе" else "при том же весе"
+        return "$same $place $repetitions"
+    }
+    val label = if (isBodyweight) "дополнительный вес" else "вес"
+    val verb = if (weight > 0) "вырос" else "снизился"
+    val change = "$place $label $verb на ${formatAmount(abs(weight))} кг"
+    if (reps == 0) return change
+    val link = if ((weight > 0) == (reps > 0)) " и " else ", а "
+    return change + link + repetitions
 }
 
 private fun ResultBlock.strengthExamples(sets: List<SetChange>) = buildList {
@@ -85,19 +115,7 @@ private fun ResultBlock.strengthExamples(sets: List<SetChange>) = buildList {
             last++
             i++
         }
-        val place = if (last == previous.number) "в подходе $last" else "в подходах ${previous.number}–$last"
-        val changes = mutableListOf<String>()
-        if (weight != null && weight != 0) {
-            val label = if (isBodyweight) "дополнительный вес" else "вес"
-            val verb = if (weight > 0) "вырос" else "снизился"
-            changes.add("$label $verb на ${formatAmount(abs(weight))} кг")
-        }
-        if (reps != 0) {
-            val n = count(abs(reps), "повтор", "повтора", "повторов")
-            val same = if (weight != 0) "" else if (isBodyweight) " при том же дополнительном весе" else " при том же весе"
-            changes.add("на $n ${direction(reps)}$same")
-        }
-        add(place + " " + changes.joinToString(", "))
+        add(setChange(setRange(previous.number, last), weight, reps))
     }
 }
 

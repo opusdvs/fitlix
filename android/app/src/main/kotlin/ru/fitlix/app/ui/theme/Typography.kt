@@ -5,6 +5,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.sp
 import ru.fitlix.app.R
 
@@ -16,6 +17,7 @@ object RhythmType {
     )
     private val mono = FontFamily(Font(R.font.ibm_plex_mono_medium, FontWeight.Medium))
 
+    val brand = style(22, 31, FontWeight.ExtraBold, -0.44)
     val title = style(28, 36, FontWeight.ExtraBold, -1.0)
     val section = style(19, 26, FontWeight.ExtraBold, -0.6)
     val number = style(18, 24, FontWeight.ExtraBold, -0.35).copy(fontFeatureSettings = "tnum")
@@ -32,5 +34,7 @@ object RhythmType {
         fontSize = size.sp,
         lineHeight = line.sp,
         letterSpacing = tracking.sp,
+        // Keep fractional Manrope glyph advances, including on mdpi displays.
+        textMotion = TextMotion.Animated,
     )
 }

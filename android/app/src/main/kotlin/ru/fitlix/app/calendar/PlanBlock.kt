@@ -1,26 +1,30 @@
 package ru.fitlix.app.calendar
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ru.fitlix.app.Confirm
 import ru.fitlix.app.DiaryCard
+import ru.fitlix.app.R
 import ru.fitlix.app.ui.components.*
-import ru.fitlix.app.ui.theme.RhythmColors as C
-import ru.fitlix.app.ui.theme.RhythmType as T
 import ru.fitlix.app.workouts.EditableBlock
+import ru.fitlix.app.workouts.ExerciseOrder
 import ru.fitlix.app.workouts.Line
+import ru.fitlix.app.ui.theme.RhythmColors as C
+import ru.fitlix.app.ui.theme.RhythmShapes as S
+import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
 internal fun PlanBlock(
-    calendar: CalendarController, block: EditableBlock, index: Int, blockCount: Int, enabled: Boolean,
+    calendar: CalendarController, block: EditableBlock, index: Int, order: ExerciseOrder, enabled: Boolean,
 ) {
-    var menu by remember { mutableStateOf(false) }
     var removeExercise by remember { mutableStateOf(false) }
     var removeSet by remember { mutableStateOf<String?>(null) }
     val item = block.exercise
@@ -40,55 +44,46 @@ internal fun PlanBlock(
         update { current -> current.copy(lines = current.lines.filterNot { it.id == id }) }
         removeSet = null
     }
-    DiaryCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    DiaryCard(gap = 8.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            order.Handle(index, item.name, enabled)
             Text(item.name, Modifier.weight(1f), style = T.section)
             FitlixBadge(when {
                 cardio -> "Кардио"
                 item.isBodyweight -> "Свой вес"
                 else -> "Силовое"
             })
-            Box {
-                IconButton({ menu = true }, enabled = enabled, modifier = Modifier.semantics {
-                    contentDescription = "Действия с упражнением ${index + 1}"
-                }) { Text("⋮", style = T.section) }
-                DropdownMenu(menu, { menu = false }) {
-                    for (step in listOf(-1, 1)) {
-                        DropdownMenuItem(
-                            text = { Text(if (step < 0) "Вверх" else "Вниз") },
-                            enabled = index + step in 0 until blockCount,
-                            onClick = {
-                                menu = false
-                                calendar.edit { move(block.id, step) }
-                            },
-                        )
-                    }
-                    DropdownMenuItem({ Text("Убрать упражнение", color = C.error) }, {
-                        menu = false
-                        if (block.hasInput) removeExercise = true else dropExercise()
-                    })
-                }
+            IconButton(
+                onClick = { if (block.hasInput) removeExercise = true else dropExercise() },
+                enabled = enabled, modifier = Modifier.size(44.dp).background(C.tint, S.control),
+            ) {
+                Icon(painterResource(R.drawable.remove_exercise), "Убрать из плана «${item.name}»", tint = C.action)
             }
         }
+        order.Controls(index, enabled)
         if (item.isBodyweight) Text("Укажите только дополнительный вес.", style = T.small, color = C.secondary)
         if (block.lines.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!cardio) Text("№", Modifier.width(20.dp), style = T.caption)
-                Text(left, Modifier.weight(1f), style = T.caption, textAlign = TextAlign.Center)
-                Text(right, Modifier.weight(1f), style = T.caption, textAlign = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(if (cardio) 12.dp else 6.dp)) {
+                if (!cardio) Text("№", Modifier.width(32.dp), color = C.secondary, style = T.small, textAlign = TextAlign.Center)
+                for (label in listOf(left, right)) {
+                    Text(label, Modifier.weight(1f), color = C.secondary,
+                        style = if (cardio) T.label else T.small,
+                        textAlign = if (cardio) TextAlign.Start else TextAlign.Center)
+                }
                 if (!cardio) Spacer(Modifier.width(44.dp))
             }
         }
         block.lines.forEachIndexed { i, line ->
             key(line.id) {
                 val n = i + 1
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!cardio) Text("$n", Modifier.width(20.dp), style = T.label)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (cardio) 12.dp else 6.dp)) {
+                    if (!cardio) Text("$n", Modifier.width(32.dp), style = T.label, color = C.secondary, textAlign = TextAlign.Center)
                     for (first in listOf(true, false)) {
                         DiaryInput(
                             if (first) line.first else line.second,
                             "${item.name}, ${if (first) left else right}, $n", Modifier.weight(1f),
-                            hint = "—", numeric = true, decimal = first != cardio, enabled = enabled,
+                            hint = if (cardio) "По желанию" else "—", numeric = true, metric = cardio,
+                            decimal = first != cardio, enabled = enabled,
                             invalid = if (first) !line.firstValid(cardio) else !line.secondValid(cardio),
                         ) { text ->
                             update { current ->
@@ -103,7 +98,7 @@ internal fun PlanBlock(
                         },
                         modifier = Modifier.size(44.dp).semantics { contentDescription = "Удалить подход $n" },
                         enabled = enabled,
-                    ) { Text("×", color = C.secondary, style = T.section) }
+                    ) { Icon(painterResource(R.drawable.remove_set), null, tint = C.secondary) }
                 }
                 if (!line.valid(cardio)) Text(
                     if (cardio) "Время — целые минуты от 1. Дистанция — от 0,001 км, до трёх знаков после запятой."
@@ -114,12 +109,13 @@ internal fun PlanBlock(
         }
         if (!cardio) FitlixButton("Добавить подход", {
             update { it.copy(lines = it.lines + Line()) }
-        }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled)
-        else Text("Обе цели можно оставить пустыми.", style = T.small, color = C.secondary)
+        }, Modifier.fillMaxWidth(), ButtonVariant.SecondaryCompact, enabled) {
+            Icon(painterResource(R.drawable.add_set), null)
+        }
     }
     if (removeExercise) {
         Confirm("Убрать упражнение?", "Заполненные цели будут потеряны.", "Удалить",
-            { removeExercise = false }, ::dropExercise)
+            { removeExercise = false }, accept = ::dropExercise)
     }
     removeSet?.let { id ->
         Confirm("Удалить подход?", "Заполненные цели будут потеряны.", "Удалить",

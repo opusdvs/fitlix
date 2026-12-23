@@ -16,7 +16,7 @@ class MainActivityTest {
 
     @Test
     fun firstLaunchAndEmailSurviveRecreation() {
-        val welcome = compose.onNodeWithText("Войти по почте")
+        val welcome = compose.onNodeWithText("Войти или зарегистрироваться")
         val email = compose.onNodeWithText("Вход в Fitlix")
         compose.waitUntil(timeoutMillis = 10_000) { welcome.isDisplayed() }
         compose.onNodeWithText("Fitlix").assertIsDisplayed()

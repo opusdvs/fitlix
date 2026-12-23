@@ -6,18 +6,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
+import ru.fitlix.app.R
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
+import java.time.LocalDate
+import java.time.YearMonth
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
-import java.time.LocalDate
-import java.time.YearMonth
 
 @Composable
 internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) {
@@ -28,57 +30,54 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
     val enabled = !account.loading
     when {
         ui.form != null -> PlanEditor(diary, ui, checkNotNull(ui.form))
-        ui.entry != null -> PlanDetails(diary, ui, checkNotNull(ui.entry))
-        else -> DiaryPage(bottom = { DiaryNavigation(diary, future = ui.selected > today) }) {
-            Column {
+        else -> DiaryPage(navigationBar = true, bottom = { DiaryNavigation(diary, future = ui.selected > today) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DiaryHeader(profile, initial, enabled)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Календарь", Modifier.weight(1f), style = T.title)
-                    FitlixButton("Сегодня", { calendar.select(LocalDate.now()) }, variant = ButtonVariant.Quiet,
-                        enabled = enabled)
+                    FitlixButton("Сегодня", { calendar.select(LocalDate.now()) }, modifier = Modifier.widthIn(min = 96.dp),
+                        variant = ButtonVariant.Quiet, enabled = enabled)
                 }
             }
             Feedback(diary)
-            MonthGrid(calendar, ui, today, enabled)
             val month = ui.month
             when {
-                ui.error != null -> DiaryCard {
-                    Text(checkNotNull(ui.error), style = T.section, color = C.error)
-                    FitlixButton("Повторить", diary::refresh, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
+                ui.error != null && ui.entry == null -> LoadError("Не удалось загрузить календарь", diary::refresh)
+                month == null -> {
+                    DiaryCard {
+                        Skeleton(.52f, 24.dp)
+                        repeat(5) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                repeat(7) { Spacer(Modifier.weight(1f).height(36.dp).background(C.soft, S.field)) }
+                            }
+                        }
+                    }
+                    LoadingCard(rows = 1)
                 }
-                month == null -> DiaryCard {
-                    Text("Загружаем календарь…", style = T.label)
-                    Skeleton(0.7f)
-                    Skeleton(1f)
+                else -> {
+                    MonthGrid(calendar, ui.selected, month, today, enabled)
+                    SelectedDay(diary, ui.selected, month, today, enabled)
                 }
-                else -> SelectedDay(diary, ui.selected, month, today, enabled)
             }
+            ui.entry?.let { PlanDetails(diary, ui, it) }
         }
     }
 }
 
 @Composable
-private fun Skeleton(width: Float) {
-    Spacer(Modifier.fillMaxWidth(width).height(18.dp).background(C.soft, S.field))
-}
-
-private fun totals(completed: Int, planned: Int) = listOfNotNull(
-    completed.takeIf { it > 0 }?.let { count(it, "тренировка", "тренировки", "тренировок") },
-    planned.takeIf { it > 0 }?.let { count(it, "план", "плана", "планов") },
-).joinToString(" · ")
-
-@Composable
-private fun MonthGrid(calendar: CalendarController, ui: CalendarState, today: LocalDate, enabled: Boolean) {
-    val month = YearMonth.from(ui.selected)
-    val days = remember(ui.month) { ui.month?.days?.associateBy { it.date } }
+private fun MonthGrid(
+    calendar: CalendarController, selected: LocalDate, data: CalendarMonth, today: LocalDate, enabled: Boolean,
+) {
+    val month = YearMonth.from(selected)
+    val days = remember(data) { data.days.associateBy { it.date } }
     val start = month.atDay(1).dayOfWeek.value - 1
     Column(
-        Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card).padding(12.dp),
+        Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MonthArrow(-1, enabled && month != YearMonth.of(1, 1), calendar)
-            Text(ui.selected.toString().displayDate("LLLL yyyy").replaceFirstChar { it.uppercase() },
+            Text(selected.toString().displayDate("LLLL yyyy").replaceFirstChar { it.uppercase() },
                 Modifier.weight(1f), textAlign = TextAlign.Center, style = T.section)
             MonthArrow(1, enabled && month != YearMonth.of(9999, 12), calendar)
         }
@@ -94,11 +93,11 @@ private fun MonthGrid(calendar: CalendarController, ui: CalendarState, today: Lo
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         if (n in 1..month.lengthOfMonth()) {
                             val date = month.atDay(n)
-                            val info = days?.get(date.toString())
-                            val counts = info?.let { ", " + totals(it.completedCount, it.plannedCount) }.orEmpty()
+                            val info = days[date.toString()]
+                            val counts = info?.let { ", " + calendarTotal(it.completedCount, it.plannedCount) }.orEmpty()
                             FitlixDayCell(
                                 n, date.toString().displayDate("d MMMM yyyy") + counts, { calendar.select(date) },
-                                selected = date == ui.selected, today = date == today, future = date > today,
+                                selected = date == selected, today = date == today, future = date > today,
                                 marked = (info?.completedCount ?: 0) > 0, planned = (info?.plannedCount ?: 0) > 0,
                                 enabled = enabled,
                             )
@@ -107,13 +106,10 @@ private fun MonthGrid(calendar: CalendarController, ui: CalendarState, today: Lo
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 8.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("За месяц", Modifier.weight(1f), color = C.secondary, style = T.small)
-            when {
-                ui.month != null -> Text(totals(ui.month.completedCount, ui.month.plannedCount).ifEmpty { "Нет тренировок" },
-                    style = T.label, color = C.ink)
-                ui.error == null -> Skeleton(0.5f)
-            }
+            Text(calendarTotal(data.completedCount, data.plannedCount).ifEmpty { "Нет тренировок" },
+                style = T.label, color = C.ink)
         }
     }
 }
@@ -125,21 +121,21 @@ private fun MonthArrow(delta: Int, enabled: Boolean, calendar: CalendarControlle
         modifier = Modifier.size(44.dp).background(C.soft, S.field).semantics {
             contentDescription = if (delta < 0) "Предыдущий месяц" else "Следующий месяц"
         },
-    ) { Text(if (delta < 0) "‹" else "›", style = T.section) }
+    ) { RhythmIcon(R.drawable.chevron_right, Modifier.rotate(if (delta < 0) 180f else 0f)) }
 }
 
 @Composable
 private fun SelectedDay(diary: Diary, date: LocalDate, month: CalendarMonth, today: LocalDate, enabled: Boolean) {
     val items = month.days.find { it.date == date.toString() }?.workouts.orEmpty()
     val label = date.toString().displayDate()
-    DiaryCard {
+    DiaryCard(gap = 8.dp) {
         Text(date.toString().displayDate("d MMMM, EEEE"), style = T.section)
         items.forEachIndexed { index, item ->
-            if (index > 0) HorizontalDivider(color = C.subtle)
-            if (item.status == "planned") PlanRow(diary, item, date, today, enabled)
+            if (index > 0 && items[index - 1].status == "completed") HorizontalDivider(color = C.subtle)
+            if (item.status == "planned") PlanRow(diary, item, date, today, enabled, items.size == 1)
             else CompletedRow(diary, item, date, enabled)
         }
-        if (date > today) {
+        if (date > today && items.singleOrNull()?.status != "planned") {
             if (items.isEmpty()) Text("Составьте план заранее. Начать занятие можно будет $label.",
                 style = T.body, color = C.secondary)
             FitlixButton(if (items.isEmpty()) "Запланировать тренировку" else "Запланировать ещё",
@@ -148,7 +144,7 @@ private fun SelectedDay(diary: Diary, date: LocalDate, month: CalendarMonth, tod
         } else if (items.isEmpty()) {
             val name = listOf("январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе",
                 "сентябре", "октябре", "ноябре", "декабре")[date.monthValue - 1]
-            Text(if (month.days.isEmpty()) "В $name пока нет тренировок" else "За этот день нет записей",
+            Text(if (month.days.isEmpty()) "В $name пока нет тренировок." else "За этот день нет записей.",
                 style = T.body, color = C.secondary)
             FitlixButton(if (date < today) "Добавить за $label" else "Начать тренировку",
                 { diary.startDate(date) }, Modifier.fillMaxWidth(), enabled = enabled)
@@ -172,32 +168,38 @@ private fun CompletedRow(diary: Diary, item: CalendarWorkout, date: LocalDate, e
             }
         }
         Box(Modifier.size(44.dp).background(C.soft, S.field), contentAlignment = Alignment.Center) {
-            Text("›", style = T.section, color = C.ink)
+            RhythmIcon(R.drawable.chevron_right)
         }
     }
     FitlixButton("Повторить тренировку", { diary.askRepeat(item.id, item.version, name, date.toString()) },
-        Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+        Modifier.fillMaxWidth(), enabled = enabled)
 }
 
 @Composable
-private fun PlanRow(diary: Diary, item: CalendarWorkout, date: LocalDate, today: LocalDate, enabled: Boolean) {
+private fun PlanRow(diary: Diary, item: CalendarWorkout, date: LocalDate, today: LocalDate, enabled: Boolean, only: Boolean) {
     val calendar = diary.calendar
+    val missed = date < today
     Column(Modifier.fillMaxWidth().clickable(enabled = enabled) { calendar.view(item) },
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(item.name.ifBlank { "Без названия" }, Modifier.weight(1f), style = T.button)
             FitlixBadge(if (date < today) "Пропущено" else "Запланировано")
         }
-        Text(item.description(), color = C.secondary, style = T.small)
+        val description = if (missed) item.description() else item.exercises.joinToString(", ").ifEmpty { "Пока без упражнений" }
+        Text(description, color = C.secondary, style = T.small)
     }
-    if (date <= today) {
-        FitlixButton(if (date < today) "Начать сегодня" else "Начать по плану",
-            { diary.startPlan(item.id, item.version) }, Modifier.fillMaxWidth(), enabled = enabled)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (date <= today) {
+            FitlixButton(if (missed) "Начать сегодня" else "Начать по плану",
+                { diary.startPlan(item.id, item.version) }, Modifier.weight(1.2f), enabled = enabled)
+        }
+        FitlixButton(if (missed) "Перенести" else "Изменить план", {
+            calendar.view(item, if (missed) PlanAction.Move else PlanAction.Edit)
+        }, Modifier.weight(1f), ButtonVariant.Secondary, enabled)
+        if (date > today && only) {
+            FitlixButton("Запланировать ещё", calendar::create, Modifier.weight(1.25f), ButtonVariant.Secondary, enabled)
+        }
     }
-    val missed = date < today
-    FitlixButton(if (missed) "Перенести" else "Изменить план", {
-        calendar.view(item, if (missed) PlanAction.Move else PlanAction.Edit)
-    }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
 }
 
 internal fun CalendarWorkout.description() = exercises.mapIndexed { i, exercise ->

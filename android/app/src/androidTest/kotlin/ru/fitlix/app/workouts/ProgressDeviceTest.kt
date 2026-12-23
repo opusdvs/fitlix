@@ -54,8 +54,8 @@ class ProgressDeviceTest {
         compose.onNodeWithText("Завершена").assertExists()
         compose.onNodeWithText("После работы").assertExists()
         compose.onNodeWithText("+2 повт.").assertDoesNotExist()
-        tap("Редактировать")
-        compose.onNodeWithContentDescription("Название тренировки").performScrollTo().performTextReplacement("Верх")
+        tap("Изменить")
+        compose.onNodeWithContentDescription("Название").performScrollTo().performTextReplacement("Верх")
         tap("Сохранить изменения")
         compose.onNodeWithText("Верх").assertExists()
         tap("Удалить")
@@ -79,6 +79,8 @@ class ProgressDeviceTest {
         compose.onNodeWithText("60 × 10").assertExists()
         compose.onNodeWithText("60 × 12").assertExists()
         compose.onNodeWithText("+2 повт.").assertExists()
+        compose.onNodeWithText("Что изменилось").assertExists()
+        compose.onNodeWithText("Открыть календарь").assertHasClickAction()
         compose.runOnIdle { assertEquals(2, service.reads) }
     }
 }

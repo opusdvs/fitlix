@@ -47,6 +47,7 @@ import ru.fitlix.app.ui.components.ButtonVariant
 import ru.fitlix.app.ui.components.FitlixButton
 import ru.fitlix.app.ui.components.FitlixScaffold
 import ru.fitlix.app.ui.components.FitlixTextField
+import ru.fitlix.app.ui.components.Notice
 import ru.fitlix.app.ui.components.keepVisible
 import ru.fitlix.app.ui.theme.RhythmColors as Colors
 import ru.fitlix.app.ui.theme.RhythmShapes as Shapes
@@ -60,23 +61,28 @@ internal fun CodeForm(state: AccountState, model: AccountViewModel) {
     val deleting = state.screen == Screen.DeleteCode
     val enabled = state.action == null
     val typing = WindowInsets.isImeVisible
+    val countdown = resendCountdown(state, model)
+    val sameEmail = email && state.recipient.isNotBlank() &&
+        state.email.text.toString().trim().equals(state.recipient, ignoreCase = true)
+    val waiting = countdown != null && (!email || sameEmail)
     val submit: @Composable () -> Unit = {
         val label = when {
             email && !enabled -> "Отправляем код…"
+            email && waiting -> "Отправить ещё раз через $countdown"
             email && state.problem == Problem.Send -> "Повторить отправку"
             email -> "Получить код"
-            state.action == Action.Confirm -> if (deleting) "Удаляем аккаунт…" else "Проверяем код…"
+            state.action == Action.Confirm -> if (deleting) "Удаляем аккаунт…" else "Проверяем…"
             deleting -> "Удалить навсегда"
             else -> "Войти"
         }
         FitlixButton(
             label, if (email) model::sendCode else model::confirmCode, Modifier.fillMaxWidth(),
             if (deleting) ButtonVariant.Danger else ButtonVariant.Primary,
-            enabled = enabled && if (email) state.email.text.isNotBlank() else state.code.text.length == 6,
+            enabled = enabled && if (email) !waiting && state.email.text.isNotBlank() else state.code.text.length == 6,
         )
     }
 
-    FitlixScaffold(fillViewport = true, bottomAction = { if (typing) submit() }) {
+    FitlixScaffold(fillViewport = true, bottomAction = if (typing) ({ submit() }) else null) {
         Box(Modifier.padding(start = Space.s24, top = Space.s32)) { Brand() }
         Spacer(Modifier.weight(1f))
         Column(
@@ -107,14 +113,33 @@ internal fun CodeForm(state: AccountState, model: AccountViewModel) {
             val error = when (state.problem) {
                 Problem.Email -> "Проверьте адрес электронной почты."
                 Problem.InvalidCode -> "Неверный код. Попробуйте ещё раз."
-                Problem.Send -> "Не удалось отправить код. Попробуйте ещё раз."
                 Problem.Forbidden -> "Не удалось подтвердить запрос. Попробуйте ещё раз."
-                Problem.Unavailable -> "Не удалось проверить код. Проверьте подключение к интернету."
                 else -> null
+            }
+            if (state.problem == Problem.Limited && waiting) {
+                Text("Слишком много запросов. Если письмо уже пришло, введите код из него.",
+                    Modifier.fillMaxWidth().background(Colors.errorBackground, Shapes.card).padding(Space.s12),
+                    color = Colors.primary, style = Type.label)
+            } else if (state.problem == Problem.Send || state.problem == Problem.Unavailable) {
+                val send = state.problem == Problem.Send
+                Notice(if (send) "Не удалось отправить код" else "Не удалось проверить код",
+                    if (send && !email) "Можно ввести код из предыдущего письма или повторить отправку."
+                    else "Проверьте соединение и попробуйте ещё раз.", warning = true)
             }
             if (error != null) Text(error, style = Type.label, color = Colors.error)
             if (!typing) submit()
-            if (!email) ResendCode(state, model)
+            if (!email) {
+                FitlixButton(
+                    when {
+                        state.action == Action.Send -> "Отправляем…"
+                        waiting -> "Отправить ещё раз через $countdown"
+                        else -> "Отправить код ещё раз"
+                    },
+                    model::sendCode, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled && !waiting,
+                )
+            } else if (sameEmail && waiting) {
+                FitlixButton("Ввести полученный код", model::sendCode, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+            }
             LinkButton(
                 when {
                     deleting -> "Отмена"
@@ -129,7 +154,7 @@ internal fun CodeForm(state: AccountState, model: AccountViewModel) {
 }
 
 @Composable
-private fun ResendCode(state: AccountState, model: AccountViewModel) {
+private fun resendCountdown(state: AccountState, model: AccountViewModel): String? {
     var seconds by remember(state.retryAt) { mutableIntStateOf(model.secondsLeft()) }
     LaunchedEffect(state.retryAt) {
         while (seconds > 0) {
@@ -137,24 +162,7 @@ private fun ResendCode(state: AccountState, model: AccountViewModel) {
             seconds = model.secondsLeft()
         }
     }
-    if (seconds == 0) {
-        FitlixButton(
-            if (state.action == Action.Send) "Отправляем код…" else "Отправить код ещё раз",
-            model::sendCode, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled = state.action == null,
-        )
-    } else {
-        Column(
-            Modifier.fillMaxWidth().background(Colors.tint, Shapes.control).padding(Space.s12),
-            verticalArrangement = Arrangement.spacedBy(Space.s4),
-        ) {
-            Text(
-                if (state.problem == Problem.Limited) "Слишком много запросов" else "Код отправлен",
-                color = Colors.ink, style = Type.button,
-            )
-            val remaining = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-            Text("Повторная отправка через $remaining", style = Type.label, color = Colors.primary)
-        }
-    }
+    return if (seconds > 0) "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else null
 }
 
 @Composable
@@ -176,7 +184,7 @@ private fun CodeInput(state: TextFieldState, enabled: Boolean, invalid: Boolean)
             decorator = { input ->
                 Box(contentAlignment = Alignment.Center) {
                     input()
-                    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
+                    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                         repeat(6) { index ->
                             val active = focused && state.selection.end.coerceAtMost(5) == index
                             val border = when {
@@ -190,7 +198,7 @@ private fun CodeInput(state: TextFieldState, enabled: Boolean, invalid: Boolean)
                                     .border(if (active) 2.dp else 1.dp, border, Shapes.field),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(state.text.getOrNull(index)?.toString() ?: "·", color = Colors.primary, style = Type.number)
+                                Text(state.text.getOrNull(index)?.toString() ?: "·", color = if (invalid) Colors.error else Colors.primary, style = Type.body)
                             }
                         }
                     }

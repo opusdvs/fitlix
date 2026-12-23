@@ -34,7 +34,8 @@ class ProgressComparisonTest {
                 SetChange(ResultSet(2, 70000, 10), 0, 2),
                 SetChange(ResultSet(3, 80000, 8), 0, 2),
             )))
-        assertEquals("В подходах 2–3 на 2 повтора больше при том же весе. За 20 минут пробежали на 200 м дальше.",
+        assertEquals("При том же весе во втором и третьем подходах вы сделали на 2 повтора больше. " +
+            "За 20 минут пробежали на 200 м дальше.",
             describeChanges(listOf(bench, cardio)))
         val mixed = describeChanges(listOf(bench, strength, cardio))!!
         assertTrue(mixed.contains("Жим"))
@@ -45,5 +46,19 @@ class ProgressComparisonTest {
         assertEquals(1, same.comparisonRows().size)
         assertEquals("Сопоставимые показатели не изменились.", describeChanges(listOf(same)))
         assertNull(describeChanges(listOf(bench.copy(comparison = null))))
+    }
+
+    @Test fun changesDistinguishUnknownWeightFromExtraWeightAndDescribeOppositeDeltas() {
+        assertEquals("В третьем подходе дополнительный вес снизился на 1,25 кг, а вы сделали на 2 повтора больше.",
+            describeChanges(listOf(strength)))
+        val changes = listOf(
+            SetChange(ResultSet(1, null, 4), null, 2),
+            SetChange(ResultSet(2, 5000, 4), 0, 2),
+        )
+        val pullUps = strength.copy(sets = listOf(ResultSet(1, 5000, 6), ResultSet(2, 5000, 6)),
+            comparison = ResultComparison("2024-12-15", changes))
+        assertEquals("В первом подходе вы сделали на 2 повтора больше. " +
+            "При том же дополнительном весе во втором подходе вы сделали на 2 повтора больше.",
+            describeChanges(listOf(pullUps)))
     }
 }

@@ -102,7 +102,7 @@ class CalendarDeviceTest {
         val diary = Diary(service, scope) { fail() }
         compose.runOnIdle { diary.openCalendar(date) }
         compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
-        compose.onNodeWithContentDescription("1 тренировка · 2 плана", substring = true).assertIsSelected()
+        compose.onNodeWithContentDescription("1 занятие · 2 плана", substring = true).assertIsSelected()
         compose.onAllNodesWithText("Пропущено").assertCountEquals(2)
         compose.onNodeWithText("Повторить тренировку").assertExists()
         compose.onNodeWithText("Запланировать тренировку").assertDoesNotExist()

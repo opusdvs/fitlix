@@ -10,26 +10,30 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
+import ru.fitlix.app.R
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.formatAmount
-import ru.fitlix.app.ui.theme.RhythmColors as C
-import ru.fitlix.app.ui.theme.RhythmShapes as S
-import ru.fitlix.app.ui.theme.RhythmType as T
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import ru.fitlix.app.ui.theme.RhythmColors as C
+import ru.fitlix.app.ui.theme.RhythmType as T
 
 internal fun String.displayDate(pattern: String = "d MMMM"): String =
     LocalDate.parse(this).format(DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru")))
 
-internal fun count(n: Int, one: String, few: String, many: String): String {
-    val word = when {
-        n % 100 in 11..14 -> many
-        n % 10 == 1 -> one
-        n % 10 in 2..4 -> few
-        else -> many
-    }
-    return "$n $word"
+internal fun count(n: Int, one: String, few: String, many: String) = "$n ${plural(n, one, few, many)}"
+
+internal fun calendarTotal(completed: Int, planned: Int) = listOfNotNull(
+    completed.takeIf { it > 0 }?.let { count(it, "занятие", "занятия", "занятий") },
+    planned.takeIf { it > 0 }?.let { count(it, "план", "плана", "планов") },
+).joinToString(" · ")
+
+internal fun plural(n: Int, one: String, few: String, many: String): String = when {
+    n % 100 in 11..14 -> many
+    n % 10 == 1 -> one
+    n % 10 in 2..4 -> few
+    else -> many
 }
 
 internal fun cardioText(minutes: Int?, meters: Int?) = cardioText(minutes?.toLong(), meters?.toLong())
@@ -45,13 +49,29 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val active = data?.activeWorkout
     val running = ui.running
     val enabled = !ui.loading
-    DiaryPage(bottom = { DiaryNavigation(diary) }) {
-        DiaryHeader(profile, initial, enabled) {
-            FitlixButton("Упражнения", { diary.openCatalog(false) }, variant = ButtonVariant.Quiet, enabled = enabled)
+    DiaryPage(navigationBar = true, bottom = { DiaryNavigation(diary) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DiaryHeader(profile, initial, enabled) {
+                TextButton({ diary.openCatalog(false) }, modifier = Modifier.height(44.dp),
+                    enabled = enabled, contentPadding = PaddingValues(4.dp)) {
+                    Text("Упражнения", style = T.label)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Мой дневник", Modifier.weight(1f), color = C.primary, style = T.title)
+                val date = data?.date ?: LocalDate.now().toString()
+                Text(date.displayDate("EE, d MMMM").replaceFirstChar { it.uppercase() }, style = T.small, color = C.secondary)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Мой дневник", Modifier.weight(1f), color = C.primary, style = T.title)
-            if (data != null) Text(data.date.displayDate("EE, d MMMM").replaceFirstChar { it.uppercase() }, style = T.small, color = C.secondary)
+        if (data == null && ui.loading) {
+            LoadingCard(rows = 2)
+            LoadingCard()
+            return@DiaryPage
+        }
+        if (data == null && ui.error != null && ui.canRetry && !ui.draftUnreadable) {
+            WeekCard(null, diary::openCalendar)
+            LoadError("Не удалось загрузить дневник", diary::retry)
+            return@DiaryPage
         }
         Feedback(diary)
         if (data == null) return@DiaryPage
@@ -91,8 +111,8 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
             }
             data.lastCompleted == null -> DiaryCard(hero = true) {
                 Text("ПЕРВАЯ ЗАПИСЬ", style = T.meta, color = C.highlight)
-                Text("Первая тренировка", style = T.title)
-                Text("Выберите упражнение и запишите первый подход или время кардио.", style = T.body, color = C.meta)
+                Text("Начните тренировку", style = T.title)
+                Text("Добавьте упражнение и запишите первый подход. Результаты появятся в календаре.", style = T.body, color = C.meta)
                 FitlixButton("Начать тренировку", { diary.start() }, Modifier.fillMaxWidth(), ButtonVariant.Highlight, enabled)
             }
         }
@@ -110,7 +130,8 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
             }
             TextButton({ diary.openRecord(last.id, date) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Text("Подробнее о тренировке", style = T.label)
-                Text("  ↗", style = T.section, color = C.ink)
+                Spacer(Modifier.width(8.dp))
+                RhythmIcon(R.drawable.arrow_up_right, Modifier.size(20.dp))
             }
         }
     }
@@ -140,9 +161,9 @@ private fun PreviewRow(name: String, result: String, hero: Boolean = true) {
 
 @Composable
 private fun PreviewList(entry: Entry, hero: Boolean = true) {
-    if (entry.exercises.isEmpty()) Text("Пока без упражнений", style = T.label, color = C.meta)
+    if (entry.exercises.isEmpty()) Text("Пока без упражнений", style = T.label, color = if (hero) C.meta else C.secondary)
     entry.exercises.forEachIndexed { index, item ->
-        if (index > 0) HorizontalDivider(color = C.meta)
+        if (index > 0) HorizontalDivider(color = if (hero) C.meta else C.subtle)
         val text = when {
             item.type == "cardio" -> activity(true, if (item.cardioCompleted) 1 else 0, 1)
             item.completedSetCount != null -> activity(false, item.completedSetCount, item.setCount)
@@ -154,21 +175,15 @@ private fun PreviewList(entry: Entry, hero: Boolean = true) {
 }
 
 @Composable
-private fun WeekCard(data: Overview, open: (LocalDate) -> Unit) {
-    val week = data.week
-    val today = LocalDate.parse(data.date)
+private fun WeekCard(data: Overview?, open: (LocalDate) -> Unit) {
+    val week = data?.week
+    val today = data?.date?.let(LocalDate::parse) ?: LocalDate.now()
     val monday = today.minusDays(today.dayOfWeek.value - 1L)
     DiaryCard {
-        val totals = listOfNotNull(
-            week.completedCount.takeIf { it > 0 }?.let {
-                if (week.plannedCount > 0) count(it, "занятие", "занятия", "занятий")
-                else count(it, "тренировка", "тренировки", "тренировок")
-            },
-            week.plannedCount.takeIf { it > 0 }?.let { count(it, "план", "плана", "планов") },
-        )
+        val totals = week?.let { calendarTotal(it.completedCount, it.plannedCount) } ?: "Текущая неделя"
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(totals.joinToString(" · ").ifEmpty {
-                if (data.lastCompleted == null) "Нет тренировок" else "На этой неделе нет тренировок"
+            Text(totals.ifEmpty {
+                if (data?.lastCompleted == null) "Нет тренировок" else "На этой неделе нет тренировок"
             }, Modifier.weight(1f), style = T.section)
             val sunday = monday.plusDays(6)
             val first = if (monday.month == sunday.month) monday.dayOfMonth.toString()
@@ -179,19 +194,17 @@ private fun WeekCard(data: Overview, open: (LocalDate) -> Unit) {
         Row {
             listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс").forEachIndexed { i, label ->
                 val date = monday.plusDays(i.toLong())
-                val day = week.days.find { it.date == date.toString() }
+                val day = week?.days?.find { it.date == date.toString() }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(label, color = C.secondary, style = T.caption)
                     Spacer(Modifier.height(4.dp))
                     FitlixDayCell(date.dayOfMonth, date.toString().displayDate(), { open(date) },
-                        today = today == date, future = date > today,
+                        today = today == date,
                         marked = (day?.completedCount ?: 0) > 0, planned = (day?.plannedCount ?: 0) > 0)
                 }
             }
         }
-        TextButton({ open(today) }, Modifier.fillMaxWidth().background(C.soft, S.field)) {
-            Text("Открыть календарь", style = T.label)
-            Text("  ›", style = T.section)
-        }
+        FitlixButton("Открыть календарь", { open(today) }, Modifier.fillMaxWidth(), ButtonVariant.Quiet,
+            trailingIcon = { RhythmIcon(R.drawable.chevron_right) })
     }
 }

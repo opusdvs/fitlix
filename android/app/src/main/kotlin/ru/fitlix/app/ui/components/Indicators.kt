@@ -5,8 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,18 @@ import ru.fitlix.app.ui.theme.RhythmColors as Colors
 import ru.fitlix.app.ui.theme.RhythmShapes as Shapes
 import ru.fitlix.app.ui.theme.RhythmSpace as Space
 import ru.fitlix.app.ui.theme.RhythmType as Type
+
+@Composable
+internal fun Notice(title: String, message: String, warning: Boolean = false) {
+    Column(
+        Modifier.fillMaxWidth().background(if (warning) Colors.errorBackground else Colors.tint, Shapes.card)
+            .padding(Space.s12),
+        verticalArrangement = Arrangement.spacedBy(Space.s8),
+    ) {
+        Text(title, style = Type.button, color = if (warning) Colors.error else Colors.ink)
+        Text(message, style = Type.label, color = Colors.primary)
+    }
+}
 
 enum class BadgeTone { Neutral, Success, Error }
 

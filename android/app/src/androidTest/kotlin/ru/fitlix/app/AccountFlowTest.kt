@@ -1,6 +1,7 @@
 package ru.fitlix.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,9 +34,10 @@ class AccountFlowTest {
         val model = AccountViewModel(FakeAccount(), service = { TestDiary() })
         compose.setContent { FitlixTheme { FitlixApp(model) } }
         compose.runOnIdle { model.start() }
-        tap("Войти по почте")
+        tap("Войти или зарегистрироваться")
         enter("Электронная почта", "alex@example.com")
         tap("Получить код")
+        compose.onNodeWithText("Отправить ещё раз через", substring = true).assertIsNotEnabled()
         enter("Одноразовый код", "012345")
         tap("Войти")
         compose.onNodeWithContentDescription("Профиль").performClick()

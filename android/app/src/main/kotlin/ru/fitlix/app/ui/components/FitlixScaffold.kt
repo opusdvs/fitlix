@@ -1,5 +1,7 @@
 package ru.fitlix.app.ui.components
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,31 +19,43 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import ru.fitlix.app.ui.theme.RhythmColors
 import ru.fitlix.app.ui.theme.RhythmSpace
 
 @Composable
 fun FitlixScaffold(
-    bottomAction: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
+    bottomAction: (@Composable ColumnScope.() -> Unit)? = null,
     statusBarColor: Color = RhythmColors.canvas,
     fillViewport: Boolean = false,
+    navigationBar: Boolean = false,
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // safeDrawing already includes the IME. Reserve its space once, outside both slots.
+    // The bottom slot reserves the IME and system bar space once, below the scrollable viewport.
     val safe = WindowInsets.safeDrawing
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, statusBarColor) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val light = bars?.isAppearanceLightStatusBars
+        bars?.isAppearanceLightStatusBars = statusBarColor != RhythmColors.hero
+        onDispose { if (light != null) bars.isAppearanceLightStatusBars = light }
+    }
     Column(modifier.fillMaxSize().background(RhythmColors.canvas)) {
         Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(safe).background(statusBarColor))
         Column(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                .windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal)),
         ) {
             val viewport = Modifier.weight(1f).fillMaxWidth()
-            val scroll = rememberScrollState()
             if (fillViewport) {
                 BoxWithConstraints(viewport) {
                     Column(
@@ -53,9 +67,20 @@ fun FitlixScaffold(
                 Column(viewport.verticalScroll(scroll), content = content)
             }
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = RhythmSpace.screen, vertical = RhythmSpace.s12),
-                content = bottomAction,
-            )
+                Modifier.fillMaxWidth()
+                    .background(if (navigationBar) RhythmColors.surface else RhythmColors.canvas)
+                    .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom)),
+            ) {
+                if (navigationBar) HorizontalDivider(color = RhythmColors.subtle)
+                if (bottomAction != null) Column(
+                    Modifier.fillMaxWidth().padding(
+                        start = RhythmSpace.screen, end = RhythmSpace.screen,
+                        top = if (navigationBar) 20.dp else RhythmSpace.s12,
+                        bottom = if (navigationBar) 20.dp else RhythmSpace.s16,
+                    ),
+                    content = bottomAction,
+                )
+            }
         }
     }
 }
