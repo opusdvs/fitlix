@@ -1,0 +1,5 @@
+services:
+  caddy:
+    ports:
+      - "80:8081/tcp"
+      - "443:443/tcp"

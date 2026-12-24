@@ -34,6 +34,17 @@ class ReleaseCheckTests(unittest.TestCase):
     def test_public_page_and_status(self):
         self.app.check()
 
+    def test_production_checks_https_on_this_vps_without_staging_credentials(self):
+        app = release["Release"]("production")
+        with patch("subprocess.run") as curl:
+            app.request("/api/v1/health")
+        args = curl.call_args.args[0]
+        self.assertIn("https://fitlix.ru/api/v1/health", args)
+        self.assertEqual(args[args.index("--resolve") + 1], "fitlix.ru:443:127.0.0.1")
+        self.assertNotIn("-k", args)
+        self.assertNotIn("--insecure", args)
+        self.assertEqual(curl.call_args.kwargs["input"], "")
+
     def test_previous_image_with_status_at_root(self):
         self.responses["/"] = self.style + self.responses.pop("/status")
         self.app.check()

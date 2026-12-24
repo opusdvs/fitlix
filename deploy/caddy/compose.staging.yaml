@@ -1,8 +1,6 @@
 # На VPS устанавливается как compose.override.yaml общего прокси.
 services:
   caddy:
-    ports:
-      - "443:443/tcp"
     networks: [staging, staging_mail]
     volumes:
       - ./sites:/etc/caddy/sites:ro
