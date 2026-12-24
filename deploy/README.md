@@ -30,7 +30,7 @@ Ansible устанавливает недостающие пакеты. Обно
 
 1. [Сверьте DNS](terraform/README.md#dns-для-production) для `fitlix.ru` и `www.fitlix.ru` с адресом VPS. Правило TCP/443 общее для обоих стендов. Для HTTP нужен [TCP/80](terraform/production.tf).
 2. Примените `production.yml` по [инструкции установки](#установка-и-повторный-запуск). Ansible проверяет объединённый Caddyfile до установки. Сертификаты для обоих имён Caddy получает и продлевает через [TLS-ALPN-01](https://caddyserver.com/docs/automatic-https#tls-alpn-challenge). Сохраняйте том `fitlix-caddy_caddy_data` при обновлении.
-3. Из корня репозитория на `work` выполните **одну** из команд ниже. Нужны Terraform с локальным состоянием, Bash, dig, getent и curl. [Проверка](verify-public.sh) не требует SSH или пароля staging.
+3. На новом VPS сначала [установите staging](#первая-установка-и-обновление), чтобы можно было проверить защиту обоих поддоменов. Из корня репозитория на `work` выполните **одну** из команд ниже. Нужны Terraform с локальным состоянием, Bash, dig, getent и curl. [Проверка](verify-public.sh) не требует SSH или пароля staging.
 
 ```bash
 ./deploy/verify-public.sh --before-release  # до первой выкатки
