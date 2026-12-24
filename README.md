@@ -1,8 +1,10 @@
 # Fitlix
 
-Fitlix — дневник тренировок для самостоятельных атлетов. В нём можно будет записывать силовые и кардиотренировки со смартфона, смотреть историю в календаре и сравнивать результаты по упражнениям.
+Fitlix — дневник тренировок для самостоятельных атлетов. В нём можно записывать силовые и кардиотренировки со смартфона, смотреть историю в календаре и сравнивать результаты по упражнениям.
 
-В v0.1.0 войдут веб-версия и [приложение для Android 8.0 и новее](android/README.md). Веб-клиент построен на React, TypeScript и Next.js, Android-клиент — на Kotlin и Jetpack Compose. Оба клиента обращаются к общему API на Go по [контракту OpenAPI](contracts/openapi.yaml). Сервер хранит данные в PostgreSQL. [Как войти и проверить закрытый стенд staging](deploy/README.md#staging).
+[Открыть Fitlix](https://fitlix.ru/) · [Скачать APK для Android 8.0 и новее](https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk) · [Установка и проверка подписи](android/README.md#установка-на-телефон)
+
+В версии 0.1.0 доступны веб-клиент и приложение для Android. Веб-клиент построен на React, TypeScript и Next.js, Android-клиент — на Kotlin и Jetpack Compose. Оба клиента обращаются к общему API на Go по [контракту OpenAPI](contracts/openapi.yaml). Сервер хранит данные в PostgreSQL. [Как войти и проверить закрытый стенд staging](deploy/README.md#staging).
 
 ## Обратная связь
 
@@ -14,7 +16,7 @@ Fitlix — дневник тренировок для самостоятельн
 
 ## Локальный запуск
 
-На Android 8.0 и новее можно [установить подписанный APK и проверить запуск Fitlix](android/README.md#установка-на-телефон). До запуска production в M8 для входа по коду из письма и [проверки дневника](android/README.md#дневник-тренировок) используйте [debug-сборку с локальным API по USB](android/README.md#вход-через-локальный-go-api). У браузера и приложения отдельные сессии. Подписанный APK опубликуем в [GitHub Releases](https://github.com/opusdvs/fitlix/releases) при выпуске v0.1.0.
+Подписанный APK из [релиза v0.1.0](https://github.com/opusdvs/fitlix/releases/tag/v0.1.0) обращается к `https://fitlix.ru`. Для проверки локального API установите рядом [debug-сборку с подключением по USB](android/README.md#вход-через-локальный-go-api). У браузера и приложения отдельные сессии.
 
 ### Веб-клиент и API
 

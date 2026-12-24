@@ -34,18 +34,29 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       "href",
       "/login",
     );
+    const apk = page.getByRole("link", { name: "Скачать APK для Android" });
+    await expect(apk).toBeVisible();
+    await expect(apk).toHaveAttribute(
+      "href",
+      "https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk",
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
 
-test("login and feedback are accessible by keyboard without JavaScript", async ({ browser }) => {
+test("login, APK and feedback are accessible by keyboard without JavaScript", async ({
+  browser,
+}) => {
   const page = await browser.newPage({ ...testOptions, javaScriptEnabled: false });
   await page.goto("/");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Войти или зарегистрироваться" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Скачать APK для Android" })).toBeFocused();
+  await page.keyboard.press("Tab");
   const feedback = await expectFeedbackLink(page);
   await expect(feedback).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/login");
