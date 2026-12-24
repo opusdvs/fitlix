@@ -37,10 +37,10 @@ class MainActivityTest {
             feedback.performClick()
             compose.onNodeWithText("Не удалось открыть почту").assertIsDisplayed()
             val message = requireNotNull(monitor.message)
-            assertEquals("mailto:ktp211zdv@yandex.ru", message.dataString)
+            assertEquals("mailto:support@fitlix.ru", message.dataString)
             assertEquals("Отзыв о Fitlix", message.getStringExtra(Intent.EXTRA_SUBJECT))
             assertNull(message.getStringExtra(Intent.EXTRA_TEXT))
-            compose.onNodeWithText("ktp211zdv@yandex.ru").assertIsDisplayed()
+            compose.onNodeWithText("support@fitlix.ru").assertIsDisplayed()
             compose.onNodeWithText("Закрыть").performClick()
             compose.onNodeWithText("Войти или зарегистрироваться").assertIsDisplayed()
         } finally {

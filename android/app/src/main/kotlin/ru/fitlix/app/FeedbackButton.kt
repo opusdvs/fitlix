@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import ru.fitlix.app.ui.theme.RhythmType as Type
 
-private const val feedbackAddress = "ktp211zdv@yandex.ru"
+private const val feedbackAddress = "support@fitlix.ru"
 
 @Composable
 internal fun FeedbackButton(enabled: Boolean = true) {

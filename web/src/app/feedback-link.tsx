@@ -1,6 +1,6 @@
 import styles from "./feedback-link.module.css";
 
-const address = "ktp211zdv@yandex.ru";
+const address = "support@fitlix.ru";
 const subject = encodeURIComponent("Отзыв о Fitlix");
 
 export function FeedbackLink() {
