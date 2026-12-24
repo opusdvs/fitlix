@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { authenticate, newAddress, testOptions } from "./auth";
+import { expectFeedbackLink } from "./feedback";
 
 test.use(testOptions);
 
@@ -15,12 +16,7 @@ for (const width of [390, 1440]) {
     const save = page.getByRole("button", { name: "Сохранить изменения" });
     const accountEmail = page.getByRole("definition");
     await expect(accountEmail).toHaveText(email);
-    const feedback = page.getByRole("link", { name: /Обратная связь/ });
-    await expect(feedback).toBeVisible();
-    await expect(feedback).toHaveAttribute(
-      "href",
-      "mailto:ktp211zdv@yandex.ru?subject=" + encodeURIComponent("Отзыв о Fitlix"),
-    );
+    await expectFeedbackLink(page);
     await expect(page.getByRole("textbox")).toHaveCount(1);
     await expect(name).toHaveValue("");
     await expect(save).toBeDisabled();

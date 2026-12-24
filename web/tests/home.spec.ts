@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { testOptions } from "./auth";
+import { expectFeedbackLink } from "./feedback";
 
 test.use(testOptions);
 
@@ -40,18 +41,15 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 test("login and feedback are accessible by keyboard without JavaScript", async ({ browser }) => {
   const page = await browser.newPage({ ...testOptions, javaScriptEnabled: false });
   await page.goto("/");
-  const feedback = page.getByRole("link", { name: /Обратная связь/ });
-  const email = "mailto:ktp211zdv@yandex.ru?subject=" + encodeURIComponent("Отзыв о Fitlix");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Войти или зарегистрироваться" })).toBeFocused();
   await page.keyboard.press("Tab");
+  const feedback = await expectFeedbackLink(page);
   await expect(feedback).toBeFocused();
-  await expect(feedback).toContainText("ktp211zdv@yandex.ru");
-  await expect(feedback).toHaveAttribute("href", email);
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/login");
   await expect(page.getByLabel("Электронная почта")).toBeVisible();
-  await expect(feedback).toHaveAttribute("href", email);
+  await expectFeedbackLink(page);
   await page.close();
 });
