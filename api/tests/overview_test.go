@@ -200,6 +200,46 @@ func TestOverviewPostgres(t *testing.T) {
 	check(token, "2024-12-31", nil, 2, first, week, emptyPlans["2024-12-31"], mixed)
 	check(token, "2025-01-05", nil, 1, first, week, emptyPlans["2025-01-05"])
 	check("overview-other", "2024-12-31", nil, 0, nil, empty)
+
+	// Both months include a plan just outside the week of December 30 through January 5.
+	checkMonth := func(want calendarResponse) {
+		t.Helper()
+		w := checkContract(t, router, handler, calendarRequest(token, "month="+want.Month), 200)
+		var got calendarResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("calendar: got %+v, want %+v (%v)", got, want, err)
+		}
+	}
+	december := calendarResponse{"2024-12", 1, 4, []dayCounts{
+		{"2024-12-29", 0, 1}, {"2024-12-30", 0, 1}, {"2024-12-31", 1, 2},
+	}}
+	january := calendarResponse{"2025-01", 0, 2, []dayCounts{{"2025-01-05", 0, 1}, {"2025-01-06", 0, 1}}}
+	checkMonth(december)
+	checkMonth(january)
+
+	// Moving the second workout across New Year preserves the weekly totals.
+	extra := finish("2024-12-31", withSets(blockB, completedSet))
+	last := &overviewCompleted{ID: extra, Version: 3, Date: "2024-12-31", Exercises: first.Exercises}
+	checkMonth(calendarResponse{"2024-12", 2, 4, []dayCounts{
+		{"2024-12-29", 0, 1}, {"2024-12-30", 0, 1}, {"2024-12-31", 2, 2},
+	}})
+	check(token, "2025-01-01", nil, 0, last, overviewWeek{2, 4, []dayCounts{
+		{"2024-12-30", 0, 1}, {"2024-12-31", 2, 2}, {"2025-01-05", 0, 1},
+	}})
+	toJanuary := strings.Replace(move, "2024-12-31", "2025-01-01", 1)
+	checkContract(t, router, handler, editSummaryRequest(token, csrf, extra, toJanuary), 200)
+	last.Date, last.Version, last.Name = "2025-01-01", 4, "Вечер"
+	checkMonth(december)
+	checkMonth(calendarResponse{"2025-01", 1, 2, []dayCounts{
+		{"2025-01-01", 1, 0}, {"2025-01-05", 0, 1}, {"2025-01-06", 0, 1},
+	}})
+	check(token, "2024-12-31", nil, 2, last, overviewWeek{2, 4, []dayCounts{
+		{"2024-12-30", 0, 1}, {"2024-12-31", 1, 2}, {"2025-01-01", 1, 0}, {"2025-01-05", 0, 1},
+	}}, emptyPlans["2024-12-31"], mixed)
+	checkContract(t, router, handler, deleteSummaryRequest(token, csrf, extra, "4"), 204)
+	checkMonth(january)
+	check(token, "2025-01-01", nil, 0, first, week)
+
 	started := checkContract(t, router, handler, planStartRequest(token, csrf, mixed.ID, startPlanBody), 201)
 	var recording struct{ ID, Date string }
 	if err := json.Unmarshal(started.Body.Bytes(), &recording); err != nil {
@@ -214,6 +254,9 @@ func TestOverviewPostgres(t *testing.T) {
 	check(token, "2024-12-31", active, 1, first, overviewWeek{1, 3, []dayCounts{
 		{"2024-12-30", 0, 1}, {"2024-12-31", 1, 1}, {"2025-01-05", 0, 1},
 	}}, emptyPlans["2024-12-31"])
+	checkMonth(calendarResponse{"2024-12", 1, 3, []dayCounts{
+		{"2024-12-29", 0, 1}, {"2024-12-30", 0, 1}, {"2024-12-31", 1, 1},
+	}})
 	body := `{"version":1,"exercises":[` + strings.Join([]string{
 		withSets(blockB, fullSet, completedSet, blankSet), withCardio(cardioBlock, run), withSets(blockA),
 	}, ",") + `]}`

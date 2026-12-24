@@ -66,6 +66,7 @@ test("profile validates names and preserves the draft across failed saves", asyn
   const save = page.getByRole("button", { name: "Сохранить изменения" });
   const alert = page.getByRole("main").getByRole("alert");
   const path = "**/api/v1/profile";
+  await name.click();
   await name.fill("я".repeat(81));
   await expect(name).toHaveAttribute("aria-invalid", "true");
   await expect(save).toBeDisabled();
@@ -107,7 +108,9 @@ test("long profile data fits the diary at every breakpoint", async ({ page }) =>
   await authenticate(page, email);
   await page.goto("/app/profile");
   const name = "Ю".repeat(80);
-  await page.getByLabel("Имя").fill(name);
+  const field = page.getByLabel("Имя");
+  await field.click();
+  await field.fill(name);
   await page.getByRole("button", { name: "Сохранить изменения" }).click();
   const link = page.getByRole("link", { name: "Профиль" });
   await expect(link.getByText(name)).toBeVisible();

@@ -587,6 +587,7 @@ docker compose cp web:/app/src/shared/api/schema.d.ts web/src/shared/api/schema.
 ## Документация
 
 - [Дорожная карта v0.1.0](docs/roadmap/v0.1.0.md) — сценарии, этапы разработки и критерии приёмки.
+- Проекты для v0.1.0 — [политика конфиденциальности](docs/legal/privacy-policy.md) и [пользовательское соглашение](docs/legal/user-agreement.md). [Что проверить перед публикацией](docs/legal/sources.md).
 - [Staging и production на VPS](deploy/README.md) — установка Docker, запуск стендов, настройка общего Caddy, проверка HTTPS и изоляции.
 - [ADR-0001. Архитектура приложения](docs/adr/0001-application-architecture.md) — выбор технологий, альтернативы и схема размещения на одном VPS.
 - [ADR-0002. Управление инфраструктурой](docs/adr/0002-infrastructure-automation.md) — создание VPS в Timeweb Cloud через Terraform и [настройка ОС с помощью Ansible](deploy/ansible/README.md).

@@ -49,6 +49,8 @@ for (const width of [320, 390, 1440]) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Мой дневник");
     await page.goto("/login");
     await expect(page).toHaveURL("/app");
+    // Unload the diary so only the calendar request can trigger the redirect.
+    await page.goto("about:blank");
     await context.clearCookies();
     await page.goto("/app/calendar");
     await expect(page).toHaveURL("/login");
@@ -77,6 +79,7 @@ test("change email, cooldown and retry after network failure", async ({ page }) 
   await page.goto("/login");
   const field = page.getByLabel("Электронная почта");
   const email = newAddress();
+  await field.click();
   await field.fill(email);
   await page.route("**/api/v1/auth/codes", (route) => route.abort(), { times: 1 });
   await page.getByRole("button", { name: "Получить код" }).click();
@@ -99,11 +102,13 @@ test("the server cooldown survives a reload and allows login with the existing c
   await page.goto("/login");
   const field = page.getByLabel("Электронная почта");
   const send = page.getByRole("button", { name: "Получить код" });
+  await field.click();
   await field.fill(email);
   await send.click();
   await expect(page.getByLabel("Одноразовый код")).toBeVisible();
   const code = await readCode(email);
   await page.reload();
+  await field.click();
   await field.fill(email);
   await send.click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Слишком много запросов");
@@ -198,26 +203,31 @@ test("reject an unknown session on every diary page", async ({ page, context }) 
     "/app/calendar",
     "/app/profile",
     "/app/workouts/new",
+    "/app/workouts/plans/new?date=2090-10-12",
+    "/app/workouts/plans/1/edit",
+    "/app/workouts/1",
+    "/app/workouts/1/edit",
+    "/app/workouts/1/summary",
     "/app/exercises",
+    "/app/exercises/1/history",
   ]) {
     await page.goto(path);
     await expect(page).toHaveURL("/login");
   }
 });
 
-test("paste a complete code with leading zeros and correct a single digit", async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("paste a complete code with leading zeros and correct a single digit", async ({ page }) => {
   await page.goto("/login");
   await page.route("**/api/v1/auth/codes", (route) => route.fulfill({ status: 204 }));
-  await page.getByLabel("Электронная почта").fill("paste@example.com");
+  const email = page.getByLabel("Электронная почта");
+  await email.fill("001 234");
+  await email.press("ControlOrMeta+a");
+  await email.press("ControlOrMeta+c");
+  await email.fill("paste@example.com");
   await page.getByRole("button", { name: "Получить код" }).click();
   const field = page.getByLabel("Одноразовый код");
   await expect(field).toBeFocused();
-  await page.evaluate(() => navigator.clipboard.writeText("001 234"));
-  await field.press("Control+v");
+  await field.press("ControlOrMeta+v");
   await expect(field).toHaveValue("001234");
   await field.click({ position: { x: 10, y: 15 } });
   await field.press("5");
