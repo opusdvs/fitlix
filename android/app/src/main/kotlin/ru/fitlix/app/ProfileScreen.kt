@@ -124,6 +124,7 @@ internal fun ProfileScreen(state: AccountState, model: AccountViewModel) {
             )
             FitlixButton("Удалить аккаунт", model::openDeletion, Modifier.fillMaxWidth(), ButtonVariant.WarningLarge, enabled)
         }
+        FeedbackButton(enabled)
     }
     if (state.screen == Screen.Logout || state.screen == Screen.Deletion) {
         ConfirmDialog(state, model)

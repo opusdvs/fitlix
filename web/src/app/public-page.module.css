@@ -31,6 +31,8 @@
 .entry {
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: var(--space-20);
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }

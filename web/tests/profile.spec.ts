@@ -13,7 +13,14 @@ for (const width of [390, 1440]) {
     await link.click();
     const name = page.getByRole("textbox", { name: "Имя" });
     const save = page.getByRole("button", { name: "Сохранить изменения" });
-    await expect(page.locator("dd")).toHaveText(email);
+    const accountEmail = page.getByRole("definition");
+    await expect(accountEmail).toHaveText(email);
+    const feedback = page.getByRole("link", { name: /Обратная связь/ });
+    await expect(feedback).toBeVisible();
+    await expect(feedback).toHaveAttribute(
+      "href",
+      "mailto:ktp211zdv@yandex.ru?subject=" + encodeURIComponent("Отзыв о Fitlix"),
+    );
     await expect(page.getByRole("textbox")).toHaveCount(1);
     await expect(name).toHaveValue("");
     await expect(save).toBeDisabled();
@@ -51,7 +58,7 @@ for (const width of [390, 1440]) {
     await expect(link.locator("svg")).toBeVisible();
     await page.reload();
     await expect(name).toHaveValue("");
-    await expect(page.locator("dd")).toHaveText(email);
+    await expect(accountEmail).toHaveText(email);
     await expect(save).toBeDisabled();
   });
 }
