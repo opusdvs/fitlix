@@ -2,7 +2,7 @@
 
 Fitlix — дневник тренировок для самостоятельных атлетов. В нём можно записывать силовые и кардиотренировки со смартфона, смотреть историю в календаре и сравнивать результаты по упражнениям.
 
-[Открыть Fitlix](https://fitlix.ru/) · [Скачать APK для Android 8.0 и новее](https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk) · [Установка и проверка подписи](android/README.md#установка-на-телефон)
+[Открыть Fitlix](https://fitlix.ru/) · [Скачать APK для Android 8.0 и новее](https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk) · [Установка и проверка контрольной суммы](android/README.md#установка-на-телефон)
 
 В версии 0.1.0 доступны веб-клиент и приложение для Android. Веб-клиент построен на React, TypeScript и Next.js, Android-клиент — на Kotlin и Jetpack Compose. Оба клиента обращаются к общему API на Go по [контракту OpenAPI](contracts/openapi.yaml). Сервер хранит данные в PostgreSQL. [Как войти и проверить закрытый стенд staging](deploy/README.md#staging).
 
