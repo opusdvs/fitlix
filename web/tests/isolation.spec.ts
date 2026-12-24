@@ -20,7 +20,10 @@ async function openProfile(page: Page) {
   await page.context().addCookies(first.cookies);
   await page.goto(profile);
   await expect(page.locator("dd")).toHaveText(first.email);
-  await page.getByLabel("Имя").fill("Черновик");
+  const name = page.getByLabel("Имя");
+  await name.click();
+  await name.fill("Черновик");
+  await expect(page.getByRole("button", { name: "Сохранить изменения" })).toBeEnabled();
 }
 
 async function expectSecond(page: Page) {
@@ -77,10 +80,11 @@ test("the plan editor renders only the owner's data and keeps the form when a si
     await page.context().addCookies(first.cookies);
     await other.context().addCookies(second.cookies);
     await page.goto("/app/workouts/plans/new?date=2090-10-12");
-    await page.getByLabel("Заметки").fill("Личные цели владельца");
+    const notes = page.getByLabel("Заметки");
+    await notes.click();
+    await notes.fill("Личные цели владельца");
     await page.getByRole("button", { name: "Сохранить план" }).click();
     await page.getByRole("link", { name: /Изменить план/ }).click();
-    const notes = page.getByLabel("Заметки");
     await expect(notes).toHaveValue("Личные цели владельца");
     const url = page.url();
     const [own, foreign] = await Promise.all([page.reload(), other.goto(url)]);
@@ -111,7 +115,9 @@ test("signing in from an earlier login tab hides the old dialog and replaces the
   const login = await context.newPage();
   await login.goto("/login");
   const email = newAddress();
-  await login.getByLabel("Электронная почта").fill(email);
+  const address = login.getByLabel("Электронная почта");
+  await address.click();
+  await address.fill(email);
   await login.getByRole("button", { name: "Получить код" }).click();
   await expect(login.getByLabel("Одноразовый код")).toBeVisible();
   await openProfile(page);
