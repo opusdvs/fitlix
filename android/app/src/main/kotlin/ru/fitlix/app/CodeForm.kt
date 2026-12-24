@@ -148,6 +148,7 @@ internal fun CodeForm(state: AccountState, model: AccountViewModel) {
                 },
                 model::back, enabled,
             )
+            if (!deleting) FeedbackButton(enabled)
         }
         Spacer(Modifier.weight(1f))
     }

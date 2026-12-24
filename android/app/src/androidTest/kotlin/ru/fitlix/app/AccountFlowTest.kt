@@ -32,17 +32,27 @@ class AccountFlowTest {
         compose.enterWithKeyboard(label, text, action).assertIsEnabled().performClick()
     }
 
-    private fun login() {
-        val model = AccountViewModel(FakeAccount(), service = { TestDiary() })
+    private fun start(profile: Profile? = null) {
+        val model = AccountViewModel(FakeAccount(profile), service = { TestDiary() })
         compose.configureFormWindow()
         compose.setContent { FitlixTheme { FitlixApp(model) } }
         compose.runOnIdle { model.start() }
+    }
+
+    private fun login() {
+        start()
         tap("Войти или зарегистрироваться")
         enterAndSubmit("Электронная почта", "alex@example.com", "Получить код")
         compose.onNodeWithText("Отправить ещё раз через", substring = true).assertIsNotEnabled()
         enterAndSubmit("Одноразовый код", "012345", "Войти")
         compose.onNodeWithContentDescription("Профиль").performClick()
         compose.onNodeWithText("alex@example.com").assertIsDisplayed()
+    }
+
+    @Test fun feedbackIsAvailableFromProfile() {
+        start(Profile("1", null, "alex@example.com"))
+        compose.onNodeWithContentDescription("Профиль").performClick()
+        compose.onNodeWithText("Обратная связь").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun editProfileAndSignOut() {
@@ -67,8 +77,7 @@ class AccountFlowTest {
         compose.onNodeWithText("Аккаунт удалён").assertIsDisplayed()
     }
 
-    private class FakeAccount : Account {
-        private var user: Profile? = null
+    private class FakeAccount(private var user: Profile?) : Account {
         override suspend fun restore() = user
         override suspend fun requestCode(email: String) = Unit
         override suspend fun login(email: String, code: String) {

@@ -78,12 +78,14 @@ fitlix/
 │   ├── setup-db.sh             # Запуск setup-db.sql внутри PostgreSQL на VPS
 │   ├── caddy/                  # Отдельный проект Compose и Caddyfile общего прокси
 │   ├── verify-production.sh    # Сборка и передача образов с work
+│   ├── verify-public.sh        # Внешняя проверка DNS, HTTPS и публичных маршрутов
 │   ├── smoke.sh                # Временный изолированный проект на VPS
 │   ├── terraform/              # Общий VPS, сеть и открытые SSH-ключи в Timeweb Cloud
 │   │   ├── backend.tf          # Локальное состояние вне Git
 │   │   ├── main.tf             # VPS, публичный IPv4 и доступ по SSH с work
 │   │   ├── ci.tf               # Правило WireGuard для GitHub Actions
-│   │   ├── staging.tf          # Поддомен staging и правило HTTPS
+│   │   ├── staging.tf          # Поддомены staging и общий порт HTTPS
+│   │   ├── production.tf       # TCP/80 для перенаправления на HTTPS
 │   │   ├── verify-host.sh      # Проверка ключа хоста и первого входа по SSH
 │   │   └── README.md           # Создание VPS, проверка SSH, копирование и восстановление состояния
 │   └── ansible/                # Настройка ОС и окружения по SSH
@@ -123,7 +125,7 @@ fitlix/
 
 На [staging](../../deploy/README.md#staging) постоянно работают Next.js в режиме production, Go API, PostgreSQL и Mailpit. В закрытой сети `fitlix-staging_mail` API отправляет тестовые письма в Mailpit, а Caddy обслуживает [интерфейс и API почты](https://mailpit-staging.fitlix.ru/) под тем же паролем staging. Браузер отправляет сессионную cookie Fitlix только на хост дневника. В проекте `fitlix-staging` файлы БД хранятся в собственном томе. Caddy из проекта `fitlix-caddy` подключён к сетям приложений обоих стендов. На `https://staging.fitlix.ru` он сначала проверяет пароль, затем удаляет заголовки авторизации, раздаёт статику из отдельного каталога или передаёт запрос в `fitlix-staging-web` либо `fitlix-staging-api`. Внутренняя сеть `fitlix-staging_database` соединяет API и PostgreSQL. На время миграции к ней подключается одноразовый контейнер `migrate`.
 
-В проекте `fitlix-production` постоянно работает PostgreSQL. Маршрут production доступен только на VPS через `127.0.0.1:8080`. Публичный домен production подключаем в M8. Полный стек проверяем во временном проекте со своими сетями, томами, паролями и прокси.
+В проекте `fitlix-production` постоянно работает PostgreSQL. На [https://fitlix.ru](https://fitlix.ru) до выкатки приложений Caddy возвращает `503`. [Публичный маршрут](../../deploy/caddy/production.caddy) перенаправляет HTTP и `www` на основной HTTPS-адрес. Внешний TCP/80 подключён к отдельному порту Caddy, а служебный маршрут остаётся на `127.0.0.1:8080`. Полный стек проверяем во временном проекте со своими сетями, томами, паролями и прокси.
 
 Для [выпуска по тегу](../adr/0003-ci-cd.md) к проекту БД подключаем `compose.app.yaml` с образами Next.js и Go по digest. Перед обновлением приложений запускаем задание миграций в сети `fitlix-production_database`. Caddy получает доступ к приложениям через сеть `fitlix-production_app`, обращается к ним по уникальным именам и раздаёт статику из сборки Next.js. К закрытой сети БД из приложений подключён только API.
 

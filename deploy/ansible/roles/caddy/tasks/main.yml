@@ -10,16 +10,20 @@
 
 - name: Установить проект общего прокси
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../caddy/compose.yaml"
-    dest: /opt/fitlix/caddy/compose.yaml
+    src: "{{ playbook_dir }}/../caddy/{{ item }}"
+    dest: "/opt/fitlix/caddy/{{ item }}"
     mode: "0644"
+  loop: [compose.yaml, compose.public.yaml]
 
 - name: Проверить и установить основной Caddyfile при подготовке production
   when: fitlix_env == 'production'
   vars:
     caddy_compose: "{{ lookup('ansible.builtin.file', playbook_dir + '/../caddy/compose.yaml') | from_yaml }}"
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../caddy/Caddyfile"
+    content: |
+      {{ lookup('ansible.builtin.file', playbook_dir + '/../caddy/Caddyfile') }}
+
+      {{ lookup('ansible.builtin.file', playbook_dir + '/../caddy/production.caddy') }}
     dest: /opt/fitlix/caddy/Caddyfile
     mode: "0644"
     validate: >-
@@ -46,7 +50,7 @@
       register: caddy_staging
       no_log: true
 
-    - name: Установить дополнение для HTTPS и сети staging
+    - name: Подключить сети и статику staging
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../caddy/compose.staging.yaml"
         dest: /opt/fitlix/caddy/compose.override.yaml
@@ -67,12 +71,13 @@
       register: proxy_gateways
       changed_when: false
 
-    - name: Настроить локальный маршрут production
+    - name: Настроить публичные порты и локальный маршрут production
       ansible.builtin.copy:
         dest: /opt/fitlix/caddy/.env
         mode: "0600"
         content: |
           COMPOSE_PROJECT_NAME=fitlix-caddy
+          COMPOSE_FILE=compose.yaml:compose.public.yaml{{ ':compose.override.yaml' if staging_enabled.stat.exists else '' }}
           FITLIX_PROJECT=fitlix-production
           FITLIX_GATEWAYS={{ proxy_gateways.stdout_lines | join(' ') }}
 

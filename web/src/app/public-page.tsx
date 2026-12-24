@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Badge } from "../shared/ui";
+import { FeedbackLink } from "./feedback-link";
 import styles from "./public-page.module.css";
 
 function ResultExample() {
@@ -43,7 +44,10 @@ export function PublicPage({
         </div>
         <span className={styles.footer}>{"FITLIX     /     СИЛОВЫЕ И КАРДИО"}</span>
       </div>
-      <div className={styles.entry}>{children}</div>
+      <div className={styles.entry}>
+        {children}
+        <FeedbackLink />
+      </div>
     </main>
   );
 }

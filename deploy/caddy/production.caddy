@@ -1,0 +1,25 @@
+# Внешний TCP/80 попадает на отдельный порт без локальных маршрутов.
+http://:8081 {
+	@production host fitlix.ru www.fitlix.ru
+	redir @production https://fitlix.ru{uri} 308
+	respond 404
+}
+
+fitlix.ru, www.fitlix.ru {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+
+	@www host www.fitlix.ru
+	redir @www https://fitlix.ru{uri} 308
+
+	import production_routes
+
+	handle_errors 502 {
+		header Cache-Control no-store
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Fitlix временно недоступен. Попробуйте позже." 503
+	}
+}

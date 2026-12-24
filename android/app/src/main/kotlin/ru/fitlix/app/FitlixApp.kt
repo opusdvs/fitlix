@@ -70,8 +70,9 @@ private fun Welcome(login: () -> Unit) {
         FitlixButton("Войти или зарегистрироваться", login, Modifier.fillMaxWidth().padding(horizontal = Space.s8))
         Text(
             "Бесплатно. Для входа нужна только почта.", color = Colors.secondary, style = Type.small,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = Space.s20, bottom = Space.s16),
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = Space.s20),
         )
+        FeedbackButton()
     }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Space.s24).padding(top = Space.s32, bottom = Space.s20)) {
             Brand()

@@ -25,7 +25,7 @@ Git игнорирует планы `*.tfplan`, состояние, локаль
 
 ## Создание VPS
 
-1. В локальном `terraform.tfvars` задайте `work_ipv4 = "192.0.2.1"`, заменив пример публичным IPv4 сервера `work` из панели Timeweb Cloud. Маску `/32` добавляет Terraform. Порт 22 будет доступен только с этого адреса. По [конфигурации staging](staging.tf) порт TCP/443 доступен для HTTPS со всех IPv4. [Подключение CI](ci.tf) добавляет UDP/51820 для WireGuard. TCP/80 закрыт. Нужен доступ к существующей зоне `fitlix.ru` в Timeweb Cloud.
+1. В локальном `terraform.tfvars` задайте `work_ipv4 = "192.0.2.1"`, заменив пример публичным IPv4 сервера `work` из панели Timeweb Cloud. Маску `/32` добавляет Terraform. Порт 22 будет доступен только с этого адреса. По [конфигурации staging](staging.tf) порт TCP/443 доступен для HTTPS со всех IPv4. [Подключение CI](ci.tf) добавляет UDP/51820 для WireGuard. [Правило для production](production.tf) открывает TCP/80 для перенаправления на HTTPS. Нужен доступ к существующей зоне `fitlix.ru` в Timeweb Cloud.
 2. Проверьте, что `~/.ssh/id_ed25519.pub` соответствует ключу `fitlix-admin` и закрытый ключ доступен через SSH-агент. В переменную окружения `TWC_TOKEN` передайте [токен Timeweb Cloud](https://timeweb.cloud/my/api-keys). Пример для локального файла `~/token` с правами `0600` приведён ниже.
 3. Проверьте стоимость Cloud-30 и публичного IPv4 в [калькуляторе Timeweb Cloud](https://timeweb.cloud/prices). Конфигурация проверяет ID и цену тарифа сервера. Адрес оплачивается отдельно с момента выделения, даже если для сервера не нашлось свободного узла.
 
@@ -48,7 +48,7 @@ ssh-add -T ~/.ssh/id_ed25519.pub
 terraform plan -out=fitlix.tfplan
 ```
 
-Для первого запуска ожидаются восемь новых ресурсов — VPS на Ubuntu 26.04 LTS, IPv4 в той же зоне `spb-3`, файрвол с политикой `DROP`, входящие правила TCP/22, TCP/443 и UDP/51820 и две A-записи для `staging.fitlix.ru` и `mailpit-staging.fitlix.ru`. Для подключения Mailpit к существующему staging ожидается только создание `twc_dns_rr.staging_mailpit`. Корневую запись `fitlix.ru` оставьте без изменений. Убедитесь, что план сохраняет существующие ресурсы. Применяйте только проверенный план.
+Для первого запуска ожидаются девять новых ресурсов — VPS на Ubuntu 26.04 LTS, IPv4 в той же зоне `spb-3`, файрвол с политикой `DROP`, входящие правила TCP/22, TCP/80, TCP/443 и UDP/51820 и две A-записи для `staging.fitlix.ru` и `mailpit-staging.fitlix.ru`. Для добавления HTTP к готовому стенду ожидается только создание `twc_firewall_rule.http`. Существующую [корневую запись](#dns-для-production) обновляем отдельно. Убедитесь, что план сохраняет существующие ресурсы. Применяйте только проверенный план.
 
 ```bash
 terraform apply fitlix.tfplan
@@ -59,6 +59,26 @@ terraform output -raw public_ipv4
 После записи состояния сделайте [резервную копию](#резервная-копия), в том числе при частичном выполнении. Если применение прервалось, сопоставьте `terraform state list` с ресурсами в облаке. Перед повтором сформируйте новый план. Не создавайте дубликат сервера или адреса.
 
 Если при привязке файрвола Timeweb вернул `409 Resource server ... is busy`, дождитесь состояния `on` у сервера. Сверьте ID группы `fitlix-vps` в панели и в `terraform state show twc_firewall.fitlix`. Если Terraform пометил группу как `tainted`, но она создана с политикой `DROP`, пуста и ни к чему не привязана, выполните `terraform untaint twc_firewall.fitlix`. Сохраните копию состояния и проверьте новый план. Ожидаются привязка группы к VPS и создание правила SSH. До применения правила файрвол не ограничивает входящие соединения.
+
+## DNS для production
+
+Сверьте IP из `terraform output -raw public_ipv4` с адресом сервера `fitlix`. В [редакторе DNS Timeweb Cloud](https://timeweb.cloud/docs/domains/dns-records-management) обновите существующую A-запись корня `fitlix.ru` при смене адреса VPS. Не добавляйте второй адрес. На этом домене `www.fitlix.ru` следует за корневой записью. Для обоих имён ожидается единственный IPv4 VPS без AAAA. Сохраните почтовые записи и поддомены других стендов.
+
+В текущем состоянии Terraform учитывает поддомены staging. Для существующей A-записи корня команда `terraform import` с [провайдером 1.8.9](https://github.com/timeweb-cloud/terraform-provider-timeweb-cloud/blob/v1.8.9/docs/resources/dns_rr.md#import) завершилась с ошибкой `required parameter not present: zone_id`. Поэтому после смены адреса проверяйте оба имени отдельно, даже если план пуст.
+
+```bash
+terraform output -raw public_ipv4 && echo
+for ns in $(dig +short NS fitlix.ru); do
+  echo "$ns"
+  for host in fitlix.ru www.fitlix.ru; do
+    dig +norecurse +noall +answer @"$ns" "$host" A
+    dig +norecurse +noall +answer @"$ns" "$host" AAAA
+  done
+done
+getent ahostsv4 fitlix.ru www.fitlix.ru
+```
+
+Дождитесь совпадения ответов и проверьте [публичный маршрут Caddy](../README.md#домен-и-https). При расхождении сравните серийные номера зоны командой `dig +short @"$ns" fitlix.ru SOA` и оставшееся время кеширования у резолвера.
 
 ## DNS для staging
 

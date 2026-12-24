@@ -4,10 +4,10 @@
 
 ## Установка на телефон
 
-Подписанная сборка обращается к `https://fitlix.ru`. Пока сервер не запущен, проверьте установку и открытие приветственного экрана. Для входа и проверки дневника установите рядом [debug-сборку с локальным API по USB](#вход-через-локальный-go-api). У каждой сборки свои данные и сессия.
+Подписанная сборка обращается к [fitlix.ru](https://fitlix.ru/). Чтобы открыть свой дневник, войдите с той же почтой, что и в браузере. Для разработки можно установить рядом [debug-сборку с локальным API по USB](#вход-через-локальный-go-api). У каждой сборки свои данные и сессия.
 
-1. Получите у разработчика `fitlix-0.1.0-1.apk` и `fitlix-0.1.0-1.apk.sha256`. После публикации v0.1.0 APK будет доступен в [GitHub Releases](https://github.com/opusdvs/fitlix/releases). Для установки готового файла Android Studio не нужна.
-2. Откройте на компьютере каталог с обоими файлами и проверьте контрольную сумму. В Linux выполните `sha256sum -c fitlix-0.1.0-1.apk.sha256` и убедитесь, что рядом с именем APK появилось `OK`. В PowerShell сравните результат `(Get-FileHash .\fitlix-0.1.0-1.apk -Algorithm SHA256).Hash` с 64 символами в начале файла `.sha256` без учёта регистра. При расхождении заново получите APK из доверенного источника.
+1. Скачайте [подписанный APK](https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk) и [файл с контрольной суммой](https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk.sha256) из [релиза v0.1.0](https://github.com/opusdvs/fitlix/releases/tag/v0.1.0). Для установки готового файла Android Studio не нужна.
+2. Откройте на компьютере каталог с обоими файлами и проверьте контрольную сумму. В Linux выполните `sha256sum -c fitlix-0.1.0-3.apk.sha256` и убедитесь, что рядом с именем APK появилось `OK`. В PowerShell сравните результат `(Get-FileHash .\fitlix-0.1.0-3.apk -Algorithm SHA256).Hash` с 64 символами в начале файла `.sha256` без учёта регистра. При расхождении заново получите APK из доверенного источника.
 3. Скопируйте APK на телефон, например по USB в папку «Загрузки». Откройте его через файловый менеджер. Если Android запросит разрешение, нажмите «Настройки», разрешите [установку из этого источника](https://support.google.com/android/answer/9457058?hl=ru) для выбранного приложения и вернитесь к установке.
 4. Нажмите «Установить», затем «Открыть». На экране Fitlix должна появиться кнопка «Войти или зарегистрироваться». Для этой проверки код из письма не нужен.
 5. Если вы выдавали разрешение, найдите в настройках Android «Установка неизвестных приложений», выберите тот же файловый менеджер и отключите разрешение.
@@ -169,8 +169,8 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 ```bash
 ./tools/sign-release.sh
 cd app/build/outputs/signed
-sha256sum -c fitlix-0.1.0-1.apk.sha256
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fitlix-0.1.0-1.apk
+sha256sum -c fitlix-0.1.0-3.apk.sha256
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs fitlix-0.1.0-3.apk
 ```
 
 Ожидается `Verifies` и один подписант. Отпечаток SHA-256 сертификата Fitlix в строке `Signer #1 certificate SHA-256 digest` одинаков для всех выпусков.
@@ -183,7 +183,7 @@ sha256sum -c fitlix-0.1.0-1.apk.sha256
 
 ```bash
 adb devices
-adb install -r fitlix-0.1.0-1.apk
+adb install -r fitlix-0.1.0-3.apk
 adb shell am start -n ru.fitlix.app/ru.fitlix.app.MainActivity
 ```
 

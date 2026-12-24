@@ -84,16 +84,16 @@ class Release:
             link.replace(self.static / "current")
 
     def request(self, path):
-        args = ["curl", "-q", "-fsS", "--max-time", "12", "--retry", "2", "--config", "-"]
+        args = ["curl", "-q", "-fsS", "--noproxy", "*", "--max-time", "12", "--retry", "2", "--config", "-"]
+        host = "fitlix.ru"
         config = ""
         if self.target == "staging":
+            host = "staging.fitlix.ru"
             password = Path("proxy-password").read_text().strip()
             if not re.fullmatch("[0-9a-f]{40}", password):
                 raise ValueError("Invalid proxy configuration")
             config = f'user = "staging:{password}"\n'
-            args += ["--resolve", "staging.fitlix.ru:443:127.0.0.1", "https://staging.fitlix.ru" + path]
-        else:
-            args += ["-H", "Host: production.localhost", "http://127.0.0.1:8080" + path]
+        args += ["--resolve", f"{host}:443:127.0.0.1", f"https://{host}{path}"]
         return run(*args, data=config, capture=True)
 
     def check(self):

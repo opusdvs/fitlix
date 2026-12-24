@@ -36,7 +36,12 @@ FITLIX_GATEWAYS=$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}'
 "${stack[@]}" up -d --wait --wait-timeout 120 postgres
 bash setup-db.sh "$project"
 "${stack[@]}" run --rm --no-deps -T migrate up
-"${stack[@]}" run --rm --no-deps -T migrate status | grep -q '^applied 00001_'
+"${stack[@]}" run --rm --no-deps -T migrate status > migrations.status
+grep -q '^applied 00001_' migrations.status
+if grep -v '^applied ' migrations.status; then
+  echo 'Не все миграции применены.' >&2
+  exit 1
+fi
 "${stack[@]}" up -d --wait --wait-timeout 120
 "${stack[@]}" cp web:/app/.next/static/. ./static/current/
 address=$("${stack[@]}" port caddy 80)

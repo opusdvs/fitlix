@@ -53,6 +53,14 @@ export default function Home() {
           Войти или зарегистрироваться
         </ButtonLink>
         <p>Бесплатно. Для входа нужна только почта.</p>
+        <ButtonLink
+          href="https://github.com/opusdvs/fitlix/releases/download/v0.1.0/fitlix-0.1.0-3.apk"
+          prefetch={false}
+          variant="secondary"
+        >
+          Скачать APK для Android
+        </ButtonLink>
+        <p>Версия 0.1.0 · Android 8.0 и новее</p>
       </div>
     </PublicPage>
   );
