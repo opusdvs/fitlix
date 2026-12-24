@@ -586,6 +586,9 @@ docker compose cp web:/app/src/shared/api/schema.d.ts web/src/shared/api/schema.
 
 ## Документация
 
+- [История изменений](CHANGELOG.md) — что нового в каждой версии Fitlix и где скачать APK.
+- [Дорожная карта v0.2.0](docs/roadmap/v0.2.0.md) — запись тренировок, таймер отдыха, календарь, личные рекорды и интерфейс.
+- [Дорожная карта v0.3.0](docs/roadmap/v0.3.0.md) — шаблоны, расписание, напоминания, графики, замеры, офлайн-режим и суперсеты.
 - [Дорожная карта v0.1.0](docs/roadmap/v0.1.0.md) — сценарии, этапы разработки и критерии приёмки.
 - Проекты для v0.1.0 — [политика конфиденциальности](docs/legal/privacy-policy.md) и [пользовательское соглашение](docs/legal/user-agreement.md). [Что проверить перед публикацией](docs/legal/sources.md).
 - [Staging и production на VPS](deploy/README.md) — установка Docker, запуск стендов, настройка общего Caddy, проверка HTTPS и изоляции.
