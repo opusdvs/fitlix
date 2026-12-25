@@ -47,7 +47,14 @@ export function planTests() {
     }
 
     await checkIcons(page.getByRole("list", { name: "Упражнения" }));
+    const saved = page.waitForResponse("**/api/v1/workouts/plans");
     await page.getByRole("button", { name: "Сохранить план" }).click();
+    const response = await saved;
+    const { id, version, exercises } = await response.json();
+    const headers = {
+      Origin: new URL(response.url()).origin,
+      "X-CSRF-Token": response.request().headers()["x-csrf-token"],
+    };
     const planPath = "**/api/v1/workouts/*/plan";
     await page.route(planPath, (route) => route.fulfill({ status: 503 }));
     await page.getByRole("button", { name: /Техника/ }).click();
@@ -69,6 +76,16 @@ export function planTests() {
     const preview = await run.innerHTML();
     await page.clock.runFor(400);
     expect(await run.innerHTML()).toBe(preview);
+
+    // The following catalog tests use the same account.
+    const plan = await page.request.delete(`/api/v1/workouts/${id}/plan?version=${version}`, {
+      headers,
+    });
+    expect(plan.status()).toBe(204);
+    const archive = await page.request.put(`/api/v1/exercises/${exercises[2].exerciseId}/archive`, {
+      headers,
+    });
+    expect(archive.status()).toBe(204);
   });
 
   for (const width of [390, 1280]) {
