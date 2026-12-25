@@ -140,6 +140,38 @@ class CalendarTest {
         assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
     }
 
+    @Test fun theCalendarFollowsTodayAtMidnightUnlessAnotherDayIsSelected() = withCalendar { _, api ->
+        val calendar = CalendarController(api, this) { fail() }
+        val previous = LocalDate.now().withDayOfMonth(10)
+        calendar.select(previous)
+        calendar.dayChanged(previous, previous.plusDays(1))
+        assertEquals(previous.plusDays(1), calendar.selected)
+        calendar.select(previous.minusDays(1))
+        calendar.dayChanged(previous.plusDays(1), previous.plusDays(2))
+        assertEquals(previous.minusDays(1), calendar.selected)
+    }
+
+    @Test fun newPlanWhoseDateHasPassedKeepsInputUntilAnotherDateIsSelected() = withCalendar { server, api ->
+        val today = LocalDate.now()
+        val calendar = CalendarController(api, this) { fail() }
+        server.enqueue(MockResponse().setBody("""{"month":"${YearMonth.from(today)}","plannedCount":0,"completedCount":0,"days":[]}"""))
+        calendar.open(today)
+        calendar.state.first { it.month != null }
+        calendar.create()
+        calendar.edit { copy(date = today.minusDays(1).toString(), name = "Пробежка") }
+        calendar.dayChanged(today, today.plusDays(1))
+        assertEquals(today, calendar.selected)
+        assertTrue(calendar.state.value.needsNewDate(today))
+        calendar.save()
+        assertFalse(calendar.state.value.saving)
+        calendar.movePlan()
+        assertEquals(today, calendar.state.value.moveTarget)
+        calendar.confirmMove()
+        assertFalse(calendar.state.value.needsNewDate(today))
+        assertEquals("Пробежка", calendar.state.value.form?.draft?.name)
+        assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
+    }
+
     @Test fun failedCreationKeepsInputAndRetriesSameRequestOnlyOnce() = withCalendar { server, api ->
         val calendar = CalendarController(api, this) { fail() }
         val date = LocalDate.now().plusDays(2)
@@ -154,6 +186,7 @@ class CalendarTest {
         calendar.save()
         calendar.save()
         val failed = calendar.state.first { it.error != null }
+        assertFalse(failed.needsNewDate(date.plusDays(1)))
         assertEquals("План", failed.form?.draft?.name)
         val first = server.takeRequest()
         assertEquals("POST /api/v1/workouts/plans HTTP/1.1", first.requestLine)

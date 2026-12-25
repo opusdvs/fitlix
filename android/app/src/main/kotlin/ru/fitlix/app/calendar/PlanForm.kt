@@ -36,7 +36,10 @@ internal data class PlanForm(
     val original: WorkoutPlan? = null,
     val requestId: String = UUID.randomUUID().toString(),
 ) {
-    fun earliestDate(): LocalDate = if (original == null) LocalDate.now() else LocalDate.now().plusDays(1)
+    fun earliestDate(today: LocalDate = LocalDate.now()): LocalDate = if (original == null) today else today.plusDays(1)
+
+    fun canMoveTo(target: LocalDate, today: LocalDate = LocalDate.now()) =
+        target >= earliestDate(today) && target.toString() != draft.date
 
     fun body(offset: Int) = buildJsonObject {
         if (original == null) put("requestId", requestId) else put("version", original.version)

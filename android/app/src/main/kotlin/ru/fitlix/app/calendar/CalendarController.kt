@@ -26,8 +26,13 @@ internal data class CalendarState(
     val conflict: Boolean = false,
     val missing: Boolean = false,
     val error: String? = null,
+    val creationUnconfirmed: Boolean = false,
 ) {
     val locked get() = saving || conflict || missing
+
+    // A retry can recover a plan saved before midnight under the same request ID.
+    fun needsNewDate(today: LocalDate) = form != null && form.original == null &&
+        !creationUnconfirmed && LocalDate.parse(form.draft.date) < today
 }
 
 internal class CalendarController(
@@ -54,6 +59,10 @@ internal class CalendarController(
         if (YearMonth.from(date) != YearMonth.from(selected)) return open(date)
         preferredDay = date.dayOfMonth
         ui = ui.copy(selected = date)
+    }
+
+    fun dayChanged(previous: LocalDate, today: LocalDate) {
+        if (selected == previous && !editing && ui.entry == null) select(today)
     }
 
     fun stepMonth(delta: Int) {
@@ -156,7 +165,7 @@ internal class CalendarController(
     fun confirmMove() {
         val form = ui.form ?: return
         val target = ui.moveTarget ?: return
-        if (ui.locked || target < form.earliestDate() || target.toString() == form.draft.date) return
+        if (ui.locked || !form.canMoveTo(target)) return
         ui = ui.copy(moveTarget = null)
         edit { copy(date = target.toString()) }
         if (form.original != null) save()
@@ -164,14 +173,15 @@ internal class CalendarController(
 
     fun edit(change: Draft.() -> Draft) {
         val form = ui.form ?: return
-        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null, deleting = false)
+        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null,
+            deleting = false, creationUnconfirmed = false)
     }
 
     fun add(item: Exercise) = edit { add(item) }
 
     fun save() {
         val form = ui.form ?: return
-        if (!form.draft.validDetails || !form.draft.validResults) return
+        if (!form.draft.validDetails || !form.draft.validResults || ui.needsNewDate(LocalDate.now())) return
         submit(deleting = false) {
             service.savePlan(form, OffsetDateTime.now().offset.totalSeconds / 60).date
         }
@@ -208,7 +218,9 @@ internal class CalendarController(
                 else "План изменён на другом устройстве. При загрузке новой версии ваши правки будут потеряны."
             else -> fallback
         }
-        ui = ui.copy(saving = false, conflict = ui.conflict || status == 409, missing = status == 404, error = message)
+        val creating = ui.form != null && ui.form?.original == null
+        ui = ui.copy(saving = false, conflict = ui.conflict || status == 409, missing = status == 404,
+            error = message, creationUnconfirmed = creating && (status == null || status >= 500))
     }
 
     private fun handleAuth(e: IOException) {

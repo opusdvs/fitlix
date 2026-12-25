@@ -261,7 +261,7 @@ func (d Details) ValidatePlanEdit(originalDate string, now time.Time, offsetMinu
 	return nil
 }
 
-func (d Details) validatePlanDetails(now time.Time, offsetMinutes int) (string, error) {
+func (d Details) validatePlanDetails(now time.Time, offsetMinutes int) (today string, err error) {
 	local, err := localTime(now, offsetMinutes)
 	if err != nil {
 		return "", err

@@ -1,5 +1,9 @@
 package ru.fitlix.app.calendar
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -7,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -22,14 +27,38 @@ import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
+private fun calendarToday(calendar: CalendarController): LocalDate {
+    val context = LocalContext.current
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    DisposableEffect(context, calendar) {
+        val filter = IntentFilter(Intent.ACTION_DATE_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val current = LocalDate.now()
+                if (current != today) {
+                    calendar.dayChanged(today, current)
+                    today = current
+                }
+            }
+        }
+        context.registerReceiver(receiver, filter)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return today
+}
+
+@Composable
 internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val calendar = diary.calendar
     val ui by calendar.state.collectAsStateWithLifecycle()
     val account by diary.state.collectAsStateWithLifecycle()
-    val today = LocalDate.now()
+    val today = calendarToday(calendar)
     val enabled = !account.loading
     when {
-        ui.form != null -> PlanEditor(diary, ui, checkNotNull(ui.form))
+        ui.form != null -> PlanEditor(diary, ui, checkNotNull(ui.form), today)
         else -> DiaryPage(navigationBar = true, bottom = { DiaryNavigation(diary, future = ui.selected > today) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DiaryHeader(profile, initial, enabled)

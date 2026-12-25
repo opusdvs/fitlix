@@ -2761,10 +2761,14 @@ test("returning to a confirmed workout clears a lost response after navigation",
   await expect(active).toBeVisible();
   await nav.getByRole("link", { name: "Календарь" }).click();
   await expect(nav.getByRole("link", { name: "Продолжить" })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Запланировать тренировку" })).toBeVisible();
+  await main.getByRole("button", { name: /19 февраля 2024/ }).click();
   await page.route("**/api/v1/workouts", (route) => route.abort(), { times: 1 });
-  await page.getByRole("main").getByRole("button", { name: "Начать тренировку" }).click();
-  const error = page.getByRole("main").getByRole("alert");
-  await expect(error).toContainText("Не удалось начать тренировку");
+  await main.getByRole("button", { name: "Добавить за 19 февраля" }).click();
+  const error = main.getByRole("alert");
+  await expect(error).toContainText("Не удалось добавить тренировку за");
   await page.goBack();
   await expect(active).toBeVisible();
   await expect(error).toHaveCount(0);
