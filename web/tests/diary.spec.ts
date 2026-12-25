@@ -2398,6 +2398,134 @@ test("calendar ignores late months and retries without reporting an empty month"
   await expect(selected).toHaveAccessibleName(/21 декабря.*нет тренировок/);
 });
 
+test.describe("touch calendar", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 640 } });
+
+  async function openTouchCalendar(page: Page) {
+    await page.clock.setFixedTime(new Date("2027-01-24T12:00:00Z"));
+    await page.goto("/app/calendar");
+    const screen = await page.context().newCDPSession(page);
+    const selected = page.getByRole("button", { pressed: true });
+
+    async function swipeFrom(date: RegExp, dx: number, dy = 0) {
+      const box = (await page.getByRole("button", { name: date }).boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      // Separate movement and release so Chromium doesn't discard the next tap as a fling stop.
+      const now = Date.now() / 1000;
+      await screen.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+        timestamp: now - 0.3,
+      });
+      await screen.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + dx, y: y + dy }],
+        timestamp: now - 0.1,
+      });
+      await screen.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+        timestamp: now,
+      });
+    }
+
+    return { selected, swipeFrom };
+  }
+
+  test("swipes move one month and remember the chosen day across February", async ({ page }) => {
+    const { selected, swipeFrom } = await openTouchCalendar(page);
+    await page.getByRole("button", { name: /31 января 2027/ }).tap();
+    await expect(selected).toHaveAccessibleName(/31 января 2027/);
+    await swipeFrom(/16 января 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027/);
+    await swipeFrom(/13 февраля 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/31 марта 2027/);
+    await swipeFrom(/, 9 марта 2027/, 150);
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027/);
+    await page.getByRole("button", { name: /24 февраля 2027/ }).tap();
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await swipeFrom(/13 февраля 2027/, -55, -130);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await swipeFrom(/13 февраля 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/24 марта 2027/);
+    await page.getByRole("button", { name: "Сегодня", exact: true }).tap();
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+  });
+
+  test("a click from a swipe or scroll is ignored but the next tap selects the day", async ({
+    page,
+  }) => {
+    const { selected, swipeFrom } = await openTouchCalendar(page);
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    await swipeFrom(/16 января 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+
+    // Chromium normally omits the compatibility click after a drag. Send it explicitly.
+    const releasedOver = page.getByRole("button", { name: /17 февраля 2027/ });
+    await releasedOver.dispatchEvent("click", { detail: 1 });
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await releasedOver.tap();
+    await expect(selected).toHaveAccessibleName(/17 февраля 2027/);
+
+    await swipeFrom(/13 февраля 2027/, -55, -130);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const day = page.getByRole("button", { name: /13 февраля 2027/ });
+    await day.dispatchEvent("click", { detail: 1 });
+    await expect(selected).toHaveAccessibleName(/17 февраля 2027/);
+    await day.tap();
+    await expect(selected).toHaveAccessibleName(/13 февраля 2027/);
+  });
+
+  test("arrows and swipes keep the chosen day and reload its plans", async ({ page }) => {
+    const plans = [{ ...emptyPlan, name: "Кардио" }];
+    await page.route(calendarURL, (route) => {
+      const month = new URL(route.request().url()).searchParams.get("month");
+      const workouts = month === "2027-02" ? plans : [];
+      const counts = { completedCount: 0, plannedCount: workouts.length };
+      const days = workouts.length ? [{ date: "2027-02-28", ...counts, workouts }] : [];
+      return route.fulfill({ json: { month, ...counts, days } });
+    });
+    const { selected, swipeFrom } = await openTouchCalendar(page);
+    const total = page.getByRole("status").filter({ hasText: "За месяц" });
+    const cardio = page.getByRole("button", { name: /Кардио/ });
+    const strength = page.getByRole("button", { name: /Силовая/ });
+
+    await page.getByRole("button", { name: /31 января 2027/ }).tap();
+    await page.getByRole("button", { name: "Следующий месяц" }).tap();
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027.*1 план/);
+    await expect(total).toContainText("1 план");
+    await expect(cardio).toBeVisible();
+
+    await swipeFrom(/13 февраля 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/31 марта 2027.*нет тренировок/);
+    await expect(total).toContainText("Нет тренировок");
+    await expect(cardio).toHaveCount(0);
+
+    plans.push({ ...emptyPlan, id: "3", name: "Силовая" });
+    await swipeFrom(/, 9 марта 2027/, 150);
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027.*2 плана/);
+    await expect(total).toContainText("2 плана");
+    await expect(cardio).toBeVisible();
+    await expect(strength).toBeVisible();
+
+    await page.getByRole("button", { name: "Предыдущий месяц" }).tap();
+    await expect(selected).toHaveAccessibleName(/31 января 2027.*нет тренировок/);
+    await expect(total).toContainText("Нет тренировок");
+    await expect(cardio).toHaveCount(0);
+    await expect(strength).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Сегодня", exact: true }).tap();
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    await swipeFrom(/16 января 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027.*нет тренировок/);
+    await expect(total).toContainText("2 плана");
+    await expect(cardio).toHaveCount(0);
+    await expect(strength).toHaveCount(0);
+  });
+});
+
 test("month navigation remembers the chosen day until another date is picked", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.clock.setFixedTime(new Date("2026-01-31T12:00:00Z"));

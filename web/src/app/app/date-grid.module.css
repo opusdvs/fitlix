@@ -69,6 +69,12 @@
   row-gap: var(--space-4);
 }
 
+@media (width < 1024px) {
+  .month .days {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
 .days span {
   font: var(--font-caption);
   letter-spacing: var(--tracking-caption);

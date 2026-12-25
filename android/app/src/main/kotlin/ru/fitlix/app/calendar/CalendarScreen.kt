@@ -5,12 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
@@ -22,6 +28,7 @@ import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
@@ -110,26 +117,28 @@ private fun MonthGrid(
                 Modifier.weight(1f), textAlign = TextAlign.Center, style = T.section)
             MonthArrow(1, enabled && month != YearMonth.of(9999, 12), calendar)
         }
-        Row {
-            listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
-                Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption, color = C.secondary)
-            }
-        }
-        for (week in 0 until start + month.lengthOfMonth() step 7) {
+        Column(Modifier.swipeMonths(calendar, enabled), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row {
-                repeat(7) { col ->
-                    val n = week + col - start + 1
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (n in 1..month.lengthOfMonth()) {
-                            val date = month.atDay(n)
-                            val info = days[date.toString()]
-                            val counts = info?.let { ", " + calendarTotal(it.completedCount, it.plannedCount) }.orEmpty()
-                            FitlixDayCell(
-                                n, date.toString().displayDate("d MMMM yyyy") + counts, { calendar.select(date) },
-                                selected = date == selected, today = date == today, future = date > today,
-                                marked = (info?.completedCount ?: 0) > 0, planned = (info?.plannedCount ?: 0) > 0,
-                                enabled = enabled,
-                            )
+                listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
+                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption, color = C.secondary)
+                }
+            }
+            for (week in 0 until start + month.lengthOfMonth() step 7) {
+                Row {
+                    repeat(7) { col ->
+                        val n = week + col - start + 1
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            if (n in 1..month.lengthOfMonth()) {
+                                val date = month.atDay(n)
+                                val info = days[date.toString()]
+                                val counts = info?.let { ", " + calendarTotal(it.completedCount, it.plannedCount) }.orEmpty()
+                                FitlixDayCell(
+                                    n, date.toString().displayDate("d MMMM yyyy") + counts, { calendar.select(date) },
+                                    selected = date == selected, today = date == today, future = date > today,
+                                    marked = (info?.completedCount ?: 0) > 0, planned = (info?.plannedCount ?: 0) > 0,
+                                    enabled = enabled,
+                                )
+                            }
                         }
                     }
                 }
@@ -139,6 +148,29 @@ private fun MonthGrid(
             Text("За месяц", Modifier.weight(1f), color = C.secondary, style = T.small)
             Text(calendarTotal(data.completedCount, data.plannedCount).ifEmpty { "Нет тренировок" },
                 style = T.label, color = C.ink)
+        }
+    }
+}
+
+private fun Modifier.swipeMonths(calendar: CalendarController, enabled: Boolean): Modifier {
+    if (!enabled) return this
+    return pointerInput(calendar) {
+        val minDistance = 44.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // Leave taps to the date cell and vertical drags to the page.
+            val start = awaitTouchSlopOrCancellation(down.id) { change, delta ->
+                if (abs(delta.x) > abs(delta.y)) change.consume()
+            } ?: return@awaitEachGesture
+            var delta = start.position - down.position
+            val completed = drag(start.id) { change ->
+                delta += change.positionChange()
+                // A vertical scroll can begin with a small sideways movement.
+                if (abs(delta.x) > abs(delta.y)) change.consume()
+            }
+            if (completed && abs(delta.x) >= minDistance && abs(delta.x) > abs(delta.y)) {
+                calendar.stepMonth(if (delta.x < 0) 1 else -1)
+            }
         }
     }
 }

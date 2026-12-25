@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { useCalendar, useCalendarRevision } from "../../features/calendar/calendar";
 import { calendarTotal, dayRecords, type Counts } from "../../features/calendar/labels";
 import { useWorkoutCalendar } from "../../features/calendar/use-workout-calendar";
@@ -36,6 +36,46 @@ const dayOffsets: Record<string, number> = {
   ArrowDown: 7,
 };
 
+function useMonthSwipe(move?: (offset: -1 | 1) => void) {
+  const start = useRef<{ id: number; x: number; y: number } | null>(null);
+  const suppressClick = useRef(false);
+  if (!move) return;
+
+  return {
+    onPointerDown(event: PointerEvent) {
+      suppressClick.current = false;
+      start.current =
+        event.pointerType === "touch" &&
+        event.isPrimary &&
+        window.matchMedia("(width < 1024px)").matches
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+          : null;
+    },
+    onPointerCancel(event: PointerEvent) {
+      // The browser takes over vertical scrolling before pointerup.
+      if (start.current?.id !== event.pointerId) return;
+      suppressClick.current = true;
+      start.current = null;
+    },
+    onPointerUp(event: PointerEvent) {
+      const from = start.current;
+      start.current = null;
+      if (!from || event.pointerId !== from.id) return;
+      const dx = event.clientX - from.x;
+      const dy = event.clientY - from.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 44) return;
+      suppressClick.current = true;
+      if (Math.abs(dx) <= Math.abs(dy)) return;
+      move(dx < 0 ? 1 : -1);
+    },
+    onClickCapture(event: MouseEvent) {
+      if (!suppressClick.current || !event.detail) return;
+      suppressClick.current = false;
+      event.stopPropagation();
+    },
+  };
+}
+
 function Days({
   days,
   today,
@@ -44,10 +84,11 @@ function Days({
 }: {
   days: Date[];
   today: Date;
-  selection?: { selected: Date; select: (date: Date) => void };
+  selection?: { selected: Date; select: (date: Date) => void; move: (offset: -1 | 1) => void };
   records?: ReadonlyMap<string, Counts>;
 }) {
   const grid = useRef<HTMLDivElement>(null);
+  const swipe = useMonthSwipe(selection?.move);
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const offset = dayOffsets[event.key];
@@ -57,7 +98,7 @@ function Days({
   }
 
   return (
-    <div className={styles.days} ref={grid}>
+    <div className={styles.days} ref={grid} {...swipe}>
       {weekdays.map((name) => (
         <span key={name} aria-hidden="true">
           {name}
