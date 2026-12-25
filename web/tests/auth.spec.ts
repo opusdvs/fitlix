@@ -57,7 +57,9 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
-test("the diary stays signed in after restarting Chromium", async ({ playwright }, testInfo) => {
+test("the site redirects straight to the diary after restarting Chromium", async ({
+  playwright,
+}, testInfo) => {
   const profile = testInfo.outputPath("profile");
   const launch = () => playwright.chromium.launchPersistentContext(profile, testOptions);
   let context = await launch();
@@ -67,7 +69,13 @@ test("the diary stays signed in after restarting Chromium", async ({ playwright 
 
     context = await launch();
     const page = await context.newPage();
-    await page.goto("/app");
+    const root = page.waitForResponse("/");
+    await page.goto("/");
+    const response = await root;
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe("/app");
+    expect(response.headers()["cache-control"]).toContain("no-store");
+    await expect(page).toHaveURL("/app");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Мой дневник");
   } finally {
     await context.close();
@@ -188,7 +196,10 @@ test("failed resends preserve the code and respect the server retry interval", a
   await expect(page).toHaveURL("/app");
 });
 
-test("reject an unknown session on every diary page", async ({ page, context }) => {
+test("an unknown session keeps the site public and the diary protected", async ({
+  page,
+  context,
+}) => {
   await context.addCookies([
     {
       name: "__Host-fitlix_session",
@@ -198,6 +209,10 @@ test("reject an unknown session on every diary page", async ({ page, context }) 
       httpOnly: true,
     },
   ]);
+  await page.goto("/");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "Войти или зарегистрироваться" })).toBeVisible();
+
   for (const path of [
     "/app",
     "/app/calendar",

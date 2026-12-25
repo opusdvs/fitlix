@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { authenticate, newAddress, testOptions } from "./auth";
+import { authenticate, checkPublicEntry, newAddress, testOptions } from "./auth";
 import { leavePendingWorkout, expectDraftOnDevice } from "./pending-workout";
 import { addExercise } from "./picker";
 
@@ -68,8 +68,14 @@ for (const width of [390, 1440]) {
     await page.goBack();
     await expect(page).toHaveURL("/login");
     await expect(page.getByText(email)).toHaveCount(0);
+
+    const reopened = await context.newPage();
+    await reopened.setViewportSize({ width, height: 844 });
+    await checkPublicEntry(reopened, email);
+
     await context.addCookies([cookie]);
     expect((await page.request.get(sessionPath)).status()).toBe(401);
+    await checkPublicEntry(reopened, email);
     await page.goto("/app/profile");
     await expect(page).toHaveURL("/login");
   });

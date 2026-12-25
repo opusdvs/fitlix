@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { operations } from "../src/shared/api/schema";
-import { newAddress, readCode, testAccount, testOptions } from "./auth";
+import { checkPublicEntry, newAddress, readCode, testAccount, testOptions } from "./auth";
 
 test.use(testOptions);
 
@@ -33,6 +33,35 @@ async function expectSecond(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await page.content()).not.toContain(first.email);
 }
+
+test("a private window opens the public site while the owner is signed in", async ({
+  browser,
+  page,
+}) => {
+  await page.context().addCookies(first.cookies);
+  await page.goto("/");
+  await expect(page).toHaveURL("/app");
+  const guest = await browser.newPage(testOptions);
+  try {
+    await checkPublicEntry(guest, first.email);
+  } finally {
+    await guest.close();
+  }
+});
+
+test("reopening the site after the session cookie expires shows only the public page", async ({
+  page,
+  context,
+}) => {
+  const [cookie] = first.cookies;
+  await context.addCookies([cookie]);
+  await page.goto("/");
+  await expect(page).toHaveURL("/app");
+  await page.close();
+
+  await context.addCookies([{ ...cookie, expires: 1 }]);
+  await checkPublicEntry(await context.newPage(), first.email);
+});
 
 test("parallel API and SSR requests never share profiles or CSRF tokens", async ({
   browser,

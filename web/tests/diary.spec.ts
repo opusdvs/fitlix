@@ -1928,7 +1928,6 @@ for (const width of [390, 1440]) {
     const nav = page.getByRole("navigation");
 
     await page.goto("/");
-    await link("Войти или зарегистрироваться").click();
     await expect(page).toHaveURL("/app");
     await link("Открыть календарь").click();
     await expect(nav.getByRole("link", { name: "Календарь" })).toHaveAttribute(
