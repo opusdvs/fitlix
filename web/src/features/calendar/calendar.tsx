@@ -8,7 +8,6 @@ type Calendar = {
   movedPlan: PlanMove | null;
   today: Date;
   selected: Date;
-  revision: number;
   refresh: () => void;
   select: (date: Date, plan?: PlanMove) => void;
   move: (offset: -1 | 1) => void;
@@ -16,6 +15,7 @@ type Calendar = {
 };
 
 type CalendarState = {
+  revision: number;
   month: Calendar | null;
   showDate: (date: Date) => void;
 };
@@ -26,12 +26,24 @@ export function useCalendar() {
   return useContext(CalendarContext)?.month ?? null;
 }
 
+export function useCalendarRevision() {
+  return useContext(CalendarContext)?.revision ?? 0;
+}
+
 // A recording can return to the plan's date before the calendar knows today's date.
 export function useShowCalendarDate() {
   return useContext(CalendarContext)?.showDate;
 }
 
-export function CalendarProvider({ today, children }: { today: Date | null; children: ReactNode }) {
+export function CalendarProvider({
+  today,
+  active = true,
+  children,
+}: {
+  today: Date | null;
+  active?: boolean;
+  children: ReactNode;
+}) {
   const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<CalendarSelection | null>(null);
   const [movedPlan, setMovedPlan] = useState<PlanMove | null>(null);
@@ -42,6 +54,12 @@ export function CalendarProvider({ today, children }: { today: Date | null; chil
   const selected = selection && selectedDate(selection);
   const day = today?.toDateString();
   const [previousDay, setPreviousDay] = useState(day);
+
+  // Keep late save notifications across routes, but reopen the calendar on today.
+  if (!active && (selection || movedPlan)) {
+    setSelection(null);
+    setMovedPlan(null);
+  }
 
   // Compare the visible day at midnight. February can show today while remembering the 31st.
   if (previousDay !== day) {
@@ -57,7 +75,6 @@ export function CalendarProvider({ today, children }: { today: Date | null; chil
 
   const calendar: Calendar | null = today && {
     today,
-    revision,
     movedPlan,
     refresh,
     selected: selected ?? today,
@@ -71,5 +88,6 @@ export function CalendarProvider({ today, children }: { today: Date | null; chil
       setSelection(null);
     },
   };
-  return <CalendarContext value={{ month: calendar, showDate }}>{children}</CalendarContext>;
+  const month = active ? calendar : null;
+  return <CalendarContext value={{ month, showDate, revision }}>{children}</CalendarContext>;
 }

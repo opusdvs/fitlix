@@ -13,6 +13,8 @@ type Props = {
   filter: ExerciseFilter;
   csrfToken: string;
   counts?: ReadonlyMap<string, number>;
+  selecting?: boolean;
+  plan?: boolean;
   onConfirm: (item: Exercise) => void;
   onRemoveFromCatalog: (id: string) => void;
   onClose: () => void;
@@ -60,6 +62,8 @@ export function ExerciseDialog({
   filter,
   csrfToken,
   counts,
+  selecting,
+  plan,
   onConfirm,
   onRemoveFromCatalog,
   onClose,
@@ -221,9 +225,13 @@ export function ExerciseDialog({
               <Button onClick={() => confirm(existing)}>
                 {!counts
                   ? "Показать в каталоге"
-                  : counts.has(existing.id)
-                    ? "Добавить ещё раз"
-                    : "Добавить в тренировку"}
+                  : selecting
+                    ? "Выбрать упражнение"
+                    : counts.has(existing.id)
+                      ? "Добавить ещё раз"
+                      : plan
+                        ? "Добавить в план"
+                        : "Добавить в тренировку"}
               </Button>
             </>
           ) : (
@@ -238,7 +246,9 @@ export function ExerciseDialog({
                   : item
                     ? "Сохранить"
                     : counts
-                      ? "Создать и добавить"
+                      ? selecting
+                        ? "Создать и выбрать"
+                        : "Создать и добавить"
                       : "Создать"}
             </Button>
           )}

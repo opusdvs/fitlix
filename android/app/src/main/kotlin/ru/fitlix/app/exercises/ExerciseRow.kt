@@ -22,7 +22,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 @Composable
 internal fun ExerciseRow(
     item: Exercise, demo: Demo?, compact: Boolean, modifier: Modifier = Modifier,
-    workout: Boolean = false, completed: Boolean = false, count: Int? = null, show: () -> Unit,
+    workout: Boolean = false, completed: Boolean = false, count: Int? = null, picking: Boolean = false, show: () -> Unit,
 ) {
     val tagged = workout && (item.isCardio || item.isBodyweight)
     val size = when {
@@ -50,6 +50,7 @@ internal fun ExerciseRow(
                     else -> FitlixBadge("Кардио")
                 }
             }
+            if (picking && item.isCardio) Text("Кардио", style = T.small, color = C.secondary)
             if (count != null) Text("В тренировке ×$count", style = T.small, color = C.secondary)
             if (item.isPersonal) FitlixBadge("Личное")
             ExerciseGroup(item, showBodyweight = !workout)

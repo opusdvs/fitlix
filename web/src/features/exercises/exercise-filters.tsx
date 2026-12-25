@@ -45,11 +45,9 @@ export function useExerciseFilters() {
 
 export function ExerciseFilters({
   children,
-  plan = false,
   hidden = false,
 }: {
   children: ReactNode;
-  plan?: boolean;
   hidden?: boolean;
 }) {
   const personalId = useId();
@@ -58,7 +56,7 @@ export function ExerciseFilters({
   const { query, setQuery, filter, setFilter, search, reset, adding } = filters;
   const { personalOnly = false } = filter;
   return (
-    <div className={styles.catalog} data-plan={plan}>
+    <div className={styles.catalog}>
       <div className={styles.filters} inert={adding}>
         <TextField
           ref={search}

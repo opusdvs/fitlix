@@ -3,6 +3,7 @@ import type { components } from "../../shared/api/schema";
 import { changePlan, createPlan, readPlan, readPlanForMove } from "./plans";
 import { startFromRecord } from "./start-from-record";
 import { planDraft, planGoals } from "./plan-draft";
+import { exerciseMotion } from "../exercises/motion";
 
 const details = { date: "2096-04-05", name: "Утро", notes: "Спокойный темп" };
 const lift = {
@@ -25,8 +26,8 @@ const input = {
   utcOffsetMinutes: 180,
   exercises: [lift, run, repeat],
 } satisfies components["schemas"]["CreateWorkoutPlan"];
-const savedLift = { ...lift, name: "Подтягивания", isBodyweight: true };
-const savedRun = { ...run, name: "Бег", isBodyweight: false };
+const savedLift = { ...lift, name: "Подтягивания", isPersonal: false, isBodyweight: true };
+const savedRun = { ...run, name: "Бег", isPersonal: false, isBodyweight: false };
 const savedRepeat = { ...savedLift, ...repeat };
 const plan = {
   ...details,
@@ -38,6 +39,13 @@ const plan = {
 const signal = new AbortController().signal;
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("keeps a personal exercise static when a catalog exercise shares its name", () => {
+  const personal = { ...savedRepeat, exerciseId: "51", isPersonal: true };
+  const [shared, own] = planDraft({ ...plan, exercises: [savedLift, personal] });
+  expect(exerciseMotion(shared.exercise)).toBeDefined();
+  expect(exerciseMotion(own.exercise)).toBeUndefined();
+});
 
 it.each([201, 200])(
   "confirms a mixed plan with repeated exercises and optional goals on %i",
@@ -187,6 +195,7 @@ it.each([
   ["duplicate block id", [savedLift, savedLift]],
   ["empty name", [{ ...savedLift, name: " " }]],
   ["missing weight convention", [{ ...savedLift, isBodyweight: undefined }]],
+  ["missing catalog membership", [{ ...savedRun, isPersonal: undefined }]],
   ["invalid exercise id", [{ ...savedLift, exerciseId: 5 }]],
   ["invalid block id", [{ ...savedLift, id: "1" }]],
   ["both sets and cardio", [{ ...savedRun, sets: [] }]],

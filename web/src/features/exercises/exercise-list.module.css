@@ -86,6 +86,11 @@ button.row {
   border-radius: var(--radius-field);
 }
 
+.planIcon {
+  flex: none;
+  width: clamp(40px, 12vw, var(--space-56));
+}
+
 .icon svg,
 .stage svg {
   display: block;
@@ -111,7 +116,23 @@ button.row {
   gap: var(--space-16);
 }
 
+.heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.heading p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--font-label);
+}
+
 .dialog h2 {
+  flex: 1 1 min-content;
+  overflow-wrap: anywhere;
   margin: 0;
   font: var(--font-section);
   letter-spacing: var(--tracking-section);
@@ -177,15 +198,38 @@ button.row {
 }
 
 .list .action[aria-pressed] {
-  background: var(--color-bg-soft);
-  border-radius: var(--radius-field);
+  background: transparent;
+  border-radius: var(--radius-check);
 }
 
-.list .selected[aria-pressed] {
+.list li[data-selected] {
+  padding-inline: var(--space-8);
+  margin-inline: calc(-1 * var(--space-8));
+}
+
+.list li[data-selected="true"] {
+  border-radius: var(--radius-control);
+  background: var(--color-brand-tint);
+}
+
+.mark {
   flex: none;
-  min-height: 44px;
-  padding: 0;
-  background: transparent;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-check);
+  border: 1.5px solid var(--color-border-input);
+  background: var(--color-bg-surface);
+}
+
+[aria-pressed="true"] .mark {
+  border-color: transparent;
+  background: var(--color-state-success) url("../../shared/ui/check.svg") center no-repeat;
+}
+
+@media (forced-colors: active) {
+  [aria-pressed="true"] .mark {
+    border: 8px solid Highlight;
+  }
 }
 
 @media (max-width: 389px) {
@@ -221,16 +265,6 @@ button.row {
   overflow-wrap: anywhere;
 }
 
-.plus {
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  min-height: 44px;
-  color: var(--color-brand-ink);
-  background: var(--color-bg-soft);
-  border-radius: var(--radius-field);
-}
-
-.choice:hover .plus {
-  background: var(--color-brand-tint);
+.choice .mark {
+  margin-inline: 5px;
 }

@@ -170,6 +170,7 @@ export function PlanCatalogHeader({ user, close }: { user: Profile; close: () =>
       </div>
       <div className={styles.title}>
         <h1>{exercises.title}</h1>
+        <div id="catalog-create" className={styles.createSlot} />
         <button type="button" className={styles.close} onClick={close}>
           Закрыть
         </button>
@@ -208,6 +209,7 @@ function PageHeader({
       </div>
       <div className={styles.title} data-profile={section === profile}>
         <h1>{section.title}</h1>
+        {section === exercises && <div id="catalog-create" className={styles.createSlot} />}
         {section === home && <span>{date}</span>}
         {section === calendar && (
           <Button
@@ -377,9 +379,9 @@ export default function DiaryShell({
       )}
     </div>
   );
-  return section === calendar || recordScreen || workoutScreen ? (
-    <CalendarProvider today={today}>{shell}</CalendarProvider>
-  ) : (
-    shell
+  return (
+    <CalendarProvider today={today} active={section === calendar || recordScreen || workoutScreen}>
+      {shell}
+    </CalendarProvider>
   );
 }

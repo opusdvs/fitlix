@@ -59,9 +59,12 @@ export function fieldErrors({ name, date, notes }: Details, today?: string) {
   return errors;
 }
 
-export function planErrors(details: Details, today: string) {
+export function planErrors(details: Details, today: string, action: "create" | "move" = "create") {
   const errors = fieldErrors(details);
-  if (!errors.date && details.date <= today) errors.date = "Выберите будущую дату.";
+  if (!errors.date && (details.date < today || (action === "move" && details.date === today))) {
+    errors.date =
+      action === "move" ? "Выберите будущую дату." : "Выберите сегодня или более позднюю дату.";
+  }
   return errors;
 }
 

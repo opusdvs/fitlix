@@ -1,8 +1,13 @@
 package ru.fitlix.app.calendar
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.junit.*
@@ -11,10 +16,12 @@ import ru.fitlix.app.DiaryScreen
 import ru.fitlix.app.TestDiary
 import ru.fitlix.app.configureFormWindow
 import ru.fitlix.app.enterWithKeyboard
-import ru.fitlix.app.home.Diary
-import ru.fitlix.app.home.displayDate
+import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.theme.FitlixTheme
+import ru.fitlix.app.workouts.Cardio
 import ru.fitlix.app.workouts.Lift
+import ru.fitlix.app.workouts.Plan
+import ru.fitlix.app.workouts.Workout
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -27,6 +34,211 @@ class CalendarDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    private fun day(date: String) = compose.onNode(
+        hasText(date.displayDate("d")) and hasContentDescription(date.displayDate("d MMMM yyyy"), substring = true)
+    )
+
+    private fun swipeFrom(date: String, columns: Int) {
+        day(date).performScrollTo().performTouchInput {
+            swipe(center, center + Offset(columns * width.toFloat(), 0f))
+        }
+    }
+
+    @Test fun verticalScrollCanStartWithASlightSidewaysMovementOnADate() {
+        val diary = Diary(TestDiary(), scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(LocalDate.of(2027, 1, 24)) }
+        compose.setContent {
+            FitlixTheme {
+                Box(Modifier.height(540.dp)) { CalendarScreen(diary, {}, "А") }
+            }
+        }
+
+        val date = day("2027-01-16").performScrollTo()
+        val top = date.fetchSemanticsNode().boundsInWindow.top
+        date.performTouchInput {
+            down(center)
+            moveBy(Offset(-width / 3f, 0f))
+            repeat(8) { moveBy(Offset(0f, -height / 4f)) }
+            advanceEventTime(150)
+            up()
+        }
+        day("2027-01-24").assertIsSelected()
+        assertTrue("The page should scroll", date.fetchSemanticsNode().boundsInWindow.top < top)
+        date.performTouchInput { click() }
+        date.assertIsSelected()
+    }
+
+    @Test fun swipingTheDateGridRemembersTheChosenDayAcrossFebruary() {
+        val diary = Diary(TestDiary(), scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(LocalDate.of(2027, 1, 24)) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+
+        day("2027-01-31").performScrollTo().performTouchInput { click() }
+        day("2027-01-31").assertIsSelected()
+        swipeFrom("2027-01-16", -3)
+        day("2027-02-28").assertIsSelected()
+        swipeFrom("2027-02-13", -3)
+        day("2027-03-31").assertIsSelected()
+        swipeFrom("2027-03-09", 3)
+        day("2027-02-28").assertIsSelected()
+
+        day("2027-02-24").performScrollTo().performTouchInput { click() }
+        day("2027-02-13").performScrollTo().performTouchInput {
+            swipe(center, center + Offset(-1.5f * width, -3f * height))
+        }
+        day("2027-02-24").assertIsSelected()
+        swipeFrom("2027-02-13", -3)
+        day("2027-03-24").assertIsSelected()
+        tap("Сегодня")
+        val today = LocalDate.now()
+        day(today.toString()).assertIsSelected()
+        compose.onNodeWithContentDescription("Следующий месяц").performClick()
+        day(today.plusMonths(1).toString()).assertIsSelected()
+    }
+
+    @Test fun arrowsAndSwipesKeepTheChosenDayAndReloadItsPlans() {
+        val service = object : TestDiary() {
+            val plans = mutableListOf(CalendarWorkout("1", "planned", 1, "Кардио"))
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                if (month != YearMonth.of(2027, 2)) return super.month(month)
+                val day = CalendarDay("2027-02-28", 0, plans.size, plans.toList())
+                return CalendarMonth(month.toString(), 0, plans.size, listOf(day))
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(LocalDate.of(2027, 1, 31)) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+
+        compose.onNodeWithContentDescription("Следующий месяц").performClick()
+        day("2027-02-28").assertIsSelected().assert(hasContentDescription("1 план", substring = true))
+        compose.onNodeWithText("1 план").assertExists()
+        compose.onNodeWithText("Кардио").assertExists()
+
+        swipeFrom("2027-02-13", -3)
+        day("2027-03-31").assertIsSelected()
+        compose.onNodeWithText("Нет тренировок").assertExists()
+        compose.onNodeWithText("Кардио").assertDoesNotExist()
+
+        compose.runOnIdle { service.plans.add(CalendarWorkout("2", "planned", 1, "Силовая")) }
+        swipeFrom("2027-03-09", 3)
+        day("2027-02-28").assertIsSelected().assert(hasContentDescription("2 плана", substring = true))
+        compose.onNodeWithText("2 плана").assertExists()
+        compose.onNodeWithText("Кардио").assertExists()
+        compose.onNodeWithText("Силовая").assertExists()
+
+        compose.onNodeWithContentDescription("Предыдущий месяц").performClick()
+        day("2027-01-31").assertIsSelected()
+        compose.onNodeWithText("Нет тренировок").assertExists()
+        compose.onNodeWithText("Кардио").assertDoesNotExist()
+        compose.onNodeWithText("Силовая").assertDoesNotExist()
+    }
+
+    @Test fun todayOffersPlanningAlongsideStartingAndResuming() {
+        val today = LocalDate.now()
+        val service = object : TestDiary() {
+            val plans = mutableListOf<CalendarWorkout>()
+            val done = CalendarWorkout("8", "completed", 1, "Ходьба", result = DayResult(1, 0, 15, null))
+            var startedPlanId: String? = null
+            var running: Workout? = null
+            override suspend fun active() = running
+            override suspend fun overview(date: LocalDate): Overview {
+                val week = Week(1, plans.size, listOf(Day(today.toString(), 1, plans.size)))
+                val entries = plans.map { Entry(it.id, it.version, it.name, emptyList()) }
+                val active = running?.let { Entry(it.id, it.version, it.name, emptyList(), it.date) }
+                val last = Entry(done.id, done.version, done.name,
+                    listOf(Preview("Ходьба", 0, durationMinutes = 15, cardioCompleted = true)), today.toString())
+                return Overview(today.toString(), week, entries, active, last)
+            }
+            override suspend fun start(planId: String?, version: Int?, offset: Int): Workout {
+                val selected = plans.single { it.id == planId && it.version == version }
+                plans.remove(selected)
+                startedPlanId = selected.id
+                return Workout("12", 1, selected.name, today.toString(), "",
+                    "${today}T12:00:00Z", emptyList(), Plan(selected.name, today.toString())).also { running = it }
+            }
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val day = CalendarDay(today.toString(), 1, plans.size, plans + done)
+                return CalendarMonth(month.toString(), 1, plans.size, listOf(day))
+            }
+            override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
+                val id = (plans.size + 10).toString()
+                plans.add(CalendarWorkout(id, "planned", 1, form.draft.name))
+                return WorkoutPlan(id, 1, form.draft.name, form.draft.date, "", emptyList())
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Календарь")
+        compose.onNodeWithText("Начать тренировку").assertHasClickAction()
+        tap("Запланировать тренировку")
+        compose.runOnIdle { assertEquals(today.toString(), diary.calendar.state.value.form?.draft?.date) }
+        tap("Сохранить план")
+        compose.onNodeWithText("Начать по плану").assertHasClickAction()
+        tap("Запланировать ещё")
+        tap("Сохранить план")
+        compose.onAllNodesWithText("Начать по плану").assertCountEquals(2)
+        compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
+        compose.runOnIdle { assertNull(service.running) }
+        tap("Главная")
+        compose.onNodeWithText("План 1").assertHasClickAction()
+        tap("План 2")
+        compose.runOnIdle { assertNull(service.running) }
+        tap("Начать по плану")
+        compose.runOnIdle { assertEquals("11", service.startedPlanId) }
+        tap("Свернуть")
+        tap("Календарь")
+        compose.onAllNodesWithText("Запланировано").assertCountEquals(1)
+        compose.runOnIdle { assertEquals("10", service.plans.single().id) }
+        compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
+        tap("Продолжить тренировку")
+        compose.onNodeWithText("Отменить тренировку").assertExists()
+    }
+
+    @Test fun newAndSavedPlansShowCatalogIconsAndAPersonalPlaceholder() {
+        val date = LocalDate.now().plusDays(2)
+        val items = listOf(
+            PlanExercise("a", "1", "Приседания", true, sets = listOf(Lift("s", null, 12))),
+            PlanExercise("b", "33", "Бег", false, cardio = Cardio(20, 3000)),
+            PlanExercise("c", "50", "Приседания", false, isPersonal = true),
+        )
+        val service = object : TestDiary() {
+            override suspend fun plan(id: String) = WorkoutPlan(id, 1, "Утро", date.toString(), "", items)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle {
+            diary.openCalendar(date)
+            diary.calendar.create()
+            diary.calendar.edit { copy(blocks = items.map { it.edit() }) }
+        }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        fun checkIconsAndWatch(exercise: String, category: String, goal: String) {
+            for (name in listOf("Приседания", "Бег")) {
+                compose.onNodeWithContentDescription("Показать технику упражнения «$name»").assertHasClickAction()
+            }
+            compose.onNodeWithContentDescription("Личное упражнение").assertHasNoClickAction()
+            compose.onNodeWithContentDescription("Показать технику упражнения «$exercise»")
+                .performScrollTo().performClick()
+            val viewer = isDialog() and hasAnyDescendant(hasText(goal))
+            compose.onNode(hasText(category) and hasAnyAncestor(viewer)).assertExists()
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) tap("Воспроизвести")
+            tap("Пауза")
+            tap("Продолжить")
+            compose.onNodeWithText("Не удалось воспроизвести видео.").assertDoesNotExist()
+            compose.onNodeWithText("Пауза").assertExists()
+            compose.onNode(hasText("Закрыть") and hasAnyAncestor(viewer)).performScrollTo().performClick()
+            compose.onNodeWithText(goal).assertDoesNotExist()
+        }
+        checkIconsAndWatch("Приседания", "Свой вес", "Цель · 12 повторений")
+        compose.onNodeWithContentDescription("Приседания, Повторения, 1").assertTextEquals("12")
+        compose.runOnIdle {
+            diary.openCalendar(date)
+            diary.calendar.view(CalendarWorkout("5", "planned", 1, "Утро"))
+        }
+        checkIconsAndWatch("Бег", "Кардио", "Цель · 20 мин · 3 км")
+        compose.onNodeWithText("Время 20 мин · Дистанция 3 км").assertExists()
+        compose.onNodeWithText("Запланировано").assertExists()
     }
 
     @Test fun removingASetWhoseIdMatchesTheExercisePreservesTheOtherGoals() {

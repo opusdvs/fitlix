@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import ru.fitlix.app.Confirm
 import ru.fitlix.app.DiaryCard
 import ru.fitlix.app.R
+import ru.fitlix.app.exercises.Demo
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.EditableBlock
 import ru.fitlix.app.workouts.ExerciseOrder
@@ -23,7 +24,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
 internal fun PlanBlock(
-    calendar: CalendarController, block: EditableBlock, index: Int, order: ExerciseOrder, enabled: Boolean,
+    calendar: CalendarController, block: EditableBlock, index: Int, order: ExerciseOrder, enabled: Boolean, demo: Demo?,
 ) {
     var removeExercise by remember { mutableStateOf(false) }
     var removeSet by remember { mutableStateOf<String?>(null) }
@@ -47,12 +48,10 @@ internal fun PlanBlock(
     DiaryCard(gap = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             order.Handle(index, item.name, enabled)
-            Text(item.name, Modifier.weight(1f), style = T.section)
-            FitlixBadge(when {
-                cardio -> "Кардио"
-                item.isBodyweight -> "Свой вес"
-                else -> "Силовое"
-            })
+            PlanTechnique(item, demo, Modifier.weight(1f), editing = true) {
+                val goals = block.result()
+                planGoal(goals.cardio, goals.sets, item.isBodyweight)
+            }
             IconButton(
                 onClick = { if (block.hasInput) removeExercise = true else dropExercise() },
                 enabled = enabled, modifier = Modifier.size(44.dp).background(C.tint, S.control),

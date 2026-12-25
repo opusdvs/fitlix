@@ -1,6 +1,8 @@
 package ru.fitlix.app
 
 import android.media.MediaMetadataRetriever
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.runtime.mutableStateOf
@@ -221,6 +223,61 @@ class DiaryDeviceTest {
         tap("Повторить")
         compose.onNodeWithText("+2 повт.").assertExists()
         compose.runOnIdle { assertEquals(2, service.reads) }
+    }
+
+    private fun diaryWithCatalog(): Diary {
+        val service = object : TestDiary() {
+            override suspend fun catalog() = super.catalog() + listOf(
+                Exercise("2", "Жим штанги лёжа", "strength", false, "chest"),
+                Exercise("3", "Бег", "cardio", false),
+            )
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        return diary
+    }
+
+    private fun selectAcrossFiltersAndConfirm(action: String) {
+        val add = compose.onNodeWithText(action)
+        add.assertIsNotEnabled()
+        fun select(name: String) {
+            compose.onNodeWithContentDescription("Выбрать: $name").performScrollTo().performClick()
+        }
+        select("Приседания")
+        select("Жим штанги лёжа")
+        val filter = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        compose.onNode(hasText("Кардио") and filter).performScrollTo().performClick()
+        select("Бег")
+        compose.onNodeWithText("Выбрано 3").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Убрать «Жим штанги лёжа» из выбора").performClick()
+        compose.onNodeWithText("Выбрано 2").assertIsDisplayed()
+        add.assertIsDisplayed().performClick()
+        add.assertDoesNotExist()
+    }
+
+    @Test fun addSeveralExercisesWithOneConfirmation() {
+        val diary = diaryWithCatalog()
+        tap("Начать тренировку")
+        tap("Открыть каталог")
+        selectAcrossFiltersAndConfirm("Добавить в тренировку")
+        compose.onNodeWithText("Добавить упражнение").assertExists()
+        compose.runOnIdle {
+            val blocks = diary.recorder!!.state.value.draft.blocks
+            assertEquals(listOf("Приседания", "Бег"), blocks.map { it.exercise.name })
+        }
+    }
+
+    @Test fun addSeveralExercisesToPlanWithOneConfirmation() {
+        val diary = diaryWithCatalog()
+        compose.runOnIdle { diary.openCalendar(LocalDate.now().plusDays(2)) }
+        tap("Запланировать тренировку")
+        tap("Добавить упражнение")
+        selectAcrossFiltersAndConfirm("Добавить в план")
+        compose.onNodeWithText("Добавить ещё").assertExists()
+        compose.runOnIdle {
+            val blocks = diary.calendar.state.value.form!!.draft.blocks
+            assertEquals(listOf("Приседания", "Бег"), blocks.map { it.exercise.name })
+        }
     }
 
     @Test fun startRecordResumeAndFinish() {

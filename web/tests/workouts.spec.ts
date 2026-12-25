@@ -441,6 +441,34 @@ test.describe("editing an active workout", () => {
     await expect(saved).toBeVisible();
   });
 
+  test("saves the entire selection once, including a new personal exercise", async ({ page }) => {
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PUT" && request.url().endsWith("/exercises"))
+        writes.push(request.url());
+    });
+    await page.getByRole("button", { name: "Выбрать упражнение «Приседания»" }).click();
+    await page.getByRole("button", { name: "Создать упражнение" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("Бег по лестнице");
+    await dialog.getByRole("radio", { name: "Кардио" }).check();
+    await dialog.getByRole("button", { name: "Создать и выбрать" }).click();
+    await expect(page.getByText("Выбрано 2")).toBeVisible();
+    expect(writes).toHaveLength(0);
+    await page.getByRole("button", { name: "Добавить в тренировку" }).click();
+    const saved = page.getByText("Изменения сохранены");
+    await expect(saved).toBeVisible();
+    await page.reload();
+    const list = page.getByRole("list", { name: "Упражнения" });
+    await expect(list.locator("strong")).toHaveText(["Приседания", "Бег по лестнице"]);
+    expect(writes).toHaveLength(1);
+    const remove = list.getByRole("button", { name: /Убрать из тренировки/ });
+    await remove.last().click();
+    await remove.click();
+    await expect(saved).toBeVisible();
+  });
+
   test("reveals only the newly added occurrence above the bottom actions", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.getByRole("link", { name: "Открыть каталог" }).click();
@@ -1072,7 +1100,8 @@ test("repeat, reorder and remove individual blocks with a shared save queue", as
     { id: expect.any(String), weightGrams: 70125, reps: 6, completed: false },
   ]);
   await page.goto("/app/exercises?from=workout");
-  await expect(page.getByText("В тренировке ×2")).toBeVisible();
+  const runningExercise = page.getByRole("button", { name: "Показать технику упражнения «Бег»" });
+  await expect(runningExercise.getByText("В тренировке ×2")).toBeVisible();
   await page.getByRole("link", { name: "Закрыть и вернуться к тренировке", exact: true }).click();
   await expect(names).toHaveText(["Бег", "Приседания", "Бег"]);
   const drag = async () => {

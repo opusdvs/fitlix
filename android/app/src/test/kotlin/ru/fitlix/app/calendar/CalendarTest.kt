@@ -65,12 +65,19 @@ class CalendarTest {
     private val runId = "f31f6761-4adf-4078-a782-a11699a64c64"
     private val liftId = "f31f6761-4adf-4078-a782-a11699a64c65"
     private val setId = "f31f6761-4adf-4078-a782-a11699a64c66"
-    private val run = """{"id":"$runId","exerciseId":"12","name":"Бег","isBodyweight":false,
+    private val run = """{"id":"$runId","exerciseId":"12","name":"Бег","isPersonal":false,"isBodyweight":false,
         "cardio":{"durationMinutes":null,"distanceMeters":1234}}"""
-    private val lift = """{"id":"$liftId","exerciseId":"13","name":"Брусья","isBodyweight":true,
+    private val lift = """{"id":"$liftId","exerciseId":"13","name":"Брусья","isPersonal":false,"isBodyweight":true,
         "sets":[{"id":"$setId","weightGrams":500,"reps":null}]}"""
     private fun plan(version: Int = 1, date: String = "2026-12-15", blocks: String = "$run,$lift") =
         """{"id":"5","version":$version,"status":"planned","name":"План","notes":"","date":"$date","exercises":[$blocks]}"""
+
+    @Test fun personalAndCatalogExercisesCanShareANameInASavedPlan() = withCalendar { server, api ->
+        val personal = run.replace(runId, liftId).replace("\"12\"", "\"50\"").replace("\"isPersonal\":false", "\"isPersonal\":true")
+        server.enqueue(MockResponse().setBody(plan(blocks = "$run,$personal")))
+        val blocks = api.plan("5").edit().draft.blocks
+        assertEquals(listOf(false, true), blocks.map { it.exercise.isPersonal })
+    }
 
     @Test fun movePreservesOptionalGoalsIdsAndOrderWithoutSendingResults() = withCalendar { server, api ->
         server.enqueue(MockResponse().setBody(plan()))
@@ -114,6 +121,57 @@ class CalendarTest {
         assertEquals("2027-03-05", calendar.selected.toString())
     }
 
+    @Test fun newPlanCanReturnToTodayButCannotBeBackdated() = withCalendar { server, api ->
+        val today = LocalDate.now()
+        val calendar = CalendarController(api, this) { fail() }
+        server.enqueue(MockResponse().setBody("""{"month":"${YearMonth.from(today)}","plannedCount":0,"completedCount":0,"days":[]}"""))
+        calendar.open(today)
+        calendar.state.first { it.month != null }
+        calendar.create()
+        assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
+        calendar.movePlan(today.plusDays(1))
+        calendar.confirmMove()
+        assertEquals(today.plusDays(1).toString(), calendar.state.value.form?.draft?.date)
+        calendar.movePlan(today.minusDays(1))
+        calendar.confirmMove()
+        assertEquals(today.plusDays(1).toString(), calendar.state.value.form?.draft?.date)
+        calendar.movePlan(today)
+        calendar.confirmMove()
+        assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
+    }
+
+    @Test fun theCalendarFollowsTodayAtMidnightUnlessAnotherDayIsSelected() = withCalendar { _, api ->
+        val calendar = CalendarController(api, this) { fail() }
+        val previous = LocalDate.now().withDayOfMonth(10)
+        calendar.select(previous)
+        calendar.dayChanged(previous, previous.plusDays(1))
+        assertEquals(previous.plusDays(1), calendar.selected)
+        calendar.select(previous.minusDays(1))
+        calendar.dayChanged(previous.plusDays(1), previous.plusDays(2))
+        assertEquals(previous.minusDays(1), calendar.selected)
+    }
+
+    @Test fun newPlanWhoseDateHasPassedKeepsInputUntilAnotherDateIsSelected() = withCalendar { server, api ->
+        val today = LocalDate.now()
+        val calendar = CalendarController(api, this) { fail() }
+        server.enqueue(MockResponse().setBody("""{"month":"${YearMonth.from(today)}","plannedCount":0,"completedCount":0,"days":[]}"""))
+        calendar.open(today)
+        calendar.state.first { it.month != null }
+        calendar.create()
+        calendar.edit { copy(date = today.minusDays(1).toString(), name = "Пробежка") }
+        calendar.dayChanged(today, today.plusDays(1))
+        assertEquals(today, calendar.selected)
+        assertTrue(calendar.state.value.needsNewDate(today))
+        calendar.save()
+        assertFalse(calendar.state.value.saving)
+        calendar.movePlan()
+        assertEquals(today, calendar.state.value.moveTarget)
+        calendar.confirmMove()
+        assertFalse(calendar.state.value.needsNewDate(today))
+        assertEquals("Пробежка", calendar.state.value.form?.draft?.name)
+        assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
+    }
+
     @Test fun failedCreationKeepsInputAndRetriesSameRequestOnlyOnce() = withCalendar { server, api ->
         val calendar = CalendarController(api, this) { fail() }
         val date = LocalDate.now().plusDays(2)
@@ -128,6 +186,7 @@ class CalendarTest {
         calendar.save()
         calendar.save()
         val failed = calendar.state.first { it.error != null }
+        assertFalse(failed.needsNewDate(date.plusDays(1)))
         assertEquals("План", failed.form?.draft?.name)
         val first = server.takeRequest()
         assertEquals("POST /api/v1/workouts/plans HTTP/1.1", first.requestLine)

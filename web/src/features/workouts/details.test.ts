@@ -130,10 +130,11 @@ it("validates ordered sets on each strength block before accepting a workout", (
   ).toBe(false);
 });
 
-it("allows only future local dates in a plan, including across New Year", () => {
+it("allows a new plan for the local day or later and keeps moves in the future", () => {
   const plan = { name: "", date: "2027-01-01", notes: "" };
   expect(planErrors(plan, "2026-12-31")).toEqual({});
-  expect(planErrors(plan, "2027-01-01").date).toBeDefined();
+  expect(planErrors(plan, "2027-01-01")).toEqual({});
+  expect(planErrors(plan, "2027-01-01", "move").date).toBeDefined();
   expect(planErrors(plan, "2027-01-02").date).toBeDefined();
   expect(planErrors({ ...plan, date: "2027-02-29" }, "2027-01-01").date).toBeDefined();
   expect(

@@ -26,13 +26,19 @@ internal data class CalendarState(
     val conflict: Boolean = false,
     val missing: Boolean = false,
     val error: String? = null,
+    val creationUnconfirmed: Boolean = false,
 ) {
     val locked get() = saving || conflict || missing
+
+    // A retry can recover a plan saved before midnight under the same request ID.
+    fun needsNewDate(today: LocalDate) = form != null && form.original == null &&
+        !creationUnconfirmed && LocalDate.parse(form.draft.date) < today
 }
 
 internal class CalendarController(
     private val service: CalendarService,
     private val scope: CoroutineScope,
+    private val onTodayPlansChanged: () -> Unit = {},
     private val authError: (Int) -> Unit,
 ) {
     private val mutable = MutableStateFlow(CalendarState())
@@ -54,6 +60,10 @@ internal class CalendarController(
         if (YearMonth.from(date) != YearMonth.from(selected)) return open(date)
         preferredDay = date.dayOfMonth
         ui = ui.copy(selected = date)
+    }
+
+    fun dayChanged(previous: LocalDate, today: LocalDate) {
+        if (selected == previous && !editing && ui.entry == null) select(today)
     }
 
     fun stepMonth(delta: Int) {
@@ -135,7 +145,7 @@ internal class CalendarController(
     }
 
     fun create() {
-        if (selected <= LocalDate.now() || editing) return
+        if (selected < LocalDate.now() || editing) return
         ui = ui.copy(form = PlanForm(Draft("", selected.toString(), "", emptyList())), error = null)
     }
 
@@ -149,14 +159,14 @@ internal class CalendarController(
     fun movePlan(date: LocalDate? = null) {
         val form = ui.form ?: return
         if (ui.locked) return
-        val target = date ?: maxOf(LocalDate.now().plusDays(1), LocalDate.parse(form.draft.date))
+        val target = date ?: maxOf(form.earliestDate(), LocalDate.parse(form.draft.date))
         ui = ui.copy(moveTarget = target)
     }
 
     fun confirmMove() {
         val form = ui.form ?: return
         val target = ui.moveTarget ?: return
-        if (ui.locked || target <= LocalDate.now() || target.toString() == form.draft.date) return
+        if (ui.locked || !form.canMoveTo(target)) return
         ui = ui.copy(moveTarget = null)
         edit { copy(date = target.toString()) }
         if (form.original != null) save()
@@ -164,14 +174,15 @@ internal class CalendarController(
 
     fun edit(change: Draft.() -> Draft) {
         val form = ui.form ?: return
-        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null, deleting = false)
+        if (!ui.locked) ui = ui.copy(form = form.copy(draft = form.draft.change()), error = null,
+            deleting = false, creationUnconfirmed = false)
     }
 
-    fun add(item: Exercise) = edit { add(item) }
+    fun add(exercises: List<Exercise>) = edit { addAll(exercises) }
 
     fun save() {
         val form = ui.form ?: return
-        if (!form.draft.validDetails || !form.draft.validResults) return
+        if (!form.draft.validDetails || !form.draft.validResults || ui.needsNewDate(LocalDate.now())) return
         submit(deleting = false) {
             service.savePlan(form, OffsetDateTime.now().offset.totalSeconds / 60).date
         }
@@ -187,10 +198,14 @@ internal class CalendarController(
 
     private fun submit(deleting: Boolean, change: suspend () -> String) {
         if (ui.locked) return
+        val originalDate = ui.form?.original?.date
         ui = ui.copy(saving = true, deleting = deleting, error = null)
         scope.launch {
             try {
-                open(LocalDate.parse(change()))
+                val date = LocalDate.parse(change())
+                open(date)
+                val today = LocalDate.now()
+                if (date == today || originalDate == today.toString()) onTodayPlansChanged()
             } catch (e: IOException) {
                 failed(e, "Не удалось подтвердить изменения. Проверьте соединение и повторите попытку.")
             }
@@ -208,7 +223,9 @@ internal class CalendarController(
                 else "План изменён на другом устройстве. При загрузке новой версии ваши правки будут потеряны."
             else -> fallback
         }
-        ui = ui.copy(saving = false, conflict = ui.conflict || status == 409, missing = status == 404, error = message)
+        val creating = ui.form != null && ui.form?.original == null
+        ui = ui.copy(saving = false, conflict = ui.conflict || status == 409, missing = status == 404,
+            error = message, creationUnconfirmed = creating && (status == null || status >= 500))
     }
 
     private fun handleAuth(e: IOException) {

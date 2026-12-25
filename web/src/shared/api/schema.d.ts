@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Запланировать тренировку на будущий день без запуска занятия */
+        /** Запланировать тренировку на сегодня или будущий день без запуска занятия */
         post: operations["createWorkoutPlan"];
         delete?: never;
         options?: never;
@@ -475,10 +475,10 @@ export interface components {
             requestId: string;
             /**
              * Format: date
-             * @description Дата позднее сегодняшней по местному времени пользователя
+             * @description Сегодняшняя или будущая дата по местному времени пользователя
              */
             date: string;
-            /** @description Смещение от UTC в момент отправки для проверки будущей даты */
+            /** @description Смещение от UTC в момент отправки для проверки местной даты */
             utcOffsetMinutes: number;
             name?: components["schemas"]["WorkoutName"];
             notes?: components["schemas"]["WorkoutNotes"];
@@ -525,12 +525,14 @@ export interface components {
             id: components["schemas"]["WorkoutExerciseId"];
             exerciseId: components["schemas"]["ExerciseId"];
             name: components["schemas"]["ExerciseName"];
+            isPersonal: boolean;
             isBodyweight: boolean;
             sets: components["schemas"]["PlanSetGoal"][];
         } | {
             id: components["schemas"]["WorkoutExerciseId"];
             exerciseId: components["schemas"]["ExerciseId"];
             name: components["schemas"]["ExerciseName"];
+            isPersonal: boolean;
             isBodyweight: boolean;
             cardio: components["schemas"]["PlanCardioGoal"];
         };
@@ -1199,7 +1201,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description План уже сохранён с этим requestId, в том числе если его дата уже наступила */
+            /** @description План уже сохранён с этим requestId, в том числе если его дата уже прошла */
             200: {
                 headers: {
                     [name: string]: unknown;

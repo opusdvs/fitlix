@@ -439,7 +439,7 @@ test("refreshes the diary after a repeat source changes or disappears", async ({
   await expect(dialog.getByRole("alert")).toContainText("Тренировка больше недоступна");
   await dialog.getByRole("button", { name: "Закрыть" }).click();
   await expect(page.getByText("Первая запись")).toBeVisible();
-  expect((await page.request.get(activeWorkout)).status()).toBe(204);
+  await expectNoActiveWorkout(page);
 });
 
 test("keeps the active workout accessible when the diary refresh after a repeat conflict fails", async ({
@@ -482,6 +482,154 @@ test("keeps the active workout accessible when the diary refresh after a repeat 
 test.describe("today's plan on the diary", () => {
   test.use({ timezoneId: "Pacific/Kiritimati" });
   const today = () => new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
+
+  async function deletePlans(page: Page, plans: [string, number][]) {
+    const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
+    const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": csrfToken };
+    for (const [id, version] of plans) {
+      const url = `/api/v1/workouts/${id}/plan?version=${version}`;
+      expect((await page.request.delete(url, { headers })).status()).toBe(204);
+    }
+  }
+
+  test("a late save updates the open diary without starting today's plan", async ({ page }) => {
+    const main = page.getByRole("main");
+    const card = main.getByRole("region", { name: "Тренировка на сегодня" });
+    await page.goto("/app/calendar");
+    await main.getByRole("link", { name: "Запланировать тренировку" }).click();
+    await main.getByLabel("Название тренировки").fill("Вечерняя прогулка");
+    const pending = Promise.withResolvers<void>();
+    const endpoint = "**/api/v1/workouts/plans";
+    await page.route(endpoint, async (route) => {
+      await pending.promise;
+      await route.continue();
+    });
+    const saved = page.waitForResponse(endpoint);
+    try {
+      await main.getByRole("button", { name: "Сохранить план" }).click();
+      await expect(main.getByRole("button", { name: "Сохраняем…" })).toBeDisabled();
+      await page.goBack();
+      await page.getByRole("link", { name: "Главная" }).click();
+      await expect(main.getByRole("link", { name: "Открыть календарь" })).toBeVisible();
+      await expect(card).toHaveCount(0);
+    } finally {
+      pending.resolve();
+    }
+
+    const { id, version } = await (await saved).json();
+    await expect(card.getByRole("heading", { name: "Вечерняя прогулка" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Начать по плану" })).toBeEnabled();
+    await main.getByRole("link", { name: "Открыть календарь" }).click();
+    await expect(main.getByRole("button", { name: /Вечерняя прогулка/ })).toContainText(
+      "Запланировано",
+    );
+    await expectNoActiveWorkout(page);
+    await deletePlans(page, [[id, version]]);
+  });
+
+  test("a late confirmation keeps the chosen second plan on the diary", async ({ page }) => {
+    await createPlan(page, today(), "Силовая", { empty: true });
+    const main = page.getByRole("main");
+    const chooser = main.getByRole("combobox", { name: "Выберите план" });
+    await page.goto("/app/calendar");
+    await main.getByRole("link", { name: "Запланировать ещё" }).click();
+    await main.getByLabel("Название тренировки").fill("Пробежка");
+    const committed = Promise.withResolvers<string>();
+    const pending = Promise.withResolvers<void>();
+    await page.route("**/api/v1/workouts/plans", async (route) => {
+      const response = await route.fetch();
+      committed.resolve((await response.json()).id);
+      await pending.promise;
+      await route.fulfill({ response });
+    });
+    await main.getByRole("button", { name: "Сохранить план" }).click();
+    const second = await committed.promise;
+    try {
+      await page.goBack();
+      await page.getByRole("link", { name: "Главная" }).click();
+      const first = await chooser.inputValue();
+      await chooser.selectOption({ label: "2. Пробежка" });
+      const refreshed = page.waitForResponse((response) => overviewURL(new URL(response.url())));
+      pending.resolve();
+      await refreshed;
+      await expect(chooser).toHaveValue(second);
+      await expectNoActiveWorkout(page);
+      await deletePlans(page, [
+        [first, 1],
+        [second, 1],
+      ]);
+    } finally {
+      pending.resolve();
+    }
+  });
+
+  test("plan twice from today's card, start the second from home and resume it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/calendar");
+    const main = page.getByRole("main");
+    const date = today();
+    const plans = main.getByRole("button", { name: /Запланировано/ });
+    const again = main.getByRole("link", { name: "Запланировать ещё" });
+    const first = main.getByRole("link", { name: "Запланировать тренировку" });
+    await expect(main.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
+    const ids: string[] = [];
+    for (const [link, name] of [
+      [first, "Силовая"],
+      [again, "Пробежка"],
+    ] as const) {
+      await expect(link).toHaveAttribute("href", "/app/workouts/plans/new?date=" + date);
+      await link.click();
+      const field = main.getByLabel("Дата", { exact: true });
+      await expect(field).toHaveValue(date);
+      await expect(field).toHaveAttribute("min", date);
+      await main.getByLabel("Название тренировки").fill(name);
+      const saved = page.waitForResponse("**/api/v1/workouts/plans");
+      await main.getByRole("button", { name: "Сохранить план" }).click();
+      ids.push((await (await saved).json()).id);
+      await expect(plans).toHaveCount(ids.length);
+      await expect(again).toHaveCount(1);
+      await expect(first).toHaveCount(0);
+    }
+    await page.reload();
+    await expect(plans).toContainText(["Силовая", "Пробежка"]);
+    await expectNoActiveWorkout(page);
+    await page.getByRole("link", { name: "Главная" }).click();
+    const chooser = main.getByRole("combobox", { name: "Выберите план" });
+    await expect(chooser.getByRole("option")).toHaveText(["1. Силовая", "2. Пробежка"]);
+    await chooser.selectOption({ index: 1 });
+    await expectNoActiveWorkout(page);
+    await main.getByRole("button", { name: "Начать по плану" }).click();
+    await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
+    const lookup = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/v1/workouts/active",
+      async (route) => {
+        await lookup.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await page.goto("/app/calendar");
+      await expect(plans).toContainText(["Силовая"]);
+      await expect(again).toBeVisible();
+      await expect(main.getByRole("button", { name: "Начать по плану" })).toHaveCount(0);
+    } finally {
+      lookup.resolve();
+    }
+    await main.getByRole("link", { name: "Продолжить тренировку" }).click();
+    await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
+    await main.getByRole("button", { name: "Отменить тренировку" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Отменить тренировку" }).click();
+    await expect(plans).toHaveCount(2);
+    // Cancelling the workout restores the second plan at the next version.
+    await deletePlans(page, [
+      [ids[0], 1],
+      [ids[1], 2],
+    ]);
+  });
 
   test("choose the second plan, recover a lost response and restore it after cancellation", async ({
     page,
@@ -1052,6 +1200,10 @@ test.describe("completed workouts alongside a plan", () => {
 });
 
 const activeWorkout = "/api/v1/workouts/active";
+
+async function expectNoActiveWorkout(page: Page) {
+  expect((await page.request.get(activeWorkout)).status()).toBe(204);
+}
 
 async function startRepeat(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 });
@@ -1776,7 +1928,6 @@ for (const width of [390, 1440]) {
     const nav = page.getByRole("navigation");
 
     await page.goto("/");
-    await link("Войти или зарегистрироваться").click();
     await expect(page).toHaveURL("/app");
     await link("Открыть календарь").click();
     await expect(nav.getByRole("link", { name: "Календарь" })).toHaveAttribute(
@@ -2029,6 +2180,7 @@ test("calendar counts every record and announces both kinds on the same day", as
   await expect(today).toHaveAttribute("data-planned", "true");
   const day = main.getByRole("region", { name: "21 декабря, понедельник" });
   await expect(day.getByRole("listitem")).toHaveCount(4);
+  await expect(day.getByRole("link", { name: "Запланировать ещё" })).toHaveCount(1);
   const morning = day.getByRole("button", { name: /Утреннее занятие/ });
   await expect(morning).toContainText("Запланировано");
   await expect(morning).toContainText("Бег, Приседания, Бег");
@@ -2080,7 +2232,7 @@ test("calendar counts every record and announces both kinds on the same day", as
   await expect(dialog).toContainText("21 декабря");
   await expect(dialog).toContainText("Спокойный темп");
   await expect(dialog.getByRole("listitem")).toHaveText(plan.exercises);
-  const cardio = { name: "Бег", exerciseId: "33", isBodyweight: false };
+  const cardio = { name: "Бег", exerciseId: "33", isBodyweight: false, isPersonal: false };
   await page.route(planURL, (route) =>
     route.fulfill({
       json: {
@@ -2097,6 +2249,7 @@ test("calendar counts every record and announces both kinds on the same day", as
             id: "00000000-0000-4000-8000-000000000002",
             name: "Приседания",
             exerciseId: "1",
+            isPersonal: false,
             isBodyweight: true,
             sets: [{ id: "00000000-0000-4000-8000-000000000003", weightGrams: 0, reps: 12 }],
           },
@@ -2153,8 +2306,18 @@ test("calendar counts every record and announces both kinds on the same day", as
   await expect(resumeAction).toBeVisible();
   await expect(main.getByText("За этот день нет записей.")).toBeVisible();
   await expect(main.getByRole("button", { name: "Добавить за 20 декабря" })).toBeVisible();
+  await expect(main.getByRole("link", { name: /Запланировать/ })).toHaveCount(0);
   await expect(total).toBeVisible();
   expect(requests).toEqual(["?month=2026-12"]);
+
+  await page.clock.setFixedTime(new Date("2026-12-19T10:00:00Z"));
+  await page.reload();
+  const completedOnly = main.getByRole("region", { name: /19 декабря, суббота/ });
+  await expect(completedOnly.getByRole("link", { name: /Грудь и кардио/ })).toBeVisible();
+  await expect(
+    completedOnly.getByRole("link", { name: "Запланировать тренировку" }),
+  ).toHaveAttribute("href", "/app/workouts/plans/new?date=2026-12-19");
+  await expect(completedOnly.getByRole("button", { name: "Начать тренировку" })).toBeEnabled();
 });
 
 test("calendar ignores late months and retries without reporting an empty month", async ({
@@ -2232,6 +2395,134 @@ test("calendar ignores late months and retries without reporting an empty month"
   await page.getByRole("button", { name: "Сегодня", exact: true }).click();
   await expect(empty).toBeVisible();
   await expect(selected).toHaveAccessibleName(/21 декабря.*нет тренировок/);
+});
+
+test.describe("touch calendar", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 640 } });
+
+  async function openTouchCalendar(page: Page) {
+    await page.clock.setFixedTime(new Date("2027-01-24T12:00:00Z"));
+    await page.goto("/app/calendar");
+    const screen = await page.context().newCDPSession(page);
+    const selected = page.getByRole("button", { pressed: true });
+
+    async function swipeFrom(date: RegExp, dx: number, dy = 0) {
+      const box = (await page.getByRole("button", { name: date }).boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      // Separate movement and release so Chromium doesn't discard the next tap as a fling stop.
+      const now = Date.now() / 1000;
+      await screen.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+        timestamp: now - 0.3,
+      });
+      await screen.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + dx, y: y + dy }],
+        timestamp: now - 0.1,
+      });
+      await screen.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+        timestamp: now,
+      });
+    }
+
+    return { selected, swipeFrom };
+  }
+
+  test("swipes move one month and remember the chosen day across February", async ({ page }) => {
+    const { selected, swipeFrom } = await openTouchCalendar(page);
+    await page.getByRole("button", { name: /31 января 2027/ }).tap();
+    await expect(selected).toHaveAccessibleName(/31 января 2027/);
+    await swipeFrom(/16 января 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027/);
+    await swipeFrom(/13 февраля 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/31 марта 2027/);
+    await swipeFrom(/, 9 марта 2027/, 150);
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027/);
+    await page.getByRole("button", { name: /24 февраля 2027/ }).tap();
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await swipeFrom(/13 февраля 2027/, -55, -130);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await swipeFrom(/13 февраля 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/24 марта 2027/);
+    await page.getByRole("button", { name: "Сегодня", exact: true }).tap();
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+  });
+
+  test("a click from a swipe or scroll is ignored but the next tap selects the day", async ({
+    page,
+  }) => {
+    const { selected, swipeFrom } = await openTouchCalendar(page);
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    await swipeFrom(/16 января 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+
+    // Chromium normally omits the compatibility click after a drag. Send it explicitly.
+    const releasedOver = page.getByRole("button", { name: /17 февраля 2027/ });
+    await releasedOver.dispatchEvent("click", { detail: 1 });
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await releasedOver.tap();
+    await expect(selected).toHaveAccessibleName(/17 февраля 2027/);
+
+    await swipeFrom(/13 февраля 2027/, -55, -130);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const day = page.getByRole("button", { name: /13 февраля 2027/ });
+    await day.dispatchEvent("click", { detail: 1 });
+    await expect(selected).toHaveAccessibleName(/17 февраля 2027/);
+    await day.tap();
+    await expect(selected).toHaveAccessibleName(/13 февраля 2027/);
+  });
+
+  test("arrows and swipes keep the chosen day and reload its plans", async ({ page }) => {
+    const plans = [{ ...emptyPlan, name: "Кардио" }];
+    await page.route(calendarURL, (route) => {
+      const month = new URL(route.request().url()).searchParams.get("month");
+      const workouts = month === "2027-02" ? plans : [];
+      const counts = { completedCount: 0, plannedCount: workouts.length };
+      const days = workouts.length ? [{ date: "2027-02-28", ...counts, workouts }] : [];
+      return route.fulfill({ json: { month, ...counts, days } });
+    });
+    const { selected, swipeFrom } = await openTouchCalendar(page);
+    const total = page.getByRole("status").filter({ hasText: "За месяц" });
+    const cardio = page.getByRole("button", { name: /Кардио/ });
+    const strength = page.getByRole("button", { name: /Силовая/ });
+
+    await page.getByRole("button", { name: /31 января 2027/ }).tap();
+    await page.getByRole("button", { name: "Следующий месяц" }).tap();
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027.*1 план/);
+    await expect(total).toContainText("1 план");
+    await expect(cardio).toBeVisible();
+
+    await swipeFrom(/13 февраля 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/31 марта 2027.*нет тренировок/);
+    await expect(total).toContainText("Нет тренировок");
+    await expect(cardio).toHaveCount(0);
+
+    plans.push({ ...emptyPlan, id: "3", name: "Силовая" });
+    await swipeFrom(/, 9 марта 2027/, 150);
+    await expect(selected).toHaveAccessibleName(/28 февраля 2027.*2 плана/);
+    await expect(total).toContainText("2 плана");
+    await expect(cardio).toBeVisible();
+    await expect(strength).toBeVisible();
+
+    await page.getByRole("button", { name: "Предыдущий месяц" }).tap();
+    await expect(selected).toHaveAccessibleName(/31 января 2027.*нет тренировок/);
+    await expect(total).toContainText("Нет тренировок");
+    await expect(cardio).toHaveCount(0);
+    await expect(strength).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Сегодня", exact: true }).tap();
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    await swipeFrom(/16 января 2027/, -150);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027.*нет тренировок/);
+    await expect(total).toContainText("2 плана");
+    await expect(cardio).toHaveCount(0);
+    await expect(strength).toHaveCount(0);
+  });
 });
 
 test("month navigation remembers the chosen day until another date is picked", async ({ page }) => {
@@ -2358,7 +2649,7 @@ test("the selected future day allows recording at local midnight", async ({ page
   await expect(plan).toBeVisible();
   await expect(nav.getByRole("button", { name: "Начать сегодня" })).toBeVisible();
   await page.clock.fastForward(61_000);
-  await expect(plan).toHaveCount(0);
+  await expect(plan).toHaveAttribute("href", "/app/workouts/plans/new?date=2026-12-21");
   await expect(main.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Начать", exact: true })).toBeVisible();
 });
@@ -2382,6 +2673,8 @@ test("keyboard users can reach the selected day and move by day or week", async 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   await expect(selected).toHaveAttribute("aria-current", "date");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Запланировать тренировку" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("main").getByRole("button", { name: "Начать тренировку" }),
@@ -2677,10 +2970,14 @@ test("returning to a confirmed workout clears a lost response after navigation",
   await expect(active).toBeVisible();
   await nav.getByRole("link", { name: "Календарь" }).click();
   await expect(nav.getByRole("link", { name: "Продолжить" })).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Запланировать тренировку" })).toBeVisible();
+  await main.getByRole("button", { name: /19 февраля 2024/ }).click();
   await page.route("**/api/v1/workouts", (route) => route.abort(), { times: 1 });
-  await page.getByRole("main").getByRole("button", { name: "Начать тренировку" }).click();
-  const error = page.getByRole("main").getByRole("alert");
-  await expect(error).toContainText("Не удалось начать тренировку");
+  await main.getByRole("button", { name: "Добавить за 19 февраля" }).click();
+  const error = main.getByRole("alert");
+  await expect(error).toContainText("Не удалось добавить тренировку за");
   await page.goBack();
   await expect(active).toBeVisible();
   await expect(error).toHaveCount(0);

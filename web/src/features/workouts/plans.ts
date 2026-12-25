@@ -26,10 +26,11 @@ export function isPlan(value: unknown): value is Plan {
     plan.version <= 2147483647 &&
     validPlanGoals(plan.exercises) &&
     plan.exercises.every(
-      ({ name, isBodyweight }) =>
+      ({ name, isPersonal, isBodyweight }) =>
         typeof name === "string" &&
         name.trim() !== "" &&
         Array.from(name).length <= 100 &&
+        typeof isPersonal === "boolean" &&
         typeof isBodyweight === "boolean",
     )
   );

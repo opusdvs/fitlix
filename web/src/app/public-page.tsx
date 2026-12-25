@@ -1,4 +1,7 @@
+import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { readSession } from "../features/auth/session";
+import { SessionError } from "../features/auth/session-error";
 import { Badge } from "../shared/ui";
 import { FeedbackLink } from "./feedback-link";
 import styles from "./public-page.module.css";
@@ -22,13 +25,17 @@ function ResultExample() {
   );
 }
 
-export function PublicPage({
+export async function PublicPage({
   variant,
   children,
 }: {
   variant: "home" | "login";
   children: ReactNode;
 }) {
+  const session = await readSession();
+  if (session === "unavailable") return <SessionError />;
+  if (session) redirect("/app");
+
   const Heading = variant === "home" ? "h1" : "h2";
   return (
     <main className={styles.page} data-variant={variant}>

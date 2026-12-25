@@ -63,11 +63,15 @@ internal data class Draft(val name: String, val date: String, val notes: String,
     }
     val canFinish get() = validDetails && validResults && blocks.any { block -> block.lines.any { it.done } }
 
-    fun add(exercise: Exercise, initialSets: Int = 0): Draft {
-        val id = UUID.randomUUID().toString()
-        val rows = if (exercise.isCardio) listOf(Line(id)) else List(initialSets) { Line() }
-        return copy(blocks = blocks + EditableBlock(id, exercise, rows))
-    }
+    fun add(exercise: Exercise) = addAll(listOf(exercise))
+
+    fun addAll(exercises: List<Exercise>, initialSets: Int = 0) = copy(
+        blocks = blocks + exercises.map { exercise ->
+            val id = UUID.randomUUID().toString()
+            val rows = if (exercise.isCardio) listOf(Line(id)) else List(initialSets) { Line() }
+            EditableBlock(id, exercise, rows)
+        },
+    )
 
     fun change(id: String, edit: (EditableBlock) -> EditableBlock) =
         copy(blocks = blocks.map { if (it.id == id) edit(it) else it })

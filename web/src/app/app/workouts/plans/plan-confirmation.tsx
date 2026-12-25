@@ -44,7 +44,7 @@ export function PlanConfirmation({
   const dateError =
     target === plan.date
       ? "Выберите другую дату."
-      : planErrors({ ...plan, date: target }, localDateKey(today)).date;
+      : planErrors({ ...plan, date: target }, localDateKey(today), "move").date;
   const moveLabel = label
     ? "Перенести на " + dayMonth.format(new Date(target + "T00:00:00"))
     : "Перенести";

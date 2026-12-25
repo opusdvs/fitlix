@@ -45,36 +45,17 @@ export function localDateKey(date: Date) {
   return `${String(date.getFullYear()).padStart(4, "0")}-${mm}-${dd}`;
 }
 
-export function emptyDay(
+export function emptyDayDescription(
   selected: Date,
   today: Date,
   { completedCount, plannedCount }: Pick<WorkoutCalendar, "completedCount" | "plannedCount">,
-): {
-  description: string;
-  action:
-    { kind: "start"; label: string; date?: string } | { kind: "plan"; label: string; date: string };
-} {
+) {
   if (selected > today) {
-    return {
-      description: `Составьте план заранее. Начать занятие можно будет ${dayMonth.format(selected)}.`,
-      action: { kind: "plan", label: "Запланировать тренировку", date: localDateKey(selected) },
-    };
+    return `Составьте план заранее. Начать занятие можно будет ${dayMonth.format(selected)}.`;
   }
-  const description =
-    completedCount || plannedCount
-      ? "За этот день нет записей."
-      : `В ${monthPrepositional[selected.getMonth()]} пока нет тренировок.`;
-  return {
-    description,
-    action:
-      selected < today
-        ? {
-            kind: "start",
-            label: `Добавить за ${dayMonth.format(selected)}`,
-            date: localDateKey(selected),
-          }
-        : { kind: "start", label: "Начать тренировку" },
-  };
+  return completedCount || plannedCount
+    ? "За этот день нет записей."
+    : `В ${monthPrepositional[selected.getMonth()]} пока нет тренировок.`;
 }
 
 function daysFrom(date: Date, first: number, count: number) {

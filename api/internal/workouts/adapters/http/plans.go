@@ -79,6 +79,7 @@ type planGoal struct {
 type planExercise struct {
 	planGoal
 	Name         string `json:"name"`
+	IsPersonal   bool   `json:"isPersonal"`
 	IsBodyweight bool   `json:"isBodyweight"`
 }
 
@@ -116,7 +117,10 @@ func goalPayload(block domain.Block) planGoal {
 func planPayload(plan domain.Plan) planResponse {
 	exercises := make([]planExercise, len(plan.Exercises))
 	for i, block := range plan.Exercises {
-		exercises[i] = planExercise{planGoal: goalPayload(block.Block), Name: block.Exercise.Name, IsBodyweight: block.Exercise.IsBodyweight}
+		exercises[i] = planExercise{
+			planGoal: goalPayload(block.Block), Name: block.Exercise.Name,
+			IsPersonal: block.Exercise.IsPersonal, IsBodyweight: block.Exercise.IsBodyweight,
+		}
 	}
 	return planResponse{plan.ID, "planned", plan.Date, plan.Name, plan.Notes, plan.Version, exercises}
 }

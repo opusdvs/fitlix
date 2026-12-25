@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import ru.fitlix.app.*
 import ru.fitlix.app.R
+import ru.fitlix.app.exercises.demoFor
+import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.WorkoutFields
@@ -31,6 +33,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout) {
     val calendar = diary.calendar
     val plan = ui.details
+    val demos = rememberDemos()
     val today = LocalDate.now()
     DiaryDialog(entry.name.ifBlank { "Без названия" }, diary::back) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,7 +54,10 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
             plan.exercises.isEmpty() -> Text("Пока без упражнений", style = T.label)
             else -> plan.exercises.forEach { item ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(item.name, style = T.button)
+                    val exercise = item.exercise
+                    PlanTechnique(exercise, demos.demoFor(exercise), Modifier.fillMaxWidth()) {
+                        planGoal(item.cardio, item.sets, item.isBodyweight)
+                    }
                     if (item.isBodyweight) Text("Свой вес · указан дополнительный вес", style = T.small)
                     if (item.cardio != null) {
                         val minutes = item.cardio.durationMinutes?.let { "$it мин" } ?: "—"
@@ -75,18 +81,20 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
 }
 
 @Composable
-internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
+internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm, today: LocalDate) {
     val calendar = diary.calendar
     val draft = form.draft
+    val demos = rememberDemos()
     val original = form.original
-    val valid = draft.validDetails && draft.validResults
+    val needsDate = ui.needsNewDate(today)
+    val valid = !needsDate && draft.validDetails && draft.validResults
     val enabled = !ui.locked
     var deleting by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
-    val showFields = original != null || draft.blocks.isEmpty() || !draft.validDetails || details
+    val showFields = original != null || draft.blocks.isEmpty() || !draft.validDetails || details || needsDate
     val scroll = rememberScrollState()
-    LaunchedEffect(details) {
-        if (details) scroll.scrollTo(0)
+    LaunchedEffect(details, needsDate) {
+        if (details || needsDate) scroll.scrollTo(0)
     }
     val order = rememberExerciseOrder(draft.blocks, scroll) { id, delta ->
         calendar.edit { move(id, delta) }
@@ -107,7 +115,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FitlixButton(if (draft.blocks.size > 1) "Добавить ещё" else "Добавить упражнение",
                     diary::openPlanCatalog, Modifier.weight(1f), ButtonVariant.Secondary)
-                if (draft.validDetails) IconButton(
+                if (draft.validDetails && !needsDate) IconButton(
                     onClick = { details = !details },
                     modifier = Modifier.size(52.dp).background(C.tint, S.control).semantics {
                         stateDescription = if (details) "Раскрыто" else "Свёрнуто"
@@ -151,6 +159,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
         }
         Column(Modifier.fillMaxWidth().onGloballyPositioned { order.viewport = it.boundsInRoot() }
             .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (needsDate) Text("Выберите сегодня или более позднюю дату.", color = C.error, style = T.label)
             if (showFields) WorkoutFields(draft, enabled, { calendar.movePlan() }, calendar::edit)
             if (draft.blocks.isEmpty()) DiaryCard(inset = 21.dp) {
                 Text("Пока нет упражнений", style = T.section)
@@ -159,7 +168,10 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
                     ButtonVariant.Secondary, enabled)
             }
             draft.blocks.forEachIndexed { index, block ->
-                key(block.id) { order.Item(index) { PlanBlock(calendar, block, index, order, enabled) } }
+                key(block.id) {
+                    val demo = demos.demoFor(block.exercise)
+                    order.Item(index) { PlanBlock(calendar, block, index, order, enabled, demo) }
+                }
             }
             if (draft.blocks.isNotEmpty()) Text("Все цели необязательны.", Modifier.align(Alignment.CenterHorizontally),
                 style = T.small, color = C.secondary)
@@ -169,7 +181,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
             }
         }
     }
-    ui.moveTarget?.let { MovePlan(calendar, form, it) }
+    ui.moveTarget?.let { MovePlan(calendar, form, it, today) }
     if (deleting && original != null) {
         Confirm("Удалить план?",
             "План «${original.name.ifBlank { "Без названия" }}» на ${original.date.displayDate()} и его цели будут удалены. История занятий сохранится.",
@@ -178,16 +190,16 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
 }
 
 @Composable
-private fun MovePlan(calendar: CalendarController, form: PlanForm, target: LocalDate) {
+private fun MovePlan(calendar: CalendarController, form: PlanForm, target: LocalDate, today: LocalDate) {
     val context = LocalContext.current
     val original = form.original
-    val tomorrow = LocalDate.now().plusDays(1)
+    val earliest = form.earliestDate(today)
     var picking by remember { mutableStateOf(false) }
-    val canMove = target >= tomorrow && target.toString() != form.draft.date
-    if (picking) DisposableEffect(context) {
+    val canMove = form.canMoveTo(target, today)
+    if (picking) DisposableEffect(context, earliest) {
         val picker = DatePickerDialog(context, { _, y, m, d -> calendar.movePlan(LocalDate.of(y, m + 1, d)) },
             target.year, target.monthValue - 1, target.dayOfMonth)
-        picker.datePicker.minDate = tomorrow.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        picker.datePicker.minDate = earliest.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         picker.setOnDismissListener { picking = false }
         picker.show()
         onDispose { picker.dismiss() }

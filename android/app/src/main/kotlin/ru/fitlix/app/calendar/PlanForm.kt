@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.workouts.*
+import java.time.LocalDate
 import java.util.UUID
 
 @Serializable
@@ -17,11 +18,12 @@ internal data class WorkoutPlan(
 @Serializable
 internal data class PlanExercise(
     val id: String, val exerciseId: String, val name: String, val isBodyweight: Boolean,
-    val sets: List<Lift> = emptyList(), val cardio: Cardio? = null,
+    val sets: List<Lift> = emptyList(), val cardio: Cardio? = null, val isPersonal: Boolean = false,
 ) {
+    val exercise get() = Exercise(exerciseId, name, if (cardio == null) "strength" else "cardio",
+        isPersonal, isBodyweight = isBodyweight)
+
     fun edit(): EditableBlock {
-        val exercise = Exercise(exerciseId, name, if (cardio == null) "strength" else "cardio", false,
-            isBodyweight = isBodyweight)
         val rows = cardio?.let {
             listOf(Line(id, it.durationMinutes?.toString().orEmpty(), formatAmount(it.distanceMeters)))
         } ?: sets.map { Line(it.id, formatAmount(it.weightGrams), it.reps?.toString().orEmpty()) }
@@ -34,6 +36,11 @@ internal data class PlanForm(
     val original: WorkoutPlan? = null,
     val requestId: String = UUID.randomUUID().toString(),
 ) {
+    fun earliestDate(today: LocalDate = LocalDate.now()): LocalDate = if (original == null) today else today.plusDays(1)
+
+    fun canMoveTo(target: LocalDate, today: LocalDate = LocalDate.now()) =
+        target >= earliestDate(today) && target.toString() != draft.date
+
     fun body(offset: Int) = buildJsonObject {
         if (original == null) put("requestId", requestId) else put("version", original.version)
         put("date", draft.date)

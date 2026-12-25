@@ -10,6 +10,20 @@ export function newAddress() {
   return `test-${randomUUID()}@example.com`;
 }
 
+export async function checkPublicEntry(page: Page, accountEmail: string) {
+  const response = await page.goto("/");
+  await expect(page).toHaveURL("/");
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["cache-control"]).toContain("no-store");
+  const html = await response!.text();
+  expect(html).not.toContain(accountEmail);
+  expect(html).not.toContain("Мой дневник");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Дневник тренировок");
+  await page.getByRole("link", { name: "Войти или зарегистрироваться" }).click();
+  await expect(page).toHaveURL("/login");
+  await expect(page.getByLabel("Электронная почта")).toHaveValue("");
+}
+
 export async function readCode(email: string, purpose: "login" | "deletion" = "login") {
   const url = process.env.FITLIX_MAIL_URL ?? "http://127.0.0.1:8025";
   const response = await fetch(url + "/api/v1/messages");

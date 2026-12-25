@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { operations } from "../src/shared/api/schema";
-import { newAddress, readCode, testAccount, testOptions } from "./auth";
+import { checkPublicEntry, newAddress, readCode, testAccount, testOptions } from "./auth";
 
 test.use(testOptions);
 
@@ -33,6 +33,35 @@ async function expectSecond(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await page.content()).not.toContain(first.email);
 }
+
+test("a private window opens the public site while the owner is signed in", async ({
+  browser,
+  page,
+}) => {
+  await page.context().addCookies(first.cookies);
+  await page.goto("/");
+  await expect(page).toHaveURL("/app");
+  const guest = await browser.newPage(testOptions);
+  try {
+    await checkPublicEntry(guest, first.email);
+  } finally {
+    await guest.close();
+  }
+});
+
+test("reopening the site after the session cookie expires shows only the public page", async ({
+  page,
+  context,
+}) => {
+  const [cookie] = first.cookies;
+  await context.addCookies([cookie]);
+  await page.goto("/");
+  await expect(page).toHaveURL("/app");
+  await page.close();
+
+  await context.addCookies([{ ...cookie, expires: 1 }]);
+  await checkPublicEntry(await context.newPage(), first.email);
+});
 
 test("parallel API and SSR requests never share profiles or CSRF tokens", async ({
   browser,
@@ -364,6 +393,11 @@ test("stale start and resume actions cannot create or display another account's 
   context,
 }) => {
   await context.addCookies(first.cookies);
+  // Open the calendar before starting elsewhere so its start action becomes stale.
+  const stale = await context.newPage();
+  await stale.goto("/app/calendar");
+  const calendarStart = stale.getByRole("main").getByRole("button", { name: "Начать тренировку" });
+  await expect(calendarStart).toBeVisible();
   await page.goto("/app");
   const start = page.getByRole("main").getByRole("button", { name: "Начать тренировку" });
   await start.click();
@@ -372,9 +406,6 @@ test("stale start and resume actions cannot create or display another account's 
   const startedAt = await time.getAttribute("datetime");
   await page.getByRole("link", { name: "Свернуть" }).click();
   await expect(page.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
-  const stale = await context.newPage();
-  await stale.goto("/app/calendar");
-  const calendarStart = stale.getByRole("main").getByRole("button", { name: "Начать тренировку" });
   await expect(calendarStart).toBeVisible();
   await context.addCookies(second.cookies);
   const rejected = stale.waitForResponse("**/api/v1/workouts");

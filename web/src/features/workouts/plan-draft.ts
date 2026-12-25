@@ -4,7 +4,7 @@ import type { Plan } from "./plans";
 
 export function planDraft(plan: Plan): EditableBlock[] {
   return plan.exercises.map((block) => {
-    const exercise = { id: block.exerciseId, name: block.name };
+    const exercise = { id: block.exerciseId, name: block.name, isPersonal: block.isPersonal };
     if ("cardio" in block)
       return {
         id: block.id,

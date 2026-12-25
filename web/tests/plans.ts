@@ -16,6 +16,144 @@ async function expectNoCompletion(view: Page | Locator) {
 }
 
 export function planTests() {
+  test("catalog icons move in a new and saved plan while personal exercises stay still", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/workouts/plans/new?date=2096-08-26");
+    await page.getByLabel("Название тренировки").fill("Техника");
+    await addToPlan(page, "Приседания");
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/^Повторения/).fill("12");
+    await addToPlan(page, "Бег");
+    await page.getByLabel(/^Время, мин/).fill("20");
+    await page.getByLabel(/^Дистанция, км/).fill("3");
+    await page.getByRole("button", { name: "Вернуться к плану" }).click();
+    await page.getByRole("button", { name: "Добавить ещё" }).click();
+    await page.getByRole("button", { name: "Создать упражнение" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("Тяга резинки");
+    await dialog.getByRole("combobox").selectOption("back");
+    await dialog.getByRole("button", { name: "Создать и добавить" }).click();
+
+    async function checkIcons(view: Locator) {
+      await expect(view.getByRole("button", { name: /Показать технику упражнения/ })).toHaveCount(
+        2,
+      );
+      await expect(
+        view.getByRole("button", { name: /Показать технику.*Тяга резинки/ }),
+      ).toHaveCount(0);
+      const personal = view.getByRole("img", { name: "Личное упражнение" });
+      await expect(personal).toBeVisible();
+      const still = await personal.innerHTML();
+      for (const name of ["Приседания", "Бег"]) {
+        const icon = view.getByRole("img", { name: `Техника упражнения «${name}»` });
+        await icon.scrollIntoViewIfNeeded();
+        const start = await icon.innerHTML();
+        await expect.poll(() => icon.innerHTML()).not.toBe(start);
+      }
+      expect(await personal.innerHTML()).toBe(still);
+    }
+
+    async function watch(name: string, goal: string, escape = false) {
+      const trigger = page.getByRole("button", { name: `Показать технику упражнения «${name}»` });
+      await trigger.click();
+      const viewer = page.getByRole("dialog", { name, exact: true });
+      await expect(viewer).toContainText(goal);
+      const stage = viewer.getByRole("img");
+      const initial = await stage.innerHTML();
+      await expect.poll(() => stage.innerHTML()).not.toBe(initial);
+      await viewer.getByRole("button", { name: "Пауза" }).click();
+      await viewer.getByRole("button", { name: "Продолжить" }).click();
+      if (escape) await page.keyboard.press("Escape");
+      else await viewer.getByRole("button", { name: "Закрыть" }).click();
+      await expect(viewer).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+
+    await checkIcons(page.getByRole("list", { name: "Упражнения" }));
+    await watch("Приседания", "Цель · 12 повторений");
+    await expect(page.getByLabel(/^Повторения/)).toHaveValue("12");
+    const saved = page.waitForResponse("**/api/v1/workouts/plans");
+    await page.getByRole("button", { name: "Сохранить план" }).click();
+    const response = await saved;
+    const { id, version, exercises } = await response.json();
+    const headers = {
+      Origin: new URL(response.url()).origin,
+      "X-CSRF-Token": response.request().headers()["x-csrf-token"],
+    };
+    const planPath = "**/api/v1/workouts/*/plan";
+    await page.route(planPath, (route) => route.fulfill({ status: 503 }));
+    await page.getByRole("button", { name: /Техника/ }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Не удалось загрузить цели");
+    await expect(dialog.getByRole("img")).toHaveCount(0);
+    await page.unroute(planPath);
+    await dialog.getByRole("button", { name: "Повторить" }).click();
+    await expect(dialog).toContainText("20 мин");
+    await checkIcons(dialog);
+    await watch("Бег", "Цель · 20 мин · 3 км", true);
+    await expect(dialog).toContainText("3 км");
+    await expect(dialog).toContainText("Запланировано");
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: /Изменить план/ }).click();
+    await checkIcons(page.getByRole("region", { name: "Упражнения плана" }));
+    await watch("Приседания", "Цель · 12 повторений");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const run = page.getByRole("img", { name: "Техника упражнения «Бег»" });
+    await run.scrollIntoViewIfNeeded();
+    const preview = await run.innerHTML();
+    await page.clock.runFor(400);
+    expect(await run.innerHTML()).toBe(preview);
+    await page.getByRole("button", { name: "Показать технику упражнения «Бег»" }).click();
+    await dialog.getByRole("button", { name: "Воспроизвести" }).click();
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await expect(page.getByLabel(/^Время, мин/)).toHaveValue("20");
+
+    // The following catalog tests use the same account.
+    const plan = await page.request.delete(`/api/v1/workouts/${id}/plan?version=${version}`, {
+      headers,
+    });
+    expect(plan.status()).toBe(204);
+    const archive = await page.request.put(`/api/v1/exercises/${exercises[2].exerciseId}/archive`, {
+      headers,
+    });
+    expect(archive.status()).toBe(204);
+  });
+
+  test("appends several exercises to a plan without replacing goals or earlier blocks", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/workouts/plans/new?date=2097-06-12");
+    await page.getByLabel("Название тренировки").fill("Два блока приседаний и бег");
+    await addToPlan(page, "Приседания");
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/^Повторения/).fill("8");
+    await page.getByRole("button", { name: "Добавить упражнение" }).click();
+    const select = (name: string) =>
+      page.getByRole("button", { name: `Выбрать упражнение «${name}»` });
+    await page.getByRole("combobox", { name: "Группа мышц" }).selectOption("legs");
+    await select("Приседания").click();
+    await page.getByRole("combobox", { name: "Группа мышц" }).selectOption("chest");
+    await select("Жим штанги лёжа").click();
+    await page.getByRole("radio", { name: "Кардио" }).check();
+    await select("Бег").click();
+    await page.getByRole("button", { name: "Убрать «Жим штанги лёжа» из выбора" }).click();
+    await page.getByRole("button", { name: "Добавить в план", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Упражнения" }).getByRole("heading")).toHaveText([
+      "Приседания",
+      "Приседания",
+      "Бег",
+    ]);
+    await expect(page.getByLabel(/^Повторения/)).toHaveValue("8");
+    await page.getByRole("button", { name: "Сохранить план" }).click();
+    await expect(page.getByRole("button", { name: /Два блока приседаний и бег/ })).toContainText(
+      "Приседания, Приседания, Бег",
+    );
+  });
+
   for (const width of [390, 1280]) {
     test(`edit a saved plan, delete one of two and move the last across years at ${width}px`, async ({
       page,
@@ -454,7 +592,10 @@ export function planTests() {
     await expect(save).toBeEnabled();
     await name.fill("Утренняя пробежка");
     await page.clock.fastForward(61_000);
-    await expect(page.getByText("Выберите будущую дату.")).toBeVisible();
+    await expect(date).toHaveAttribute("min", "2096-06-16");
+    await expect(save).toBeEnabled();
+    await date.fill("2096-06-15");
+    await expect(page.getByText("Выберите сегодня или более позднюю дату.")).toBeVisible();
     await expect(save).toBeDisabled();
     await expect(name).toHaveValue("Утренняя пробежка");
     await date.fill("2096-06-18");
@@ -463,8 +604,8 @@ export function planTests() {
     await expect(page.getByRole("button", { pressed: true })).toHaveAccessibleName(
       /16 июня.*нет тренировок/,
     );
-    await expect(page.getByRole("link", { name: /Запланировать/ })).toHaveCount(0);
-    await page.goto("/app/workouts/plans/new?date=2096-06-16");
+    await expect(page.getByRole("link", { name: "Запланировать тренировку" })).toBeVisible();
+    await page.goto("/app/workouts/plans/new?date=2096-06-15");
     await expect(page).toHaveURL("/app/calendar");
     await page.goto("/app/workouts/plans/new?date=2096-02-31");
     await expect(page).toHaveURL("/app/calendar");

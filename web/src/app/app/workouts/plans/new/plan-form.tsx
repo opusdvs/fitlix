@@ -39,7 +39,7 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
 
   useEffect(() => {
     if (!month || requestId.current) return;
-    if (initialDate <= localDateKey(month.today)) {
+    if (initialDate < localDateKey(month.today)) {
       router.replace(calendar.href);
       return;
     }
@@ -49,9 +49,8 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
       month.select(new Date(initialDate + "T00:00:00"));
   }, [initialDate, month, router]);
 
-  const today = month?.today;
-  const tomorrow = today && new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  const errors = planErrors(details, today ? localDateKey(today) : "");
+  const today = month && localDateKey(month.today);
+  const errors = planErrors(details, today ?? "");
   const invalidDetails = Object.keys(errors).length > 0;
   const hasItems = items.length > 0;
   const detailsVisible = showDetails || invalidDetails;
@@ -110,9 +109,9 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
         name={details.name}
         date={label ? details.date : ""}
         items={items}
-        add={(exercise) => {
+        add={(exercises) => {
           setShowDetails(false);
-          add(exercise);
+          add(exercises);
         }}
         close={() => setPicking(false)}
       />
@@ -135,7 +134,7 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
           label="Дата"
           dateLabel={label && label + " года"}
           required
-          min={tomorrow && localDateKey(tomorrow)}
+          min={today ?? undefined}
           value={details.date}
           onChange={(event) => edit("date", event.target.value)}
           error={errors.date}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "../../features/auth/session-sync";
+import { useCalendarRevision } from "../../features/calendar/calendar";
 import { homeState, readOverview, type WorkoutOverview } from "../../features/workouts/overview";
 import { useWorkout } from "../../features/workouts/workout";
 import { EmptyState, ErrorState } from "../../shared/ui";
@@ -51,6 +52,8 @@ function DailyOverview({ today }: { today: Date }) {
   const { checkSession, sessionSignal } = useSession();
   const { status, startTarget, canResume, reportActivity, editor } = useWorkout();
   const date = localDateKey(today);
+  const revision = useCalendarRevision();
+  const [loadedRevision, setLoadedRevision] = useState(revision);
   const [result, setResult] = useState<WorkoutOverview | "unavailable" | null>(null);
   const overview = result && result !== "unavailable" ? result : undefined;
   // Another tab can finish or cancel the workout while the diary is open.
@@ -72,11 +75,13 @@ function DailyOverview({ today }: { today: Date }) {
   }
 
   useEffect(() => {
-    if (!loading) return;
+    // Keep the plan picker mounted while a late save refreshes the same day.
+    if (!loading && loadedRevision === revision) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, sessionSignal]);
     void readOverview(date, signal).then((data) => {
       if (signal.aborted) return;
+      setLoadedRevision(revision);
       if (typeof data === "string") {
         if (data === "unauthorized") checkSession();
         reportActivity("unavailable");
@@ -87,7 +92,16 @@ function DailyOverview({ today }: { today: Date }) {
       }
     });
     return () => controller.abort();
-  }, [date, loading, checkSession, sessionSignal, reportActivity, editor.retiredIds]);
+  }, [
+    date,
+    loading,
+    revision,
+    loadedRevision,
+    checkSession,
+    sessionSignal,
+    reportActivity,
+    editor.retiredIds,
+  ]);
 
   if (loading && !canResume) return <Loading />;
   return (
