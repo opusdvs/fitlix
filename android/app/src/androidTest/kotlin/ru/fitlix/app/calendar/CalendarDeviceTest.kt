@@ -35,22 +35,26 @@ class CalendarDeviceTest {
         val today = LocalDate.now()
         val service = object : TestDiary() {
             val plans = mutableListOf<CalendarWorkout>()
+            val done = CalendarWorkout("8", "completed", 1, "Ходьба", result = DayResult(1, 0, 15, null))
+            var startedPlanId: String? = null
             var running: Workout? = null
             override suspend fun active() = running
             override suspend fun overview(date: LocalDate): Overview {
                 val week = Week(1, plans.size, listOf(Day(today.toString(), 1, plans.size)))
                 val entries = plans.map { Entry(it.id, it.version, it.name, emptyList()) }
                 val active = running?.let { Entry(it.id, it.version, it.name, emptyList(), it.date) }
-                return Overview(today.toString(), week, entries, active, null)
+                val last = Entry(done.id, done.version, done.name,
+                    listOf(Preview("Ходьба", 0, durationMinutes = 15, cardioCompleted = true)), today.toString())
+                return Overview(today.toString(), week, entries, active, last)
             }
             override suspend fun start(planId: String?, version: Int?, offset: Int): Workout {
                 val selected = plans.single { it.id == planId && it.version == version }
                 plans.remove(selected)
-                return Workout(selected.id, selected.version + 1, selected.name, today.toString(), "",
+                startedPlanId = selected.id
+                return Workout("12", 1, selected.name, today.toString(), "",
                     "${today}T12:00:00Z", emptyList(), Plan(selected.name, today.toString())).also { running = it }
             }
             override suspend fun month(month: YearMonth): CalendarMonth {
-                val done = CalendarWorkout("8", "completed", 1, "Ходьба", result = DayResult(1, 0, 15, null))
                 val day = CalendarDay(today.toString(), 1, plans.size, plans + done)
                 return CalendarMonth(month.toString(), 1, plans.size, listOf(day))
             }
@@ -78,7 +82,7 @@ class CalendarDeviceTest {
         tap("План 2")
         compose.runOnIdle { assertNull(service.running) }
         tap("Начать по плану")
-        compose.runOnIdle { assertEquals("11", service.running?.id) }
+        compose.runOnIdle { assertEquals("11", service.startedPlanId) }
         tap("Свернуть")
         tap("Календарь")
         compose.onAllNodesWithText("Запланировано").assertCountEquals(1)

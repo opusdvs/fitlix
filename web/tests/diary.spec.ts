@@ -439,7 +439,7 @@ test("refreshes the diary after a repeat source changes or disappears", async ({
   await expect(dialog.getByRole("alert")).toContainText("Тренировка больше недоступна");
   await dialog.getByRole("button", { name: "Закрыть" }).click();
   await expect(page.getByText("Первая запись")).toBeVisible();
-  expect((await page.request.get(activeWorkout)).status()).toBe(204);
+  await expectNoActiveWorkout(page);
 });
 
 test("keeps the active workout accessible when the diary refresh after a repeat conflict fails", async ({
@@ -523,8 +523,44 @@ test.describe("today's plan on the diary", () => {
     await expect(main.getByRole("button", { name: /Вечерняя прогулка/ })).toContainText(
       "Запланировано",
     );
-    expect((await page.request.get(activeWorkout)).status()).toBe(204);
+    await expectNoActiveWorkout(page);
     await deletePlans(page, [[id, version]]);
+  });
+
+  test("a late confirmation keeps the chosen second plan on the diary", async ({ page }) => {
+    await createPlan(page, today(), "Силовая", { empty: true });
+    const main = page.getByRole("main");
+    const chooser = main.getByRole("combobox", { name: "Выберите план" });
+    await page.goto("/app/calendar");
+    await main.getByRole("link", { name: "Запланировать ещё" }).click();
+    await main.getByLabel("Название тренировки").fill("Пробежка");
+    const committed = Promise.withResolvers<string>();
+    const pending = Promise.withResolvers<void>();
+    await page.route("**/api/v1/workouts/plans", async (route) => {
+      const response = await route.fetch();
+      committed.resolve((await response.json()).id);
+      await pending.promise;
+      await route.fulfill({ response });
+    });
+    await main.getByRole("button", { name: "Сохранить план" }).click();
+    const second = await committed.promise;
+    try {
+      await page.goBack();
+      await page.getByRole("link", { name: "Главная" }).click();
+      const first = await chooser.inputValue();
+      await chooser.selectOption({ label: "2. Пробежка" });
+      const refreshed = page.waitForResponse((response) => overviewURL(new URL(response.url())));
+      pending.resolve();
+      await refreshed;
+      await expect(chooser).toHaveValue(second);
+      await expectNoActiveWorkout(page);
+      await deletePlans(page, [
+        [first, 1],
+        [second, 1],
+      ]);
+    } finally {
+      pending.resolve();
+    }
   });
 
   test("plan twice from today's card, start the second from home and resume it", async ({
@@ -558,12 +594,12 @@ test.describe("today's plan on the diary", () => {
     }
     await page.reload();
     await expect(plans).toContainText(["Силовая", "Пробежка"]);
-    expect((await page.request.get(activeWorkout)).status()).toBe(204);
+    await expectNoActiveWorkout(page);
     await page.getByRole("link", { name: "Главная" }).click();
     const chooser = main.getByRole("combobox", { name: "Выберите план" });
     await expect(chooser.getByRole("option")).toHaveText(["1. Силовая", "2. Пробежка"]);
     await chooser.selectOption({ index: 1 });
-    expect((await page.request.get(activeWorkout)).status()).toBe(204);
+    await expectNoActiveWorkout(page);
     await main.getByRole("button", { name: "Начать по плану" }).click();
     await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
     const lookup = Promise.withResolvers<void>();
@@ -1164,6 +1200,10 @@ test.describe("completed workouts alongside a plan", () => {
 });
 
 const activeWorkout = "/api/v1/workouts/active";
+
+async function expectNoActiveWorkout(page: Page) {
+  expect((await page.request.get(activeWorkout)).status()).toBe(204);
+}
 
 async function startRepeat(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 });
