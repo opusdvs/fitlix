@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId } from "react";
 import type { Exercise } from "./api";
-import { Badge, Button, PencilIcon, PlusIcon } from "../../shared/ui";
+import { Badge, Button, PencilIcon } from "../../shared/ui";
 import { historyHref } from "./history";
 import { exerciseMotion } from "./motion";
 import { Figure } from "./motion/figure";
@@ -17,8 +17,8 @@ const bodyweightLabel = "Свой вес";
 type Selection = {
   counts: ReadonlyMap<string, number>;
   plan?: boolean;
-  selectedId: string | null;
-  select: (id: string | null) => void;
+  selectedIds: ReadonlySet<string>;
+  toggle: (id: string) => void;
 };
 
 type ListProps = {
@@ -36,7 +36,7 @@ export function ExerciseRow({
 }: {
   item: Exercise;
   count?: number;
-  mode?: "catalog" | "workout";
+  mode?: "catalog" | "picker" | "workout";
   cardioCompleted?: boolean;
 }) {
   const { name } = item;
@@ -60,11 +60,12 @@ export function ExerciseRow({
           </Badge>
         )}
       </span>
+      {mode === "picker" && item.type === "cardio" && <small>Кардио</small>}
       {count > 0 && <small>В тренировке ×{count}</small>}
       {item.isPersonal && <Badge className={styles.personal}>Личное</Badge>}
       {item.type === "strength" && (
         <small id={groupId}>
-          {bodyweight && mode === "catalog" && `${bodyweightLabel} · `}
+          {bodyweight && mode !== "workout" && `${bodyweightLabel} · `}
           {muscleGroupLabels[item.muscleGroup]}
         </small>
       )}
@@ -98,19 +99,19 @@ export function ExerciseList({ items, labelledBy, selection, onEdit }: ListProps
     <ul className={styles.list} aria-labelledby={labelledBy}>
       {items.map((item) => {
         const { id, name } = item;
-        const selected = selection?.selectedId === id;
+        const selected = selection?.selectedIds.has(id);
         if (selection?.plan) {
           const count = selection.counts.get(id);
           const countId = `${labelledBy}-${id}-count`;
           return (
-            <li key={id}>
+            <li key={id} data-selected={selected}>
               <button
                 type="button"
                 className={styles.choice}
                 aria-label={`Выбрать упражнение «${name}»`}
                 aria-pressed={selected}
                 aria-describedby={count ? countId : undefined}
-                onClick={() => selection.select(selected ? null : id)}
+                onClick={() => selection.toggle(id)}
               >
                 <span className={styles.label}>
                   <strong>{name}</strong>
@@ -120,23 +121,22 @@ export function ExerciseList({ items, labelledBy, selection, onEdit }: ListProps
                       {muscleGroupLabels[item.muscleGroup]}
                     </small>
                   )}
+                  {item.type === "cardio" && <small>Кардио</small>}
                   {item.isPersonal && <Badge className={styles.personal}>Личное</Badge>}
                   {count && <small id={countId}>В плане ×{count}</small>}
                 </span>
-                {selected ? (
-                  <Badge tone="success">Выбрано</Badge>
-                ) : (
-                  <span className={styles.plus}>
-                    <PlusIcon />
-                  </span>
-                )}
+                <span aria-hidden="true" className={styles.mark} />
               </button>
             </li>
           );
         }
         return (
-          <li key={id}>
-            <ExerciseRow item={item} count={selection?.counts.get(id)} />
+          <li key={id} data-selected={selected}>
+            <ExerciseRow
+              item={item}
+              mode={selection ? "picker" : "catalog"}
+              count={selection?.counts.get(id)}
+            />
             {!selection && (
               <Link
                 href={historyHref(id)}
@@ -162,15 +162,15 @@ export function ExerciseList({ items, labelledBy, selection, onEdit }: ListProps
             {selection && (
               <Button
                 variant="secondary"
-                className={selected ? styles.selected : styles.action}
+                className={styles.action}
                 aria-label={`Выбрать упражнение «${name}»`}
                 aria-pressed={selected}
                 aria-description={
                   selection.counts.has(id) ? `В тренировке ×${selection.counts.get(id)}` : undefined
                 }
-                onClick={() => selection.select(selected ? null : id)}
+                onClick={() => selection.toggle(id)}
               >
-                {selected ? <Badge tone="success">Выбрано</Badge> : <PlusIcon />}
+                <span aria-hidden="true" className={styles.mark} />
               </Button>
             )}
           </li>

@@ -17,7 +17,7 @@ internal data class Catalog(
     val picking: Boolean,
     val items: List<Exercise>? = null,
     val filter: Filter = Filter(),
-    val selected: Exercise? = null,
+    val selected: List<Exercise> = emptyList(),
     val form: ExerciseForm? = null,
     val duplicate: Exercise? = null,
 )

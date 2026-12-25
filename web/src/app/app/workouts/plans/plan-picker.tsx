@@ -18,7 +18,7 @@ type Props = {
   name: string;
   date: string;
   items: EditableBlock[];
-  add: (exercise: Exercise) => void;
+  add: (exercises: Exercise[]) => void;
   close: () => void;
 };
 
@@ -41,7 +41,7 @@ export function PlanPicker({ user, csrfToken, name, date, items, add, close }: P
 
   useEffect(() => {
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) close();
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
@@ -53,7 +53,7 @@ export function PlanPicker({ user, csrfToken, name, date, items, add, close }: P
   return (
     <>
       <PlanCatalogHeader user={user} close={close} />
-      <ExerciseFilters plan>
+      <ExerciseFilters>
         {catalog === null ? (
           <div role="status" aria-label="Загрузка упражнений" aria-busy="true">
             <SkeletonCard rows={3} />

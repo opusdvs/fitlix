@@ -13,64 +13,62 @@ const workout = "/app/workouts/new";
 const picker = "/app/exercises?from=workout";
 const endpoint = "**/api/v1/exercises";
 
-for (const width of [390, 1440]) {
-  test(`confirms only the last visible exercise at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+for (const width of [320, 390, 1440]) {
+  test(`adds a selection across filters in order with one confirmation at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : width === 390 ? 844 : 900 });
     await page.goto(picker);
     const select = (name: string) =>
       page.getByRole("button", { name: `Выбрать упражнение «${name}»` });
     const confirm = page.getByRole("button", { name: "Добавить в тренировку", exact: true });
-    const create = page.getByRole("button", { name: "Создать упражнение" });
-    const back = page.getByRole("link", { name: "Вернуться к записи" });
     const search = page.getByRole("searchbox");
     const card = page.getByRole("complementary", { name: "Запись тренировки" });
-    await expect(create).toBeInViewport();
-    await expect(confirm).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Создать упражнение" })).toBeInViewport();
+    const heading = page.getByRole("heading", { name: "Упражнения", level: 1 });
+    expect(
+      await heading.evaluate(
+        (el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight),
+      ),
+    ).toBe(true);
+    await expect(confirm).toBeDisabled();
     if (width >= 1024) {
       await expect(card).toContainText("Новая тренировка");
-      await expect(back).toBeVisible();
-    } else {
-      await expect(card.getByRole("heading")).toBeHidden();
+      await expect(page.getByRole("link", { name: "Вернуться к записи" })).toBeVisible();
     }
-
-    await search.fill("жим лёжа");
-    await select("Жим штанги лёжа").press("Enter");
-    await expect(page).toHaveURL(picker);
-    await expect(select("Жим штанги лёжа")).toHaveAttribute("aria-pressed", "true");
-    await expect(confirm).toBeInViewport();
-    await expect(back).toBeHidden();
-    if (width >= 1024) {
-      await expect(card).toContainText("Жим штанги лёжа");
-      await expect(create).toBeVisible();
-    } else {
-      await expect(create).toBeHidden();
-    }
-    await select("Жим гантелей лёжа").click();
-    await expect(select("Жим штанги лёжа")).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByText("Выбрано", { exact: true })).toHaveCount(1);
-    await search.fill("гантелей");
-    await expect(confirm).toBeVisible();
-    await select("Жим гантелей лёжа").click();
-    await expect(confirm).toHaveCount(0);
-    await expect(create).toBeVisible();
-    await select("Жим гантелей лёжа").click();
-    await page.getByRole("radio", { name: "Кардио" }).check();
-    await expect(confirm).toHaveCount(0);
-    await page.getByRole("button", { name: "Сбросить" }).click();
-    await expect(page.getByText("Выбрано", { exact: true })).toHaveCount(0);
 
     await select("Бег").click();
     await page.getByRole("link", { name: "Закрыть и вернуться к тренировке" }).click();
     await expect(page.getByText("Пока нет упражнений")).toBeVisible();
     await page.getByRole("link", { name: "Открыть каталог" }).click();
-    await expect(create).toBeInViewport();
-    await expect(confirm).toHaveCount(0);
+    await expect(confirm).toBeDisabled();
+    await select("Приседания").press("Enter");
+    await search.fill("жим штанги");
+    await select("Жим штанги лёжа").click();
+    await page.getByRole("radio", { name: "Кардио" }).check();
+    await expect(page.getByText("Ничего не найдено")).toBeVisible();
+    await expect(card).toContainText("Выбрано 2");
+    await page.getByRole("button", { name: "Сбросить" }).click();
+    await expect(select("Приседания")).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("radio", { name: "Кардио" }).check();
     await select("Бег").click();
-    await select("Приседания").click();
+    await expect(card).toContainText("Выбрано 3");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await card.getByRole("button", { name: "Убрать «Жим штанги лёжа» из выбора" }).click();
+    await expect(card).toContainText("Выбрано 2");
+    await expect(confirm).toBeInViewport();
     await confirm.dblclick();
     await expect(page).toHaveURL(workout);
     const list = page.getByRole("list", { name: "Упражнения" });
-    await expect(list.locator("strong")).toHaveText(["Приседания"]);
+    await expect(list.locator("strong")).toHaveText(["Приседания", "Бег"]);
+    await page.getByRole("link", { name: "Добавить упражнение" }).click();
+    await select("Приседания").click();
+    await select("Бег").click();
+    await select("Приседания").click();
+    await expect(select("Приседания")).toHaveAttribute("aria-pressed", "false");
+    await select("Приседания").click();
+    await confirm.click();
+    await expect(list.locator("strong")).toHaveText(["Приседания", "Бег", "Бег", "Приседания"]);
   });
 }
 

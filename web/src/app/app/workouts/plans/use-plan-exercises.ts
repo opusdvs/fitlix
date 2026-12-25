@@ -35,11 +35,13 @@ export function usePlanExercises(
     onChange();
   }
 
-  function add(exercise: Exercise) {
-    const block = newExerciseBlock(exercise);
-    added.current = block.id;
-    updateItems([...items, block]);
-    setFocusedCardioId(block.cardio && goals ? block.id : null);
+  function add(exercises: Exercise[]) {
+    const blocks = exercises.map((exercise) => newExerciseBlock(exercise));
+    const first = blocks[0];
+    if (!first) return;
+    added.current = first.id;
+    updateItems([...items, ...blocks]);
+    setFocusedCardioId(blocks.length === 1 && first.cardio && goals ? first.id : null);
     setPicking(false);
   }
 

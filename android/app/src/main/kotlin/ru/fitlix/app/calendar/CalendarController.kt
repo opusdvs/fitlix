@@ -178,7 +178,7 @@ internal class CalendarController(
             deleting = false, creationUnconfirmed = false)
     }
 
-    fun add(item: Exercise) = edit { add(item) }
+    fun add(exercises: List<Exercise>) = edit { addAll(exercises) }
 
     fun save() {
         val form = ui.form ?: return

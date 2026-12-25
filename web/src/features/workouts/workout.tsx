@@ -259,10 +259,13 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     else setSelection(update);
   }
 
-  function add(exercise: Exercise) {
-    const block = newExerciseBlock(exercise, { repeat: !!active?.sourceWorkout });
-    addedBlockRef.current = block.id;
-    edit((current) => [...current, block]);
+  function add(exercises: Exercise[]) {
+    const blocks = exercises.map((exercise) =>
+      newExerciseBlock(exercise, { repeat: !!active?.sourceWorkout }),
+    );
+    if (!blocks.length) return;
+    addedBlockRef.current = blocks[0].id;
+    edit((current) => [...current, ...blocks]);
   }
 
   function resolveSelection(append: boolean) {

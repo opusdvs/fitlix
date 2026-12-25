@@ -465,24 +465,40 @@ internal class Diary(
 
     private fun loadCatalog() = request(::loadCatalog) {
         val items = service.catalog()
-        ui = ui.copy(catalog = catalog.copy(items = items, selected = items.find { it.id == catalog.selected?.id }))
+        val byId = items.associateBy { it.id }
+        ui = ui.copy(catalog = catalog.copy(items = items, selected = catalog.selected.mapNotNull { byId[it.id] }))
     }
 
     fun filter(filter: Filter) {
-        ui = ui.copy(catalog = catalog.copy(filter = filter, selected = catalog.selected?.takeIf(filter::matches)))
+        ui = ui.copy(catalog = catalog.copy(filter = filter))
     }
 
     fun select(item: Exercise) {
-        ui = ui.copy(catalog = catalog.copy(selected = item.takeUnless { catalog.selected == it }))
+        if (!catalog.picking || ui.loading) return
+        val items = catalog.selected
+        val selected = if (items.any { it.id == item.id }) items.filterNot { it.id == item.id } else items + item
+        ui = ui.copy(catalog = catalog.copy(selected = selected))
     }
 
-    fun add(item: Exercise) {
-        if (pickingPlan) calendar.add(item)
+    fun addSelected() {
+        if (catalog.picking && !ui.loading && catalog.selected.isNotEmpty()) append(catalog.selected)
+    }
+
+    private fun append(items: List<Exercise>) {
+        if (pickingPlan) calendar.add(items)
         else recorder?.let { record ->
             val repeating = record.state.value.confirmed.sourceWorkout != null
-            record.edit(true) { add(item, initialSets = if (repeating) 3 else 0) }
+            record.edit(true) { addAll(items, initialSets = if (repeating) 3 else 0) }
         }
         closePicker()
+    }
+
+    fun chooseCreated(item: Exercise) {
+        if (!catalog.picking) return
+        if (catalog.selected.isEmpty()) return append(listOf(item))
+        val items = (catalog.items.orEmpty() + item).associateBy { it.id }.values.sortedBy { it.name }
+        val selected = (catalog.selected + item).associateBy { it.id }.values.toList()
+        ui = ui.copy(catalog = Catalog(true, items, Filter(query = item.name), selected), error = null)
     }
 
     fun edit(form: ExerciseForm) {
@@ -505,7 +521,7 @@ internal class Diary(
                 ui = ui.copy(error = "Упражнение с таким названием уже есть.")
                 return@request
             }
-            if (catalog.picking) add(saved)
+            if (catalog.picking) chooseCreated(saved)
             else {
                 ui = ui.copy(catalog = Catalog(false, filter = Filter(query = saved.name)))
                 reloadAfterChange()

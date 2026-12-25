@@ -170,6 +170,7 @@ export function PlanCatalogHeader({ user, close }: { user: Profile; close: () =>
       </div>
       <div className={styles.title}>
         <h1>{exercises.title}</h1>
+        <div id="catalog-create" className={styles.createSlot} />
         <button type="button" className={styles.close} onClick={close}>
           Закрыть
         </button>
@@ -208,6 +209,7 @@ function PageHeader({
       </div>
       <div className={styles.title} data-profile={section === profile}>
         <h1>{section.title}</h1>
+        {section === exercises && <div id="catalog-create" className={styles.createSlot} />}
         {section === home && <span>{date}</span>}
         {section === calendar && (
           <Button

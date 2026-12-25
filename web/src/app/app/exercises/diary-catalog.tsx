@@ -45,8 +45,8 @@ export function DiaryCatalog({
   const counts = new Map<string, number>();
   for (const { exercise } of list.items)
     counts.set(exercise.id, (counts.get(exercise.id) ?? 0) + 1);
-  function add(item: Exercise) {
-    list.add(item);
+  function add(exercises: Exercise[]) {
+    list.add(exercises);
     router.replace(workout.href);
   }
   return (

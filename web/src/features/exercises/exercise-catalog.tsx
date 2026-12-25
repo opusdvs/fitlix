@@ -1,18 +1,24 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { Exercise } from "./api";
 import { ExerciseDialog } from "./exercise-dialog";
-import { Button, ButtonLink, EmptyState } from "../../shared/ui";
+import { Button, ButtonLink, EmptyState, PlusIcon } from "../../shared/ui";
 import { ExerciseList } from "./exercise-list";
 import { filterExercises } from "./filter-exercises";
 import { exerciseSections, useExerciseFilters } from "./exercise-filters";
 import styles from "./exercise-catalog.module.css";
 
+// Both picker headers mount alongside the catalog, outside its results grid.
+const noSubscription = () => () => {};
+const createSlot = () => document.getElementById("catalog-create");
+const serverSlot = () => null;
+
 type Selection = {
   counts: ReadonlyMap<string, number>;
-  add: (item: Exercise) => void;
+  add: (items: Exercise[]) => void;
   workoutName: string;
   workoutDate: ReactNode;
 } & ({ workoutHref: string; closePlan?: never } | { closePlan: () => void; workoutHref?: never });
@@ -24,15 +30,16 @@ type Props = { items: Exercise[]; csrfToken: string } & (
 
 export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchive }: Props) {
   const router = useRouter();
+  const slot = useSyncExternalStore(noSubscription, createSlot, serverSlot);
   const plan = !!selection?.closePlan;
   const [action, setAction] = useState<
     { kind: "edit"; item: Exercise } | { kind: "create" } | null
   >(null);
   const [changes, setChanges] = useState(new Map<string, Exercise | null>());
   // Reflect confirmed writes immediately, even while the server page refreshes.
+  const byId = new Map(items.map((item) => [item.id, item]));
   let catalog = items;
   if (changes.size) {
-    const byId = new Map(items.map((item) => [item.id, item]));
     for (const [id, item] of changes) {
       if (item) byId.set(id, item);
       else byId.delete(id);
@@ -41,19 +48,32 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
   }
   const { query, filter, reset, search, adding, startAdding } = useExerciseFilters();
   const results = filterExercises(catalog, query, filter);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = results.find((item) => item.id === selectedId);
-  // Clearing a filter must not restore a choice the user can no longer see.
-  if (selectedId !== null && !selected) setSelectedId(null);
+  const [selectedIds, setSelectedIds] = useState(new Set<string>());
+  // Resolve against the full catalog, including choices hidden by the current filters.
+  const selected = Array.from(selectedIds).flatMap((id) => byId.get(id) ?? []);
+
+  function toggle(id: string) {
+    setSelectedIds((ids) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  function add(items: Exercise[]) {
+    if (!selection || adding || !items.length) return;
+    startAdding(() => selection.add(items));
+  }
 
   function confirm(item: Exercise) {
     setAction(null);
+    if (selection && !selected.length) return add([item]);
+    setChanges((current) => new Map(current).set(item.id, item));
     if (selection) {
-      if (adding) return;
-      startAdding(() => selection.add(item));
+      setSelectedIds((ids) => new Set(ids).add(item.id));
+      reset(item.name);
       return;
     }
-    setChanges((current) => new Map(current).set(item.id, item));
     if (action?.kind === "edit") onUpdate(item);
     if (action?.kind !== "edit" || !filterExercises([item], query, filter).length) {
       reset(item.name);
@@ -71,10 +91,12 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
   const create = (
     <Button
       variant="secondary"
+      className={selection ? styles.create : undefined}
       disabled={adding}
       aria-haspopup="dialog"
       onClick={() => setAction({ kind: "create" })}
     >
+      {selection && <PlusIcon />}
       Создать упражнение
     </Button>
   );
@@ -93,6 +115,8 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
           filter={filter}
           csrfToken={csrfToken}
           counts={selection?.counts}
+          plan={plan}
+          selecting={selected.length > 0}
           onConfirm={confirm}
           onRemoveFromCatalog={remove}
           onClose={() => setAction(null)}
@@ -129,9 +153,7 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
             <ExerciseList
               items={group}
               labelledBy={headingId}
-              selection={
-                selection && { counts: selection.counts, selectedId, select: setSelectedId, plan }
-              }
+              selection={selection && { counts: selection.counts, selectedIds, toggle, plan }}
               onEdit={selection ? undefined : (item) => setAction({ kind: "edit", item })}
             />
           </section>
@@ -143,55 +165,75 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
 
   return (
     <>
+      {slot && createPortal(create, slot)}
       <div className={styles.results} inert={adding}>
         {content}
       </div>
-      <aside
-        className={styles.picker}
-        aria-label={plan ? "План тренировки" : "Запись тренировки"}
-        data-plan={plan}
-        data-selected={!!selected}
-      >
+      <aside className={styles.picker} aria-label={plan ? "План тренировки" : "Запись тренировки"}>
         <div className={styles.card}>
           <div className={styles.details}>
             <div className={styles.date}>
-              {selection.workoutDate && <>{selection.workoutDate} / </>}
-              {plan ? "План" : "Запись"}
+              {selection.workoutDate}
+              <span>
+                {selection.workoutDate && " / "}
+                {plan ? "План" : "Запись"}
+              </span>
             </div>
             <h2>{selection.workoutName}</h2>
-            <p aria-live="polite">
-              {selected
-                ? `Выбрано «${selected.name}»`
-                : plan
-                  ? "Выберите упражнение для плана."
-                  : "Выберите упражнение, чтобы добавить его в тренировку."}
-            </p>
           </div>
-          {selected ? (
-            <Button
-              className={styles.confirm}
-              variant="highlight"
-              disabled={adding}
-              onClick={() => confirm(selected)}
-            >
-              {plan ? "Добавить в план" : "Добавить в тренировку"}
-            </Button>
-          ) : selection.closePlan ? (
-            <Button className={styles.confirm} variant="highlight" disabled>
-              Добавить в план
-            </Button>
+          <div className={styles.summary}>
+            <strong aria-live="polite">Выбрано {selected.length}</strong>
+            {!!selected.length && <span className={styles.order}>В порядке выбора</span>}
+          </div>
+          {selected.length ? (
+            <ol className={styles.chosen} aria-label="Выбранные упражнения">
+              {selected.map(({ id, name }, index) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    aria-label={`Убрать «${name}» из выбора`}
+                    disabled={adding}
+                    onClick={() => toggle(id)}
+                  >
+                    <span aria-hidden="true">{index + 1}</span>
+                    <span className={styles.name}>{name}</span>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           ) : (
-            <ButtonLink className={styles.back} variant="secondary" href={selection.workoutHref}>
-              Вернуться к записи
-            </ButtonLink>
+            <p className={styles.hint}>
+              Отметьте упражнения в каталоге. Они появятся в конце списка в порядке выбора.
+            </p>
           )}
+          <Button
+            className={styles.confirm}
+            variant="highlight"
+            disabled={adding || !selected.length}
+            onClick={() => add(selected)}
+          >
+            {plan ? "Добавить в план" : "Добавить в тренировку"}
+          </Button>
         </div>
         {selection.closePlan ? (
-          <Button className={styles.returnPlan} variant="secondary" onClick={selection.closePlan}>
+          <Button
+            className={styles.back}
+            variant="secondary"
+            disabled={adding}
+            onClick={selection.closePlan}
+          >
             Вернуться к плану
           </Button>
         ) : (
-          create
+          <ButtonLink
+            className={styles.back}
+            variant="secondary"
+            inert={adding}
+            href={selection.workoutHref}
+          >
+            Вернуться к записи
+          </ButtonLink>
         )}
       </aside>
     </>

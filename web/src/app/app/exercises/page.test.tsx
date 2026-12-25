@@ -389,7 +389,7 @@ it("offers only selection for personal exercises when opened from a workout", as
   expect(html).not.toContain("/history");
   expect(html).toContain("Новая тренировка");
   expect(html).toContain("Вернуться к записи");
-  expect(html).not.toContain("Добавить в тренировку");
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>Добавить в тренировку<\/button>/);
   expect(html).not.toContain("Вернуться к тренировке");
   expect(html).not.toContain("Изменить упражнение");
   expect(html).not.toContain("Удалить упражнение");
@@ -418,6 +418,8 @@ it("shows the count on direct picker entry without disabling additional blocks",
   expect(html).toContain("Выбрать упражнение «Бег»");
   expect(html).toContain("Активная тренировка");
   expect(html).toMatch(/<time datetime="2026-03-15">15 мар<\/time>/i);
-  expect(html).not.toContain("Выбрано");
-  expect(html).not.toMatch(/<button[^>]*disabled/);
+  expect(html).toContain("Выбрано 0");
+  const choice = html.match(/<button[^>]*aria-label="Выбрать упражнение «Бег»"[^>]*>/)?.[0];
+  expect(choice).toContain('aria-pressed="false"');
+  expect(choice).not.toContain("disabled");
 });

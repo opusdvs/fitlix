@@ -109,9 +109,9 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
         name={details.name}
         date={label ? details.date : ""}
         items={items}
-        add={(exercise) => {
+        add={(exercises) => {
           setShowDetails(false);
-          add(exercise);
+          add(exercises);
         }}
         close={() => setPicking(false)}
       />

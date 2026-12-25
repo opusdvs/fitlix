@@ -122,6 +122,38 @@ export function planTests() {
     expect(archive.status()).toBe(204);
   });
 
+  test("appends several exercises to a plan without replacing goals or earlier blocks", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/workouts/plans/new?date=2097-06-12");
+    await page.getByLabel("Название тренировки").fill("Два блока приседаний и бег");
+    await addToPlan(page, "Приседания");
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/^Повторения/).fill("8");
+    await page.getByRole("button", { name: "Добавить упражнение" }).click();
+    const select = (name: string) =>
+      page.getByRole("button", { name: `Выбрать упражнение «${name}»` });
+    await page.getByRole("combobox", { name: "Группа мышц" }).selectOption("legs");
+    await select("Приседания").click();
+    await page.getByRole("combobox", { name: "Группа мышц" }).selectOption("chest");
+    await select("Жим штанги лёжа").click();
+    await page.getByRole("radio", { name: "Кардио" }).check();
+    await select("Бег").click();
+    await page.getByRole("button", { name: "Убрать «Жим штанги лёжа» из выбора" }).click();
+    await page.getByRole("button", { name: "Добавить в план", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Упражнения" }).getByRole("heading")).toHaveText([
+      "Приседания",
+      "Приседания",
+      "Бег",
+    ]);
+    await expect(page.getByLabel(/^Повторения/)).toHaveValue("8");
+    await page.getByRole("button", { name: "Сохранить план" }).click();
+    await expect(page.getByRole("button", { name: /Два блока приседаний и бег/ })).toContainText(
+      "Приседания, Приседания, Бег",
+    );
+  });
+
   for (const width of [390, 1280]) {
     test(`edit a saved plan, delete one of two and move the last across years at ${width}px`, async ({
       page,

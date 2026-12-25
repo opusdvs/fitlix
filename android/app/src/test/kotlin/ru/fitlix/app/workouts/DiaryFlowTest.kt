@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.Filter
 import ru.fitlix.app.home.*
 import ru.fitlix.app.calendar.*
 import java.time.YearMonth
@@ -12,6 +13,41 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun confirmSelectionAppendsInOrderWithOneSaveAcrossFilters() = runTest {
+        val squat = Exercise("1", "Приседания", "strength", false, "legs", true)
+        val bench = Exercise("2", "Жим штанги лёжа", "strength", false, "chest")
+        val run = Exercise("3", "Бег", "cardio", false)
+        val server = RecoveryService().apply {
+            remote = first.copy(exercises = listOf(Block("existing", run, emptyList(), Cardio(5, null))))
+        }
+        val diary = Diary(object : DiaryService by server {
+            override suspend fun catalog() = listOf(run, bench, squat)
+        }, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        diary.openCatalog(true)
+        testScheduler.runCurrent()
+        diary.filter(Filter(type = "strength", group = "legs"))
+        diary.select(squat)
+        diary.filter(Filter(query = "жим"))
+        diary.select(bench)
+        diary.filter(Filter(type = "cardio"))
+        diary.select(run)
+        diary.select(bench)
+        assertEquals(listOf(squat, run), diary.state.value.catalog.selected)
+        assertEquals(1, diary.recorder!!.state.value.draft.blocks.size)
+        diary.addSelected()
+        diary.addSelected()
+        testScheduler.runCurrent()
+        assertEquals(Page.Workout, diary.state.value.page)
+        val blocks = server.remote!!.exercises
+        assertEquals(listOf(run, squat, run), blocks.map { it.exercise })
+        assertEquals(3, blocks.map { it.id }.distinct().size)
+        assertEquals(5, blocks.first().cardio?.durationMinutes)
+        assertNull(blocks.last().cardio?.durationMinutes)
+        assertEquals(listOf("PUT 1"), server.requests.filter { it.startsWith("PUT") })
+    }
+
     @Test fun dismissingMoveKeepsTheMissedPlanOpenThroughTheExercisePicker() = runTest {
         val past = LocalDate.now().minusMonths(1)
         val diary = Diary(object : DiaryService by RecoveryService() {
@@ -232,7 +268,8 @@ class DiaryFlowTest {
         testScheduler.runCurrent()
         diary.openCatalog(true)
         testScheduler.runCurrent()
-        diary.add(lift)
+        diary.select(lift)
+        diary.addSelected()
         testScheduler.runCurrent()
         val sets = server.remote!!.exercises.single().sets
         assertEquals(3, sets.map { it.id }.distinct().size)
@@ -242,8 +279,10 @@ class DiaryFlowTest {
 
     @Test fun planPickerKeepsPlanEditsSeparateFromAnActiveWorkout() = runTest {
         val service = RecoveryService()
+        val squat = Exercise("1", "Приседания", "strength", false, "legs", true)
+        val run = Exercise("6", "Бег", "cardio", false)
         val diary = Diary(object : DiaryService by service {
-            override suspend fun catalog() = listOf(Exercise("6", "Бег", "cardio", false))
+            override suspend fun catalog() = listOf(run, squat)
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()
@@ -255,16 +294,23 @@ class DiaryFlowTest {
         diary.calendar.edit { copy(name = "На будущее") }
         diary.openPlanCatalog()
         testScheduler.runCurrent()
+        diary.select(squat)
+        diary.select(run)
         diary.back()
         assertTrue(diary.calendar.editing)
+        assertTrue(diary.calendar.state.value.form!!.draft.blocks.isEmpty())
         diary.openPlanCatalog()
         testScheduler.runCurrent()
-        diary.add(Exercise("6", "Бег", "cardio", false))
+        assertTrue(diary.state.value.catalog.selected.isEmpty())
+        diary.select(squat)
+        diary.filter(Filter(type = "cardio"))
+        diary.select(run)
+        diary.addSelected()
         testScheduler.runCurrent()
         assertEquals(Page.Calendar, diary.state.value.page)
         val draft = diary.calendar.state.value.form!!.draft
         assertEquals("На будущее", draft.name)
-        assertEquals("Бег", draft.blocks.single().exercise.name)
+        assertEquals(listOf(squat, run), draft.blocks.map { it.exercise })
         assertTrue(service.remote!!.exercises.isEmpty())
     }
 

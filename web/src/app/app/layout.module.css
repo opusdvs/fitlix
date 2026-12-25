@@ -497,3 +497,35 @@ button.collapse {
     display: block;
   }
 }
+
+.createSlot:empty {
+  display: none;
+}
+
+.createSlot {
+  margin-left: auto;
+}
+
+@media (width < 1024px) {
+  :is(.header, .catalogHeader):has(.createSlot:not(:empty)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  :is(.header, .catalogHeader):has(.createSlot:not(:empty)) .profile {
+    display: none;
+  }
+
+  .title:has(.createSlot:not(:empty)) {
+    display: contents;
+  }
+
+  .title:has(.createSlot:not(:empty)) .close {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .title:has(.createSlot:not(:empty)) h1 {
+    font-size: clamp(1.25rem, 7vw, 1.75rem);
+  }
+}
