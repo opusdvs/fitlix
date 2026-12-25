@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.home.*
+import ru.fitlix.app.exercises.demoFor
 import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.ui.components.*
 import java.time.LocalDate
@@ -131,7 +132,7 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
             draft.blocks.forEachIndexed { index, block ->
                 key(block.id) {
                     order.Item(index) {
-                        val demo = if (block.exercise.isPersonal) null else demos[block.exercise.name]
+                        val demo = demos.demoFor(block.exercise)
                         ExerciseCard(block, index, state, recorder, enabled, requesters, order, demo,
                             onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) })
                         byBlock[block.id]?.forEach { ComparisonCard(it) }

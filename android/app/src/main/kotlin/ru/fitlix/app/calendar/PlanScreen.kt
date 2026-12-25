@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.exercises.PlanExerciseIcon
+import ru.fitlix.app.exercises.demoFor
 import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
@@ -55,7 +56,7 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
             else -> plan.exercises.forEach { item ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PlanExerciseIcon(item.name, demos[item.name], Modifier.size(56.dp))
+                        PlanExerciseIcon(item.name, demos.demoFor(item.exercise), Modifier.size(56.dp))
                         Text(item.name, style = T.button)
                     }
                     if (item.isBodyweight) Text("Свой вес · указан дополнительный вес", style = T.small)
@@ -167,7 +168,7 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
             }
             draft.blocks.forEachIndexed { index, block ->
                 key(block.id) {
-                    val demo = if (block.exercise.isPersonal) null else demos[block.exercise.name]
+                    val demo = demos.demoFor(block.exercise)
                     order.Item(index) { PlanBlock(calendar, block, index, order, enabled, demo) }
                 }
             }

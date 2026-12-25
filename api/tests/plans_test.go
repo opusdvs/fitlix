@@ -153,6 +153,9 @@ func TestPlanGoalsContract(t *testing.T) {
 	}
 	body := planWith(withSets(blockB, setGoal, emptyGoal), withCardio(cardioBlock, cardioGoal), withSets(blockA))
 	saved := request(body, 201)
+	if strings.Count(saved, `"isPersonal":false`) != 3 {
+		t.Fatal("expected shared exercises in plan", saved)
+	}
 	if !strings.Contains(saved, `"sets":[`+setGoal+","+emptyGoal+`]`) || !strings.Contains(saved, cardioGoal) ||
 		!strings.Contains(saved, `"sets":[]`) || strings.Count(saved, `"isBodyweight":true`) != 2 ||
 		strings.Index(saved, setGoal) > strings.Index(saved, cardioGoal) || strings.Contains(saved, "completed") {

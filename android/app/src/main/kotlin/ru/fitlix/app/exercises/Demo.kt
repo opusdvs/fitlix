@@ -35,7 +35,10 @@ import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
-@Serializable internal data class Demo(val file: String, val description: String)
+@Serializable internal data class Demo(val file: String, val description: String, val frameDurationMs: Long)
+
+internal fun Map<String, Demo>.demoFor(exercise: Exercise): Demo? =
+    if (exercise.isPersonal) null else this[exercise.name]
 
 @Composable
 internal fun rememberDemos(): Map<String, Demo> {
@@ -85,7 +88,7 @@ internal fun PlanExerciseIcon(name: String, demo: Demo?, modifier: Modifier = Mo
         var frame by remember(strip) { mutableIntStateOf(0) }
         LaunchedEffect(strip) {
             while (true) {
-                delay(100)
+                delay(demo.frameDurationMs)
                 frame = (frame + 1) % count
             }
         }

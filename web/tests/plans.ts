@@ -52,7 +52,7 @@ export function planTests() {
     await page.route(planPath, (route) => route.fulfill({ status: 503 }));
     await page.getByRole("button", { name: /Техника/ }).click();
     await expect(dialog.getByRole("alert")).toContainText("Не удалось загрузить цели");
-    await checkIcons(dialog);
+    await expect(dialog.getByRole("img")).toHaveCount(0);
     await page.unroute(planPath);
     await dialog.getByRole("button", { name: "Повторить" }).click();
     await expect(dialog).toContainText("20 мин");

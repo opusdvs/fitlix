@@ -119,14 +119,14 @@ function PlanDialog({ summary, date, status, missed, close }: DialogProps) {
       {plan.exercises.length ? (
         <ol className={styles.exercises} aria-label="Упражнения">
           {plan.exercises.map((exercise, index) => {
-            const item = typeof exercise === "string" ? { id: index, name: exercise } : exercise;
+            if (typeof exercise === "string") return <li key={index}>{exercise}</li>;
             return (
-              <li key={item.id}>
+              <li key={exercise.id}>
                 <div className={styles.exerciseTitle}>
-                  <PlanExerciseIcon exercise={item} />
-                  <strong>{item.name}</strong>
+                  <PlanExerciseIcon exercise={exercise} />
+                  <strong>{exercise.name}</strong>
                 </div>
-                {typeof exercise !== "string" && <Goals exercise={exercise} />}
+                <Goals exercise={exercise} />
               </li>
             );
           })}

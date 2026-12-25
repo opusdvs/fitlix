@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { exerciseMotion } from "./motion";
+import { exerciseMotion, type MotionExercise } from "./motion";
 import { Figure } from "./motion/figure";
 import styles from "./exercise-list.module.css";
 
@@ -20,11 +20,7 @@ export function PersonalIcon() {
   );
 }
 
-export function PlanExerciseIcon({
-  exercise,
-}: {
-  exercise: { name: string; isPersonal?: boolean };
-}) {
+export function PlanExerciseIcon({ exercise }: { exercise: MotionExercise }) {
   const motion = exerciseMotion(exercise);
   const ref = useRef<HTMLSpanElement>(null);
   const [elapsed, setElapsed] = useState(0);

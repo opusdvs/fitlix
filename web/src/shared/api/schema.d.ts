@@ -525,12 +525,14 @@ export interface components {
             id: components["schemas"]["WorkoutExerciseId"];
             exerciseId: components["schemas"]["ExerciseId"];
             name: components["schemas"]["ExerciseName"];
+            isPersonal: boolean;
             isBodyweight: boolean;
             sets: components["schemas"]["PlanSetGoal"][];
         } | {
             id: components["schemas"]["WorkoutExerciseId"];
             exerciseId: components["schemas"]["ExerciseId"];
             name: components["schemas"]["ExerciseName"];
+            isPersonal: boolean;
             isBodyweight: boolean;
             cardio: components["schemas"]["PlanCardioGoal"];
         };

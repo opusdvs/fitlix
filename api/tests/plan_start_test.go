@@ -253,7 +253,9 @@ func TestPlanStartPostgres(t *testing.T) {
 		t.Fatal(got)
 	}
 	check(workoutRequest(token, "", ""), 204)
-	check(getPlanRequest(token, personalID), 200)
+	if got := check(getPlanRequest(token, personalID), 200); !strings.Contains(got, `"isPersonal":true`) {
+		t.Fatal("expected personal exercise in plan", got)
+	}
 	if err := cat.Update(ctx, owner, run.ID, draft); err != nil {
 		t.Fatal(err)
 	}

@@ -17,11 +17,12 @@ internal data class WorkoutPlan(
 @Serializable
 internal data class PlanExercise(
     val id: String, val exerciseId: String, val name: String, val isBodyweight: Boolean,
-    val sets: List<Lift> = emptyList(), val cardio: Cardio? = null,
+    val sets: List<Lift> = emptyList(), val cardio: Cardio? = null, val isPersonal: Boolean = false,
 ) {
+    val exercise get() = Exercise(exerciseId, name, if (cardio == null) "strength" else "cardio",
+        isPersonal, isBodyweight = isBodyweight)
+
     fun edit(): EditableBlock {
-        val exercise = Exercise(exerciseId, name, if (cardio == null) "strength" else "cardio", false,
-            isBodyweight = isBodyweight)
         val rows = cardio?.let {
             listOf(Line(id, it.durationMinutes?.toString().orEmpty(), formatAmount(it.distanceMeters)))
         } ?: sets.map { Line(it.id, formatAmount(it.weightGrams), it.reps?.toString().orEmpty()) }

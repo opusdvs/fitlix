@@ -65,12 +65,19 @@ class CalendarTest {
     private val runId = "f31f6761-4adf-4078-a782-a11699a64c64"
     private val liftId = "f31f6761-4adf-4078-a782-a11699a64c65"
     private val setId = "f31f6761-4adf-4078-a782-a11699a64c66"
-    private val run = """{"id":"$runId","exerciseId":"12","name":"Бег","isBodyweight":false,
+    private val run = """{"id":"$runId","exerciseId":"12","name":"Бег","isPersonal":false,"isBodyweight":false,
         "cardio":{"durationMinutes":null,"distanceMeters":1234}}"""
-    private val lift = """{"id":"$liftId","exerciseId":"13","name":"Брусья","isBodyweight":true,
+    private val lift = """{"id":"$liftId","exerciseId":"13","name":"Брусья","isPersonal":false,"isBodyweight":true,
         "sets":[{"id":"$setId","weightGrams":500,"reps":null}]}"""
     private fun plan(version: Int = 1, date: String = "2026-12-15", blocks: String = "$run,$lift") =
         """{"id":"5","version":$version,"status":"planned","name":"План","notes":"","date":"$date","exercises":[$blocks]}"""
+
+    @Test fun personalAndCatalogExercisesCanShareANameInASavedPlan() = withCalendar { server, api ->
+        val personal = run.replace(runId, liftId).replace("\"12\"", "\"50\"").replace("\"isPersonal\":false", "\"isPersonal\":true")
+        server.enqueue(MockResponse().setBody(plan(blocks = "$run,$personal")))
+        val blocks = api.plan("5").edit().draft.blocks
+        assertEquals(listOf(false, true), blocks.map { it.exercise.isPersonal })
+    }
 
     @Test fun movePreservesOptionalGoalsIdsAndOrderWithoutSendingResults() = withCalendar { server, api ->
         server.enqueue(MockResponse().setBody(plan()))

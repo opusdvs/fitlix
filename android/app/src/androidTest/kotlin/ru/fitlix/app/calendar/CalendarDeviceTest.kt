@@ -35,7 +35,7 @@ class CalendarDeviceTest {
         val items = listOf(
             PlanExercise("a", "1", "Приседания", true),
             PlanExercise("b", "33", "Бег", false, cardio = Cardio(20, 3000)),
-            PlanExercise("c", "50", "Тяга резинки", false),
+            PlanExercise("c", "50", "Приседания", false, isPersonal = true),
         )
         val service = object : TestDiary() {
             override suspend fun plan(id: String) = WorkoutPlan(id, 1, "Утро", date.toString(), "", items)

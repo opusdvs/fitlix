@@ -89,7 +89,7 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                         items.forEachIndexed { index, item ->
                             key(item.id) {
                                 if (index > 0) HorizontalDivider(color = C.subtle)
-                                val demo = if (item.isPersonal) null else demos[item.name]
+                                val demo = demos.demoFor(item)
                                 CatalogItem(diary, item, catalog, counts[item.id], compact, demo, enabled) {
                                     if (demo != null) demonstration = item.name to demo
                                 }

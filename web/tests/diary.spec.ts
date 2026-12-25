@@ -2080,7 +2080,7 @@ test("calendar counts every record and announces both kinds on the same day", as
   await expect(dialog).toContainText("21 декабря");
   await expect(dialog).toContainText("Спокойный темп");
   await expect(dialog.getByRole("listitem")).toHaveText(plan.exercises);
-  const cardio = { name: "Бег", exerciseId: "33", isBodyweight: false };
+  const cardio = { name: "Бег", exerciseId: "33", isBodyweight: false, isPersonal: false };
   await page.route(planURL, (route) =>
     route.fulfill({
       json: {
@@ -2097,6 +2097,7 @@ test("calendar counts every record and announces both kinds on the same day", as
             id: "00000000-0000-4000-8000-000000000002",
             name: "Приседания",
             exerciseId: "1",
+            isPersonal: false,
             isBodyweight: true,
             sets: [{ id: "00000000-0000-4000-8000-000000000003", weightGrams: 0, reps: 12 }],
           },
