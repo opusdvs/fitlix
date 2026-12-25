@@ -1072,7 +1072,8 @@ test("repeat, reorder and remove individual blocks with a shared save queue", as
     { id: expect.any(String), weightGrams: 70125, reps: 6, completed: false },
   ]);
   await page.goto("/app/exercises?from=workout");
-  await expect(page.getByText("В тренировке ×2")).toBeVisible();
+  const runningExercise = page.getByRole("button", { name: "Показать технику упражнения «Бег»" });
+  await expect(runningExercise.getByText("В тренировке ×2")).toBeVisible();
   await page.getByRole("link", { name: "Закрыть и вернуться к тренировке", exact: true }).click();
   await expect(names).toHaveText(["Бег", "Приседания", "Бег"]);
   const drag = async () => {
