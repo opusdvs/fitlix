@@ -7,7 +7,7 @@ import { useCalendar } from "../../../../features/calendar/calendar";
 import { planStatus } from "../../../../features/calendar/labels";
 import type { Profile } from "../../../../features/profile/api";
 import { fieldErrors, formatWorkoutDate } from "../../../../features/workouts/details";
-import { PlanExerciseIcon } from "../../../../features/exercises/exercise-icon";
+import { PlanTechnique } from "../../../../features/workouts/plan-technique";
 import { PlanBlocks, planBlockSummary } from "../../../../features/workouts/plan-blocks";
 import {
   changePlan,
@@ -198,11 +198,12 @@ export function PlanEditor({ plan, csrfToken, user }: Props) {
                 </div>
                 {items.length ? (
                   items.map((item) => (
-                    <div key={item.id} className={styles.row}>
-                      <PlanExerciseIcon exercise={item.exercise} />
-                      <span>{item.exercise.name}</span>
-                      <span>{planBlockSummary(item)}</span>
-                    </div>
+                    <PlanTechnique key={item.id} block={item}>
+                      <span className={styles.exerciseLabel}>
+                        {item.exercise.name}
+                        <small>{planBlockSummary(item)}</small>
+                      </span>
+                    </PlanTechnique>
                   ))
                 ) : (
                   <p>Упражнения пока не добавлены</p>

@@ -68,15 +68,14 @@ internal fun PreviewImage(demo: Demo, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun PlanExerciseIcon(name: String, demo: Demo?, modifier: Modifier = Modifier) {
+internal fun PlanExerciseIcon(demo: Demo?, modifier: Modifier = Modifier) {
     val tile = modifier.background(C.soft, S.field)
     if (demo == null) {
         Icon(painterResource(R.drawable.no_preview), "Личное упражнение", tile, tint = C.secondary)
         return
     }
     var visible by remember { mutableStateOf(false) }
-    Box(tile.semantics { contentDescription = "Техника упражнения «$name»" }
-        .onVisibilityChanged(minFractionVisible = 0.1f) { visible = it }) {
+    Box(tile.onVisibilityChanged(minFractionVisible = 0.1f) { visible = it }) {
         if (!visible) return@Box
         if (!LocalWindowInfo.current.isWindowFocused || !ValueAnimator.areAnimatorsEnabled()) {
             PreviewImage(demo, Modifier.fillMaxSize())
@@ -100,7 +99,7 @@ internal fun PlanExerciseIcon(name: String, demo: Demo?, modifier: Modifier = Mo
 }
 
 @Composable
-internal fun DemoDialog(name: String, demo: Demo, close: () -> Unit) {
+internal fun DemoDialog(name: String, demo: Demo, goal: String = "", close: () -> Unit) {
     var playing by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
     var started by remember { mutableStateOf(playing) }
     var failed by remember { mutableStateOf(false) }
@@ -110,6 +109,7 @@ internal fun DemoDialog(name: String, demo: Demo, close: () -> Unit) {
         ready?.let { if (playing) it.start() else if (it.isPlaying) it.pause() }
     }
     DiaryDialog(name, close, inset = 20.dp) {
+        if (goal.isNotEmpty()) Text("Цель · $goal", style = T.label, color = C.secondary)
         Box(Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = demo.description }) {
             if (started && !failed) AndroidView(
                 modifier = Modifier.fillMaxSize(),

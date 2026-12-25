@@ -23,8 +23,11 @@ export function planTests() {
     await page.goto("/app/workouts/plans/new?date=2096-08-26");
     await page.getByLabel("Название тренировки").fill("Техника");
     await addToPlan(page, "Приседания");
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/^Повторения/).fill("12");
     await addToPlan(page, "Бег");
     await page.getByLabel(/^Время, мин/).fill("20");
+    await page.getByLabel(/^Дистанция, км/).fill("3");
     await page.getByRole("button", { name: "Вернуться к плану" }).click();
     await page.getByRole("button", { name: "Добавить ещё" }).click();
     await page.getByRole("button", { name: "Создать упражнение" }).click();
@@ -34,6 +37,12 @@ export function planTests() {
     await dialog.getByRole("button", { name: "Создать и добавить" }).click();
 
     async function checkIcons(view: Locator) {
+      await expect(view.getByRole("button", { name: /Показать технику упражнения/ })).toHaveCount(
+        2,
+      );
+      await expect(
+        view.getByRole("button", { name: /Показать технику.*Тяга резинки/ }),
+      ).toHaveCount(0);
       const personal = view.getByRole("img", { name: "Личное упражнение" });
       await expect(personal).toBeVisible();
       const still = await personal.innerHTML();
@@ -46,7 +55,25 @@ export function planTests() {
       expect(await personal.innerHTML()).toBe(still);
     }
 
+    async function watch(name: string, goal: string, escape = false) {
+      const trigger = page.getByRole("button", { name: `Показать технику упражнения «${name}»` });
+      await trigger.click();
+      const viewer = page.getByRole("dialog", { name, exact: true });
+      await expect(viewer).toContainText(goal);
+      const stage = viewer.getByRole("img");
+      const initial = await stage.innerHTML();
+      await expect.poll(() => stage.innerHTML()).not.toBe(initial);
+      await viewer.getByRole("button", { name: "Пауза" }).click();
+      await viewer.getByRole("button", { name: "Продолжить" }).click();
+      if (escape) await page.keyboard.press("Escape");
+      else await viewer.getByRole("button", { name: "Закрыть" }).click();
+      await expect(viewer).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+
     await checkIcons(page.getByRole("list", { name: "Упражнения" }));
+    await watch("Приседания", "Цель · 12 повторений");
+    await expect(page.getByLabel(/^Повторения/)).toHaveValue("12");
     const saved = page.waitForResponse("**/api/v1/workouts/plans");
     await page.getByRole("button", { name: "Сохранить план" }).click();
     const response = await saved;
@@ -64,10 +91,13 @@ export function planTests() {
     await dialog.getByRole("button", { name: "Повторить" }).click();
     await expect(dialog).toContainText("20 мин");
     await checkIcons(dialog);
+    await watch("Бег", "Цель · 20 мин · 3 км", true);
+    await expect(dialog).toContainText("3 км");
     await expect(dialog).toContainText("Запланировано");
     await page.keyboard.press("Escape");
     await page.getByRole("link", { name: /Изменить план/ }).click();
     await checkIcons(page.getByRole("region", { name: "Упражнения плана" }));
+    await watch("Приседания", "Цель · 12 повторений");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.clock.install();
     await page.getByRole("button", { name: "Изменить", exact: true }).click();
@@ -76,6 +106,10 @@ export function planTests() {
     const preview = await run.innerHTML();
     await page.clock.runFor(400);
     expect(await run.innerHTML()).toBe(preview);
+    await page.getByRole("button", { name: "Показать технику упражнения «Бег»" }).click();
+    await dialog.getByRole("button", { name: "Воспроизвести" }).click();
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await expect(page.getByLabel(/^Время, мин/)).toHaveValue("20");
 
     // The following catalog tests use the same account.
     const plan = await page.request.delete(`/api/v1/workouts/${id}/plan?version=${version}`, {

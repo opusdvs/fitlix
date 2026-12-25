@@ -70,7 +70,7 @@
 }
 
 .date,
-.composition button {
+.composition .row button {
   padding: 0;
   background: none;
   border: none;
@@ -107,8 +107,15 @@
   overflow-wrap: anywhere;
 }
 
-.composition .row span:last-child {
-  margin-left: auto;
+.exerciseLabel {
+  display: grid;
+  gap: var(--space-4);
+  font: var(--font-label);
+}
+
+.exerciseLabel small {
+  font: var(--font-small);
+  color: var(--color-text-secondary);
 }
 
 .composition h2 {
@@ -117,7 +124,7 @@
   letter-spacing: var(--tracking-section);
 }
 
-.composition button {
+.composition .row button {
   font: inherit;
   letter-spacing: inherit;
   color: var(--color-brand-ink);

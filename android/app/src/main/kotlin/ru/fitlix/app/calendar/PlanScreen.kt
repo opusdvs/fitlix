@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import ru.fitlix.app.*
 import ru.fitlix.app.R
-import ru.fitlix.app.exercises.PlanExerciseIcon
 import ru.fitlix.app.exercises.demoFor
 import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.home.*
@@ -55,9 +54,9 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
             plan.exercises.isEmpty() -> Text("Пока без упражнений", style = T.label)
             else -> plan.exercises.forEach { item ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PlanExerciseIcon(item.name, demos.demoFor(item.exercise), Modifier.size(56.dp))
-                        Text(item.name, style = T.button)
+                    val exercise = item.exercise
+                    PlanTechnique(exercise, demos.demoFor(exercise), Modifier.fillMaxWidth()) {
+                        planGoal(item.cardio, item.sets, item.isBodyweight)
                     }
                     if (item.isBodyweight) Text("Свой вес · указан дополнительный вес", style = T.small)
                     if (item.cardio != null) {

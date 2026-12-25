@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { useSession } from "../../../features/auth/session-sync";
-import { PlanExerciseIcon } from "../../../features/exercises/exercise-icon";
+import { PlanTechnique } from "../../../features/workouts/plan-technique";
 import { useCalendar } from "../../../features/calendar/calendar";
 import type { CalendarWorkout, PlanSummary } from "../../../features/calendar/api";
 import { completedResult, missedExercises, planStatus } from "../../../features/calendar/labels";
@@ -122,10 +122,9 @@ function PlanDialog({ summary, date, status, missed, close }: DialogProps) {
             if (typeof exercise === "string") return <li key={index}>{exercise}</li>;
             return (
               <li key={exercise.id}>
-                <div className={styles.exerciseTitle}>
-                  <PlanExerciseIcon exercise={exercise} />
+                <PlanTechnique block={exercise}>
                   <strong>{exercise.name}</strong>
-                </div>
+                </PlanTechnique>
                 <Goals exercise={exercise} />
               </li>
             );

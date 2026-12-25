@@ -14,7 +14,6 @@ import ru.fitlix.app.Confirm
 import ru.fitlix.app.DiaryCard
 import ru.fitlix.app.R
 import ru.fitlix.app.exercises.Demo
-import ru.fitlix.app.exercises.PlanExerciseIcon
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.EditableBlock
 import ru.fitlix.app.workouts.ExerciseOrder
@@ -49,14 +48,9 @@ internal fun PlanBlock(
     DiaryCard(gap = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             order.Handle(index, item.name, enabled)
-            PlanExerciseIcon(item.name, demo, Modifier.size(48.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.name, style = T.section)
-                FitlixBadge(when {
-                    cardio -> "Кардио"
-                    item.isBodyweight -> "Свой вес"
-                    else -> "Силовое"
-                })
+            PlanTechnique(item, demo, Modifier.weight(1f), editing = true) {
+                val goals = block.result()
+                planGoal(goals.cardio, goals.sets, item.isBodyweight)
             }
             IconButton(
                 onClick = { if (block.hasInput) removeExercise = true else dropExercise() },

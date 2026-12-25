@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, ButtonLink, EmptyState } from "../../shared/ui";
 import { ExerciseRow } from "../exercises/exercise-list";
-import { PlanExerciseIcon } from "../exercises/exercise-icon";
+import { PlanTechnique } from "./plan-technique";
 import type { ActiveWorkout, EditableBlock } from "./api";
 import type { blockActions } from "./blocks";
 import { useWorkout, type useWorkoutList } from "./workout";
@@ -299,7 +299,7 @@ export function Blocks<T extends EditableBlock>({
                         </svg>
                       </button>
                     )}
-                    {plan && <PlanExerciseIcon exercise={exercise} />}
+                    {plan && <PlanTechnique block={block} />}
                     {collapsed ? (
                       <button
                         type="button"

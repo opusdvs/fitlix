@@ -1,0 +1,63 @@
+.row,
+.compact {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-field);
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  width: 100%;
+}
+
+.compact {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+button.row,
+.compact {
+  cursor: pointer;
+}
+
+.play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: var(--color-brand-ink);
+  background: var(--color-brand-tint);
+}
+
+.compact .play {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 0 2px var(--color-bg-surface);
+}
+
+.compact .play svg {
+  width: 20px;
+  height: 20px;
+}
+
+button:hover > .play,
+button:focus-visible > .play {
+  background: var(--color-brand-highlight);
+}

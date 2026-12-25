@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId } from "react";
 import type { Exercise } from "./api";
 import { Badge, Button, PencilIcon, PlusIcon } from "../../shared/ui";
 import { historyHref } from "./history";
 import { exerciseMotion } from "./motion";
 import { Figure } from "./motion/figure";
 import { PersonalIcon } from "./exercise-icon";
-import type { Motion } from "./motion/pose";
+import { TechniqueButton, PlayIcon } from "./technique-button";
 import { muscleGroupLabels } from "./muscle-groups";
 import styles from "./exercise-list.module.css";
 
@@ -28,73 +28,6 @@ type ListProps = {
   onEdit?: (item: Exercise) => void;
 };
 
-function Playback({
-  name,
-  motion,
-  autoplay,
-  onClose,
-}: {
-  name: string;
-  motion: Motion;
-  autoplay: boolean;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [status, setStatus] = useState(autoplay ? "playing" : "ready");
-  const playing = status === "playing";
-  const [elapsed, setElapsed] = useState(0);
-
-  useLayoutEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-
-  useEffect(() => {
-    if (!playing) return;
-    let previous: number | undefined;
-    let frame: number;
-    function tick(now: number) {
-      const delta = now - (previous ?? now);
-      previous = now;
-      setElapsed((time) => time + delta);
-      frame = requestAnimationFrame(tick);
-    }
-    function syncVisibility() {
-      cancelAnimationFrame(frame);
-      previous = undefined;
-      if (!document.hidden) frame = requestAnimationFrame(tick);
-    }
-    syncVisibility();
-    document.addEventListener("visibilitychange", syncVisibility);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("visibilitychange", syncVisibility);
-    };
-  }, [playing]);
-
-  const phase = (elapsed / motion.duration) % 1;
-  return (
-    <dialog
-      ref={dialog}
-      className={styles.dialog}
-      aria-labelledby="exercise-name"
-      onClose={onClose}
-    >
-      <h2 id="exercise-name">{name}</h2>
-      <div className={styles.stage} role="img" aria-label={motion.description}>
-        <Figure pose={motion.pose(phase)} />
-      </div>
-      <div className={styles.actions}>
-        <Button onClick={() => setStatus(playing ? "paused" : "playing")}>
-          {playing ? "Пауза" : status === "paused" ? "Продолжить" : "Воспроизвести"}
-        </Button>
-        <Button variant="secondary" onClick={() => dialog.current?.close()}>
-          Закрыть
-        </Button>
-      </div>
-    </dialog>
-  );
-}
-
 export function ExerciseRow({
   item,
   count = 0,
@@ -108,11 +41,6 @@ export function ExerciseRow({
 }) {
   const { name } = item;
   const labelId = useId();
-  const [selected, setSelected] = useState<{
-    name: string;
-    motion: Motion;
-    autoplay: boolean;
-  } | null>(null);
   const motion = exerciseMotion(item);
   const groupId = item.type === "strength" ? labelId : undefined;
   const bodyweight = item.type === "strength" && item.isBodyweight;
@@ -142,43 +70,26 @@ export function ExerciseRow({
       )}
     </span>
   );
-  return (
-    <>
-      {motion ? (
-        <button
-          type="button"
-          className={styles.row}
-          aria-haspopup="dialog"
-          aria-label={`Показать технику упражнения «${name}»`}
-          aria-describedby={[badgeId, groupId].filter(Boolean).join(" ") || undefined}
-          onClick={() =>
-            setSelected({
-              name,
-              motion,
-              autoplay: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-            })
-          }
-        >
-          <span className={styles.icon}>
-            <Figure pose={motion.pose(motion.preview)} />
-          </span>
-          {label}
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M10 7.5L17 12L10 16.5Z" fill="currentColor" />
-          </svg>
-        </button>
-      ) : (
-        <div className={styles.row}>
-          <span className={styles.icon}>
-            <PersonalIcon />
-          </span>
-          {label}
-        </div>
-      )}
-
-      {selected && <Playback {...selected} onClose={() => setSelected(null)} />}
-    </>
+  return motion ? (
+    <TechniqueButton
+      name={name}
+      motion={motion}
+      className={styles.row}
+      describedBy={[badgeId, groupId].filter(Boolean).join(" ") || undefined}
+    >
+      <span className={styles.icon}>
+        <Figure pose={motion.pose(motion.preview)} />
+      </span>
+      {label}
+      <PlayIcon />
+    </TechniqueButton>
+  ) : (
+    <div className={styles.row}>
+      <span className={styles.icon}>
+        <PersonalIcon />
+      </span>
+      {label}
+    </div>
   );
 }
 
