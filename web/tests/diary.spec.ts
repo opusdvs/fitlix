@@ -483,6 +483,50 @@ test.describe("today's plan on the diary", () => {
   test.use({ timezoneId: "Pacific/Kiritimati" });
   const today = () => new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
 
+  async function deletePlans(page: Page, plans: [string, number][]) {
+    const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
+    const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": csrfToken };
+    for (const [id, version] of plans) {
+      const url = `/api/v1/workouts/${id}/plan?version=${version}`;
+      expect((await page.request.delete(url, { headers })).status()).toBe(204);
+    }
+  }
+
+  test("a late save updates the open diary without starting today's plan", async ({ page }) => {
+    const main = page.getByRole("main");
+    const card = main.getByRole("region", { name: "Тренировка на сегодня" });
+    await page.goto("/app/calendar");
+    await main.getByRole("link", { name: "Запланировать тренировку" }).click();
+    await main.getByLabel("Название тренировки").fill("Вечерняя прогулка");
+    const pending = Promise.withResolvers<void>();
+    const endpoint = "**/api/v1/workouts/plans";
+    await page.route(endpoint, async (route) => {
+      await pending.promise;
+      await route.continue();
+    });
+    const saved = page.waitForResponse(endpoint);
+    try {
+      await main.getByRole("button", { name: "Сохранить план" }).click();
+      await expect(main.getByRole("button", { name: "Сохраняем…" })).toBeDisabled();
+      await page.goBack();
+      await page.getByRole("link", { name: "Главная" }).click();
+      await expect(main.getByRole("link", { name: "Открыть календарь" })).toBeVisible();
+      await expect(card).toHaveCount(0);
+    } finally {
+      pending.resolve();
+    }
+
+    const { id, version } = await (await saved).json();
+    await expect(card.getByRole("heading", { name: "Вечерняя прогулка" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Начать по плану" })).toBeEnabled();
+    await main.getByRole("link", { name: "Открыть календарь" }).click();
+    await expect(main.getByRole("button", { name: /Вечерняя прогулка/ })).toContainText(
+      "Запланировано",
+    );
+    expect((await page.request.get(activeWorkout)).status()).toBe(204);
+    await deletePlans(page, [[id, version]]);
+  });
+
   test("plan twice from today's card, start the second from home and resume it", async ({
     page,
   }) => {
@@ -514,9 +558,12 @@ test.describe("today's plan on the diary", () => {
     }
     await page.reload();
     await expect(plans).toContainText(["Силовая", "Пробежка"]);
-    expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+    expect((await page.request.get(activeWorkout)).status()).toBe(204);
     await page.getByRole("link", { name: "Главная" }).click();
-    await main.getByRole("combobox", { name: "Выберите план" }).selectOption({ index: 1 });
+    const chooser = main.getByRole("combobox", { name: "Выберите план" });
+    await expect(chooser.getByRole("option")).toHaveText(["1. Силовая", "2. Пробежка"]);
+    await chooser.selectOption({ index: 1 });
+    expect((await page.request.get(activeWorkout)).status()).toBe(204);
     await main.getByRole("button", { name: "Начать по плану" }).click();
     await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
     const lookup = Promise.withResolvers<void>();
@@ -541,16 +588,11 @@ test.describe("today's plan on the diary", () => {
     await main.getByRole("button", { name: "Отменить тренировку" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Отменить тренировку" }).click();
     await expect(plans).toHaveCount(2);
-    const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
-    const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": csrfToken };
     // Cancelling the workout restores the second plan at the next version.
-    for (const [id, version] of [
+    await deletePlans(page, [
       [ids[0], 1],
       [ids[1], 2],
-    ] as const) {
-      const url = `/api/v1/workouts/${id}/plan?version=${version}`;
-      expect((await page.request.delete(url, { headers })).status()).toBe(204);
-    }
+    ]);
   });
 
   test("choose the second plan, recover a lost response and restore it after cancellation", async ({

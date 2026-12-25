@@ -63,7 +63,7 @@ internal class Diary(
     private val authError: (Int) -> Unit,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
-    val calendar = CalendarController(service, scope, authError)
+    val calendar = CalendarController(service, scope, ::refreshOverview, authError)
     val progress = ProgressController(service, scope, authError)
     private val path = mutableListOf<PreviousPage>()
     private var editorScope: CoroutineScope? = null
@@ -179,11 +179,11 @@ internal class Diary(
         path.clear()
         ui = ui.copy(page = Page.Calendar, summary = null, catalog = Catalog(false))
         calendar.open(date)
-        refreshRunning()
+        refreshOverview()
     }
 
     // A background overview must not replace the visible form, feedback or retry action.
-    private fun refreshRunning() {
+    private fun refreshOverview() {
         overviewRead?.cancel()
         val page = ui.page
         overviewRead = scope.launch {
@@ -239,7 +239,7 @@ internal class Diary(
     }
 
     fun refresh() {
-        if (ui.page == Page.Calendar && !ui.loading) refreshRunning()
+        if (ui.page == Page.Calendar && !ui.loading) refreshOverview()
         if (ui.loading || ui.error != null || ui.repeat != null || ui.startIssue != null) return
         when (ui.page) {
             Page.Home -> home()
@@ -283,7 +283,7 @@ internal class Diary(
     private fun startIssue(issue: StartIssue) {
         retryAction = null
         ui = ui.copy(repeat = null, startIssue = issue, canRetry = false, error = null)
-        if (issue.active) refreshRunning()
+        if (issue.active) refreshOverview()
     }
 
     fun startDate(date: LocalDate) {
@@ -333,7 +333,7 @@ internal class Diary(
                 if (ui.page == Page.Calendar) {
                     ui = ui.copy(overview = ui.overview?.copy(activeWorkout = null))
                     calendar.refresh()
-                    refreshRunning()
+                    refreshOverview()
                 } else {
                     ui = ui.copy(page = Page.Home)
                     retryAction = ::home
@@ -433,9 +433,9 @@ internal class Diary(
         if (record != null && record.state.value.failure == null) {
             request(null) {
                 record.flush()
-                if (ui.page == Page.Calendar) refreshRunning()
+                if (ui.page == Page.Calendar) refreshOverview()
             }
-        } else if (previous.page == Page.Calendar) refreshRunning()
+        } else if (previous.page == Page.Calendar) refreshOverview()
     }
 
     fun openPlanCatalog() {
@@ -445,7 +445,7 @@ internal class Diary(
     private fun closePicker() {
         val page = if (pickingPlan) Page.Calendar else Page.Workout
         ui = ui.copy(catalog = Catalog(false), error = null, page = page)
-        if (page == Page.Calendar) refreshRunning()
+        if (page == Page.Calendar) refreshOverview()
     }
 
     fun openCatalog(picking: Boolean) {

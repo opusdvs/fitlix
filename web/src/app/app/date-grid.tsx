@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, type KeyboardEvent } from "react";
-import { useCalendar } from "../../features/calendar/calendar";
+import { useCalendar, useCalendarRevision } from "../../features/calendar/calendar";
 import { calendarTotal, dayRecords, type Counts } from "../../features/calendar/labels";
 import { useWorkoutCalendar } from "../../features/calendar/use-workout-calendar";
 import type { WorkoutOverview } from "../../features/workouts/overview";
@@ -126,7 +126,8 @@ export function WeekOverview({
 export function MonthOverview({ csrfToken }: { csrfToken: string }) {
   const month = useCalendar();
   const date = month && localDateKey(month.selected);
-  const { result, retry } = useWorkoutCalendar(date && date.slice(0, 7), month?.revision);
+  const revision = useCalendarRevision();
+  const { result, retry } = useWorkoutCalendar(date && date.slice(0, 7), revision);
   if (!month || !date) return <CalendarLoading />;
   const { today, selected, move } = month;
   const loading = result === null;

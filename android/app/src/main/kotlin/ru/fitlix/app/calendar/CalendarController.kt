@@ -38,6 +38,7 @@ internal data class CalendarState(
 internal class CalendarController(
     private val service: CalendarService,
     private val scope: CoroutineScope,
+    private val onTodayPlansChanged: () -> Unit = {},
     private val authError: (Int) -> Unit,
 ) {
     private val mutable = MutableStateFlow(CalendarState())
@@ -197,10 +198,14 @@ internal class CalendarController(
 
     private fun submit(deleting: Boolean, change: suspend () -> String) {
         if (ui.locked) return
+        val originalDate = ui.form?.original?.date
         ui = ui.copy(saving = true, deleting = deleting, error = null)
         scope.launch {
             try {
-                open(LocalDate.parse(change()))
+                val date = LocalDate.parse(change())
+                open(date)
+                val today = LocalDate.now()
+                if (date == today || originalDate == today.toString()) onTodayPlansChanged()
             } catch (e: IOException) {
                 failed(e, "Не удалось подтвердить изменения. Проверьте соединение и повторите попытку.")
             }

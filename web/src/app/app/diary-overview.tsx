@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "../../features/auth/session-sync";
+import { useCalendarRevision } from "../../features/calendar/calendar";
 import { homeState, readOverview, type WorkoutOverview } from "../../features/workouts/overview";
 import { useWorkout } from "../../features/workouts/workout";
 import { EmptyState, ErrorState } from "../../shared/ui";
@@ -119,5 +120,10 @@ function DailyOverview({ today }: { today: Date }) {
 
 export function DiaryOverview() {
   const today = useToday();
-  return today ? <DailyOverview key={localDateKey(today)} today={today} /> : <Loading />;
+  const revision = useCalendarRevision();
+  return today ? (
+    <DailyOverview key={`${localDateKey(today)}-${revision}`} today={today} />
+  ) : (
+    <Loading />
+  );
 }

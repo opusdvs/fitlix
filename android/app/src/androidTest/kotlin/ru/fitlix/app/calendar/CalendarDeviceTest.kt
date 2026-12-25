@@ -11,11 +11,12 @@ import ru.fitlix.app.DiaryScreen
 import ru.fitlix.app.TestDiary
 import ru.fitlix.app.configureFormWindow
 import ru.fitlix.app.enterWithKeyboard
-import ru.fitlix.app.home.Diary
-import ru.fitlix.app.home.displayDate
+import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.theme.FitlixTheme
 import ru.fitlix.app.workouts.Cardio
 import ru.fitlix.app.workouts.Lift
+import ru.fitlix.app.workouts.Plan
+import ru.fitlix.app.workouts.Workout
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -34,9 +35,23 @@ class CalendarDeviceTest {
         val today = LocalDate.now()
         val service = object : TestDiary() {
             val plans = mutableListOf<CalendarWorkout>()
+            var running: Workout? = null
+            override suspend fun active() = running
+            override suspend fun overview(date: LocalDate): Overview {
+                val week = Week(1, plans.size, listOf(Day(today.toString(), 1, plans.size)))
+                val entries = plans.map { Entry(it.id, it.version, it.name, emptyList()) }
+                val active = running?.let { Entry(it.id, it.version, it.name, emptyList(), it.date) }
+                return Overview(today.toString(), week, entries, active, null)
+            }
+            override suspend fun start(planId: String?, version: Int?, offset: Int): Workout {
+                val selected = plans.single { it.id == planId && it.version == version }
+                plans.remove(selected)
+                return Workout(selected.id, selected.version + 1, selected.name, today.toString(), "",
+                    "${today}T12:00:00Z", emptyList(), Plan(selected.name, today.toString())).also { running = it }
+            }
             override suspend fun month(month: YearMonth): CalendarMonth {
                 val done = CalendarWorkout("8", "completed", 1, "Ходьба", result = DayResult(1, 0, 15, null))
-                val day = CalendarDay(today.toString(), 1, plans.size, listOf(done) + plans)
+                val day = CalendarDay(today.toString(), 1, plans.size, plans + done)
                 return CalendarMonth(month.toString(), 1, plans.size, listOf(day))
             }
             override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
@@ -57,9 +72,17 @@ class CalendarDeviceTest {
         tap("Сохранить план")
         compose.onAllNodesWithText("Начать по плану").assertCountEquals(2)
         compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
-        tap("Начать")
+        compose.runOnIdle { assertNull(service.running) }
+        tap("Главная")
+        compose.onNodeWithText("План 1").assertHasClickAction()
+        tap("План 2")
+        compose.runOnIdle { assertNull(service.running) }
+        tap("Начать по плану")
+        compose.runOnIdle { assertEquals("11", service.running?.id) }
         tap("Свернуть")
         tap("Календарь")
+        compose.onAllNodesWithText("Запланировано").assertCountEquals(1)
+        compose.runOnIdle { assertEquals("10", service.plans.single().id) }
         compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
         tap("Продолжить тренировку")
         compose.onNodeWithText("Отменить тренировку").assertExists()

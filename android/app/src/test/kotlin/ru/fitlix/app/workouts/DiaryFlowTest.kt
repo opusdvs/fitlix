@@ -372,6 +372,45 @@ class DiaryFlowTest {
         assertEquals("2026-12-15", diary.recorder!!.state.value.confirmed.sourceWorkout?.date)
     }
 
+    @Test fun todaysSavedPlanRemainsAvailableIfTheNextHomeRefreshFails() = runTest {
+        val today = LocalDate.now()
+        val service = object : DiaryService by RecoveryService() {
+            var offline = false
+            var plan: WorkoutPlan? = null
+            override suspend fun savePlan(form: PlanForm, offset: Int) =
+                WorkoutPlan("15", 1, form.draft.name, form.draft.date, "", emptyList()).also { plan = it }
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val items = listOfNotNull(plan?.let { CalendarWorkout(it.id, "planned", it.version, it.name) })
+                val days = if (items.isEmpty()) emptyList() else listOf(CalendarDay(today.toString(), 0, 1, items))
+                return CalendarMonth(month.toString(), 0, items.size, days)
+            }
+            override suspend fun overview(date: LocalDate): Overview {
+                if (offline) throw IOException()
+                val plans = listOfNotNull(plan?.let { Entry(it.id, it.version, it.name, emptyList()) })
+                val days = if (plans.isEmpty()) emptyList() else listOf(Day(today.toString(), 0, 1))
+                return Overview(date.toString(), Week(0, plans.size, days), plans, null, null)
+            }
+        }
+        val diary = Diary(service, backgroundScope) { fail() }
+        diary.openCalendar(today)
+        testScheduler.runCurrent()
+        diary.calendar.create()
+        diary.calendar.edit { copy(name = "Вечерняя прогулка") }
+        diary.calendar.save()
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        val saved = diary.calendar.state.value.month!!.days.single().workouts.single()
+        assertEquals("planned", saved.status)
+        service.offline = true
+        diary.home()
+        testScheduler.runCurrent()
+        val home = diary.state.value
+        assertTrue(home.canRetry)
+        assertEquals(listOf("Вечерняя прогулка"), home.overview!!.plans.map { it.name })
+        assertEquals(1, home.overview.week.plannedCount)
+        assertFalse(home.running)
+    }
+
     @Test fun startFromPlanAndCancelLeavesPlanAvailable() = runTest {
         val today = LocalDate.now().toString()
         val plan = Entry("15", 2, "Зал", emptyList())

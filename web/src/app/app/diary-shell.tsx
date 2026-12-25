@@ -377,9 +377,9 @@ export default function DiaryShell({
       )}
     </div>
   );
-  return section === calendar || recordScreen || workoutScreen ? (
-    <CalendarProvider today={today}>{shell}</CalendarProvider>
-  ) : (
-    shell
+  return (
+    <CalendarProvider today={today} active={section === calendar || recordScreen || workoutScreen}>
+      {shell}
+    </CalendarProvider>
   );
 }
