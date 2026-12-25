@@ -101,8 +101,8 @@ export function planStartTests() {
       const recording = await (await page.request.get("/api/v1/workouts/active")).json();
       await page.goto("/app/calendar");
       await expect(main.getByText("1 план", { exact: true })).toBeVisible();
-      await main.getByRole("button", { name: "Начать по плану" }).click();
-      await expect(main.getByRole("alert")).toContainText("Уже идёт другая тренировка");
+      await expect(main.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
+      await expect(main.getByRole("button", { name: "Начать по плану" })).toHaveCount(0);
       await expect(main.getByText("Вечер")).toBeVisible();
       await main.getByRole("link", { name: "Продолжить тренировку" }).click();
       await expect(page).toHaveURL("/app/workouts/new");

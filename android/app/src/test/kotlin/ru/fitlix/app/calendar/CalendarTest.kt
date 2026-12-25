@@ -121,6 +121,25 @@ class CalendarTest {
         assertEquals("2027-03-05", calendar.selected.toString())
     }
 
+    @Test fun newPlanCanReturnToTodayButCannotBeBackdated() = withCalendar { server, api ->
+        val today = LocalDate.now()
+        val calendar = CalendarController(api, this) { fail() }
+        server.enqueue(MockResponse().setBody("""{"month":"${YearMonth.from(today)}","plannedCount":0,"completedCount":0,"days":[]}"""))
+        calendar.open(today)
+        calendar.state.first { it.month != null }
+        calendar.create()
+        assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
+        calendar.movePlan(today.plusDays(1))
+        calendar.confirmMove()
+        assertEquals(today.plusDays(1).toString(), calendar.state.value.form?.draft?.date)
+        calendar.movePlan(today.minusDays(1))
+        calendar.confirmMove()
+        assertEquals(today.plusDays(1).toString(), calendar.state.value.form?.draft?.date)
+        calendar.movePlan(today)
+        calendar.confirmMove()
+        assertEquals(today.toString(), calendar.state.value.form?.draft?.date)
+    }
+
     @Test fun failedCreationKeepsInputAndRetriesSameRequestOnlyOnce() = withCalendar { server, api ->
         val calendar = CalendarController(api, this) { fail() }
         val date = LocalDate.now().plusDays(2)

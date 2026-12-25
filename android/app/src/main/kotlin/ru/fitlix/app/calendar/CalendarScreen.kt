@@ -56,7 +56,7 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
                 }
                 else -> {
                     MonthGrid(calendar, ui.selected, month, today, enabled)
-                    SelectedDay(diary, ui.selected, month, today, enabled)
+                    SelectedDay(diary, ui.selected, month, today, enabled, account.running)
                 }
             }
             ui.entry?.let { PlanDetails(diary, ui, it) }
@@ -125,29 +125,62 @@ private fun MonthArrow(delta: Int, enabled: Boolean, calendar: CalendarControlle
 }
 
 @Composable
-private fun SelectedDay(diary: Diary, date: LocalDate, month: CalendarMonth, today: LocalDate, enabled: Boolean) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun TodayHeading(heading: String, hasPlan: Boolean, enabled: Boolean, create: () -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
+            Text("Сегодня", style = T.section)
+            Text(heading, style = T.small, color = C.secondary)
+        }
+        if (hasPlan) {
+            FitlixButton("Запланировать ещё", create, Modifier.align(Alignment.CenterVertically),
+                ButtonVariant.SecondaryCompact, enabled)
+        } else FitlixBadge("Нет планов", Modifier.align(Alignment.CenterVertically))
+    }
+}
+
+@Composable
+private fun SelectedDay(
+    diary: Diary, date: LocalDate, month: CalendarMonth, today: LocalDate, enabled: Boolean, running: Boolean,
+) {
     val items = month.days.find { it.date == date.toString() }?.workouts.orEmpty()
+    val hasPlan = items.any { it.status == "planned" }
     val label = date.toString().displayDate()
+    val heading = date.toString().displayDate("d MMMM, EEEE")
     DiaryCard(gap = 8.dp) {
-        Text(date.toString().displayDate("d MMMM, EEEE"), style = T.section)
+        if (date == today) TodayHeading(heading, hasPlan, enabled, diary.calendar::create)
+        else Text(heading, style = T.section)
         items.forEachIndexed { index, item ->
             if (index > 0 && items[index - 1].status == "completed") HorizontalDivider(color = C.subtle)
-            if (item.status == "planned") PlanRow(diary, item, date, today, enabled, items.size == 1)
+            if (item.status == "planned") PlanRow(diary, item, enabled, missed = date < today,
+                canStart = date < today || (date == today && !running), offerAnother = date > today && items.size == 1)
             else CompletedRow(diary, item, date, enabled)
         }
-        if (date > today && items.singleOrNull()?.status != "planned") {
-            if (items.isEmpty()) Text("Составьте план заранее. Начать занятие можно будет $label.",
-                style = T.body, color = C.secondary)
-            FitlixButton(if (items.isEmpty()) "Запланировать тренировку" else "Запланировать ещё",
-                diary.calendar::create, Modifier.fillMaxWidth(),
-                if (items.isEmpty()) ButtonVariant.Primary else ButtonVariant.Secondary, enabled)
-        } else if (items.isEmpty()) {
+        if (items.isEmpty()) {
             val name = listOf("январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе",
                 "сентябре", "октябре", "ноябре", "декабре")[date.monthValue - 1]
-            Text(if (month.days.isEmpty()) "В $name пока нет тренировок." else "За этот день нет записей.",
-                style = T.body, color = C.secondary)
-            FitlixButton(if (date < today) "Добавить за $label" else "Начать тренировку",
-                { diary.startDate(date) }, Modifier.fillMaxWidth(), enabled = enabled)
+            val description = when {
+                date > today -> "Составьте план заранее. Начать занятие можно будет $label."
+                month.days.isEmpty() -> "В $name пока нет тренировок."
+                else -> "За этот день нет записей."
+            }
+            Text(description, style = T.body, color = C.secondary)
+        }
+        if (date >= today && !hasPlan) {
+            FitlixButton("Запланировать тренировку", diary.calendar::create, Modifier.fillMaxWidth(), enabled = enabled)
+        }
+        when {
+            date == today && running -> FitlixButton("Продолжить тренировку", diary::resume,
+                Modifier.fillMaxWidth(), enabled = enabled)
+            date == today && !hasPlan -> FitlixButton("Начать тренировку", { diary.start() },
+                Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+            date > today && hasPlan && items.size > 1 -> FitlixButton("Запланировать ещё", diary.calendar::create,
+                Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+            date < today && items.isEmpty() -> FitlixButton("Добавить за $label", { diary.startDate(date) },
+                Modifier.fillMaxWidth(), enabled = enabled)
         }
     }
 }
@@ -176,27 +209,28 @@ private fun CompletedRow(diary: Diary, item: CalendarWorkout, date: LocalDate, e
 }
 
 @Composable
-private fun PlanRow(diary: Diary, item: CalendarWorkout, date: LocalDate, today: LocalDate, enabled: Boolean, only: Boolean) {
+private fun PlanRow(
+    diary: Diary, item: CalendarWorkout, enabled: Boolean, missed: Boolean, canStart: Boolean, offerAnother: Boolean,
+) {
     val calendar = diary.calendar
-    val missed = date < today
     Column(Modifier.fillMaxWidth().clickable(enabled = enabled) { calendar.view(item) },
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(item.name.ifBlank { "Без названия" }, Modifier.weight(1f), style = T.button)
-            FitlixBadge(if (date < today) "Пропущено" else "Запланировано")
+            FitlixBadge(if (missed) "Пропущено" else "Запланировано")
         }
         val description = if (missed) item.description() else item.exercises.joinToString(", ").ifEmpty { "Пока без упражнений" }
         Text(description, color = C.secondary, style = T.small)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (date <= today) {
+        if (canStart) {
             FitlixButton(if (missed) "Начать сегодня" else "Начать по плану",
                 { diary.startPlan(item.id, item.version) }, Modifier.weight(1.2f), enabled = enabled)
         }
         FitlixButton(if (missed) "Перенести" else "Изменить план", {
             calendar.view(item, if (missed) PlanAction.Move else PlanAction.Edit)
         }, Modifier.weight(1f), ButtonVariant.Secondary, enabled)
-        if (date > today && only) {
+        if (offerAnother) {
             FitlixButton("Запланировать ещё", calendar::create, Modifier.weight(1.25f), ButtonVariant.Secondary, enabled)
         }
     }

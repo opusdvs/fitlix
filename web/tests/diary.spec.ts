@@ -483,6 +483,76 @@ test.describe("today's plan on the diary", () => {
   test.use({ timezoneId: "Pacific/Kiritimati" });
   const today = () => new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
 
+  test("plan twice from today's card, start the second from home and resume it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/calendar");
+    const main = page.getByRole("main");
+    const date = today();
+    const plans = main.getByRole("button", { name: /Запланировано/ });
+    const again = main.getByRole("link", { name: "Запланировать ещё" });
+    const first = main.getByRole("link", { name: "Запланировать тренировку" });
+    await expect(main.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
+    const ids: string[] = [];
+    for (const [link, name] of [
+      [first, "Силовая"],
+      [again, "Пробежка"],
+    ] as const) {
+      await expect(link).toHaveAttribute("href", "/app/workouts/plans/new?date=" + date);
+      await link.click();
+      const field = main.getByLabel("Дата", { exact: true });
+      await expect(field).toHaveValue(date);
+      await expect(field).toHaveAttribute("min", date);
+      await main.getByLabel("Название тренировки").fill(name);
+      const saved = page.waitForResponse("**/api/v1/workouts/plans");
+      await main.getByRole("button", { name: "Сохранить план" }).click();
+      ids.push((await (await saved).json()).id);
+      await expect(plans).toHaveCount(ids.length);
+      await expect(again).toHaveCount(1);
+      await expect(first).toHaveCount(0);
+    }
+    await page.reload();
+    await expect(plans).toContainText(["Силовая", "Пробежка"]);
+    expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+    await page.getByRole("link", { name: "Главная" }).click();
+    await main.getByRole("combobox", { name: "Выберите план" }).selectOption({ index: 1 });
+    await main.getByRole("button", { name: "Начать по плану" }).click();
+    await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
+    const lookup = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/v1/workouts/active",
+      async (route) => {
+        await lookup.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await page.goto("/app/calendar");
+      await expect(plans).toContainText(["Силовая"]);
+      await expect(again).toBeVisible();
+      await expect(main.getByRole("button", { name: "Начать по плану" })).toHaveCount(0);
+    } finally {
+      lookup.resolve();
+    }
+    await main.getByRole("link", { name: "Продолжить тренировку" }).click();
+    await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
+    await main.getByRole("button", { name: "Отменить тренировку" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Отменить тренировку" }).click();
+    await expect(plans).toHaveCount(2);
+    const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
+    const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": csrfToken };
+    // Cancelling the workout restores the second plan at the next version.
+    for (const [id, version] of [
+      [ids[0], 1],
+      [ids[1], 2],
+    ] as const) {
+      const url = `/api/v1/workouts/${id}/plan?version=${version}`;
+      expect((await page.request.delete(url, { headers })).status()).toBe(204);
+    }
+  });
+
   test("choose the second plan, recover a lost response and restore it after cancellation", async ({
     page,
   }) => {
@@ -2029,6 +2099,7 @@ test("calendar counts every record and announces both kinds on the same day", as
   await expect(today).toHaveAttribute("data-planned", "true");
   const day = main.getByRole("region", { name: "21 декабря, понедельник" });
   await expect(day.getByRole("listitem")).toHaveCount(4);
+  await expect(day.getByRole("link", { name: "Запланировать ещё" })).toHaveCount(1);
   const morning = day.getByRole("button", { name: /Утреннее занятие/ });
   await expect(morning).toContainText("Запланировано");
   await expect(morning).toContainText("Бег, Приседания, Бег");
@@ -2154,8 +2225,18 @@ test("calendar counts every record and announces both kinds on the same day", as
   await expect(resumeAction).toBeVisible();
   await expect(main.getByText("За этот день нет записей.")).toBeVisible();
   await expect(main.getByRole("button", { name: "Добавить за 20 декабря" })).toBeVisible();
+  await expect(main.getByRole("link", { name: /Запланировать/ })).toHaveCount(0);
   await expect(total).toBeVisible();
   expect(requests).toEqual(["?month=2026-12"]);
+
+  await page.clock.setFixedTime(new Date("2026-12-19T10:00:00Z"));
+  await page.reload();
+  const completedOnly = main.getByRole("region", { name: /19 декабря, суббота/ });
+  await expect(completedOnly.getByRole("link", { name: /Грудь и кардио/ })).toBeVisible();
+  await expect(
+    completedOnly.getByRole("link", { name: "Запланировать тренировку" }),
+  ).toHaveAttribute("href", "/app/workouts/plans/new?date=2026-12-19");
+  await expect(completedOnly.getByRole("button", { name: "Начать тренировку" })).toBeEnabled();
 });
 
 test("calendar ignores late months and retries without reporting an empty month", async ({
@@ -2359,7 +2440,7 @@ test("the selected future day allows recording at local midnight", async ({ page
   await expect(plan).toBeVisible();
   await expect(nav.getByRole("button", { name: "Начать сегодня" })).toBeVisible();
   await page.clock.fastForward(61_000);
-  await expect(plan).toHaveCount(0);
+  await expect(plan).toHaveAttribute("href", "/app/workouts/plans/new?date=2026-12-21");
   await expect(main.getByRole("button", { name: "Начать тренировку" })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Начать", exact: true })).toBeVisible();
 });
@@ -2383,6 +2464,8 @@ test("keyboard users can reach the selected day and move by day or week", async 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   await expect(selected).toHaveAttribute("aria-current", "date");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Запланировать тренировку" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("main").getByRole("button", { name: "Начать тренировку" }),

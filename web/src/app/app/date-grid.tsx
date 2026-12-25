@@ -6,14 +6,12 @@ import { useCalendar } from "../../features/calendar/calendar";
 import { calendarTotal, dayRecords, type Counts } from "../../features/calendar/labels";
 import { useWorkoutCalendar } from "../../features/calendar/use-workout-calendar";
 import type { WorkoutOverview } from "../../features/workouts/overview";
-import { ButtonLink, DayCell, EmptyState, ErrorState, SkeletonCard } from "../../shared/ui";
+import { DayCell, ErrorState, SkeletonCard } from "../../shared/ui";
 import { DayWorkouts } from "./calendar/day-workouts";
-import dayStyles from "./calendar/day-workouts.module.css";
 import CalendarLoading from "./calendar/loading";
-import { calendar, newPlan } from "./sections";
-import { StartWorkoutButton } from "./start-workout";
+import { calendar } from "./sections";
 import {
-  emptyDay,
+  emptyDayDescription,
   localDateKey,
   longDate,
   mondayIndex,
@@ -135,7 +133,6 @@ export function MonthOverview({ csrfToken }: { csrfToken: string }) {
   const data = result === "unavailable" ? null : result;
   const records = recordsByDate(data?.days);
   const day = records?.get(date);
-  const empty = data && !day ? emptyDay(selected, today, data) : null;
 
   return (
     <>
@@ -164,28 +161,14 @@ export function MonthOverview({ csrfToken }: { csrfToken: string }) {
       </section>
       {result === "unavailable" ? (
         <ErrorState title="Не удалось загрузить тренировки" onRetry={retry} />
-      ) : day ? (
+      ) : data ? (
         <DayWorkouts
           key={date}
           csrfToken={csrfToken}
-          workouts={day.workouts}
+          workouts={day?.workouts ?? []}
+          emptyDescription={day ? undefined : emptyDayDescription(selected, today, data)}
           selected={selected}
           today={today}
-        />
-      ) : empty ? (
-        <EmptyState
-          className={dayStyles.card}
-          title={longDate(selected)}
-          description={empty.description}
-          action={
-            empty.action.kind === "plan" ? (
-              <ButtonLink href={`${newPlan.href}?date=${empty.action.date}`}>
-                {empty.action.label}
-              </ButtonLink>
-            ) : (
-              <StartWorkoutButton date={empty.action.date}>{empty.action.label}</StartWorkoutButton>
-            )
-          }
         />
       ) : (
         <SkeletonCard />

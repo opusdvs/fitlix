@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.workouts.*
+import java.time.LocalDate
 import java.util.UUID
 
 @Serializable
@@ -35,6 +36,8 @@ internal data class PlanForm(
     val original: WorkoutPlan? = null,
     val requestId: String = UUID.randomUUID().toString(),
 ) {
+    fun earliestDate(): LocalDate = if (original == null) LocalDate.now() else LocalDate.now().plusDays(1)
+
     fun body(offset: Int) = buildJsonObject {
         if (original == null) put("requestId", requestId) else put("version", original.version)
         put("date", draft.date)

@@ -191,13 +191,13 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
 private fun MovePlan(calendar: CalendarController, form: PlanForm, target: LocalDate) {
     val context = LocalContext.current
     val original = form.original
-    val tomorrow = LocalDate.now().plusDays(1)
+    val earliest = form.earliestDate()
     var picking by remember { mutableStateOf(false) }
-    val canMove = target >= tomorrow && target.toString() != form.draft.date
+    val canMove = target >= earliest && target.toString() != form.draft.date
     if (picking) DisposableEffect(context) {
         val picker = DatePickerDialog(context, { _, y, m, d -> calendar.movePlan(LocalDate.of(y, m + 1, d)) },
             target.year, target.monthValue - 1, target.dayOfMonth)
-        picker.datePicker.minDate = tomorrow.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        picker.datePicker.minDate = earliest.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         picker.setOnDismissListener { picking = false }
         picker.show()
         onDispose { picker.dismiss() }

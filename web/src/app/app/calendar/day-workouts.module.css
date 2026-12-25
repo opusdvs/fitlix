@@ -15,6 +15,32 @@ section.card {
   letter-spacing: var(--tracking-section);
 }
 
+.dayHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.dayHeading h2[data-today="true"] time {
+  display: block;
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.dayHeading a {
+  min-height: 44px;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
 .list {
   list-style: none;
   padding: 0;

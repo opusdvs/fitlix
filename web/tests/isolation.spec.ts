@@ -364,6 +364,11 @@ test("stale start and resume actions cannot create or display another account's 
   context,
 }) => {
   await context.addCookies(first.cookies);
+  // Open the calendar before starting elsewhere so its start action becomes stale.
+  const stale = await context.newPage();
+  await stale.goto("/app/calendar");
+  const calendarStart = stale.getByRole("main").getByRole("button", { name: "Начать тренировку" });
+  await expect(calendarStart).toBeVisible();
   await page.goto("/app");
   const start = page.getByRole("main").getByRole("button", { name: "Начать тренировку" });
   await start.click();
@@ -372,9 +377,6 @@ test("stale start and resume actions cannot create or display another account's 
   const startedAt = await time.getAttribute("datetime");
   await page.getByRole("link", { name: "Свернуть" }).click();
   await expect(page.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
-  const stale = await context.newPage();
-  await stale.goto("/app/calendar");
-  const calendarStart = stale.getByRole("main").getByRole("button", { name: "Начать тренировку" });
   await expect(calendarStart).toBeVisible();
   await context.addCookies(second.cookies);
   const rejected = stale.waitForResponse("**/api/v1/workouts");

@@ -171,7 +171,7 @@ func (w Workouts) CreatePlan(ctx context.Context, ownerID int64, requestID strin
 		}
 	}
 	// A separate read sees the winner of a concurrent insert, even if the
-	// original response was lost and the selected date has since arrived.
+	// original response was lost and the selected date has since passed.
 	saved, found, err := w.Store.PlanByRequest(ctx, ownerID, requestID)
 	if err != nil {
 		return domain.Plan{}, false, err

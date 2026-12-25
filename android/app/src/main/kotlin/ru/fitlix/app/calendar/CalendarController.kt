@@ -135,7 +135,7 @@ internal class CalendarController(
     }
 
     fun create() {
-        if (selected <= LocalDate.now() || editing) return
+        if (selected < LocalDate.now() || editing) return
         ui = ui.copy(form = PlanForm(Draft("", selected.toString(), "", emptyList())), error = null)
     }
 
@@ -149,14 +149,14 @@ internal class CalendarController(
     fun movePlan(date: LocalDate? = null) {
         val form = ui.form ?: return
         if (ui.locked) return
-        val target = date ?: maxOf(LocalDate.now().plusDays(1), LocalDate.parse(form.draft.date))
+        val target = date ?: maxOf(form.earliestDate(), LocalDate.parse(form.draft.date))
         ui = ui.copy(moveTarget = target)
     }
 
     fun confirmMove() {
         val form = ui.form ?: return
         val target = ui.moveTarget ?: return
-        if (ui.locked || target <= LocalDate.now() || target.toString() == form.draft.date) return
+        if (ui.locked || target < form.earliestDate() || target.toString() == form.draft.date) return
         ui = ui.copy(moveTarget = null)
         edit { copy(date = target.toString()) }
         if (form.original != null) save()

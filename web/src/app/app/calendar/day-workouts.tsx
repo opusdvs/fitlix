@@ -10,16 +10,23 @@ import { completedResult, missedExercises, planStatus } from "../../../features/
 import { formatWorkoutDate, recordName } from "../../../features/workouts/details";
 import { displayValue } from "../../../features/workouts/metrics";
 import { readPlan, type Plan } from "../../../features/workouts/plans";
+import { useWorkout } from "../../../features/workouts/workout";
 import { WorkoutDialog } from "../../../features/workouts/workout-dialog";
 import { Badge, Button, ButtonLink } from "../../../shared/ui";
 import { dayMonth, localDateKey, longDate } from "../dates";
-import { completedWorkout, editPlan, newPlan } from "../sections";
+import { completedWorkout, editPlan, newPlan, workout } from "../sections";
 import { RepeatWorkoutButton } from "../repeat-workout";
 import { StartWorkoutButton } from "../start-workout";
 import { MovePlan } from "./move-plan";
 import styles from "./day-workouts.module.css";
 
-type Props = { workouts: CalendarWorkout[]; selected: Date; today: Date; csrfToken: string };
+type Props = {
+  workouts: CalendarWorkout[];
+  emptyDescription?: string;
+  selected: Date;
+  today: Date;
+  csrfToken: string;
+};
 
 const noExercises = "Упражнения пока не добавлены";
 
@@ -145,26 +152,35 @@ function PlanDialog({ summary, date, status, missed, close }: DialogProps) {
   );
 }
 
-export function DayWorkouts({ workouts, selected, today, csrfToken }: Props) {
+export function DayWorkouts({ workouts, emptyDescription, selected, today, csrfToken }: Props) {
   const titleId = useId();
+  const { canResume, status: startStatus } = useWorkout();
   const movedPlan = useCalendar()?.movedPlan;
   const [plan, setPlan] = useState<PlanSummary | null>(null);
   const [moving, setMoving] = useState<PlanSummary | null>(null);
   const missed = selected < today;
+  const isToday = selected.getTime() === today.getTime();
+  const canStartToday = isToday && canResume === false;
+  const hasPlan = workouts.some((item) => item.status === "planned");
   const status = planStatus(selected, today);
   const date = localDateKey(selected);
-  const addPlan = selected > today && (
-    <ButtonLink variant="secondary" href={`${newPlan.href}?date=${date}`}>
-      Запланировать ещё
+  const addPlan = !missed && (
+    <ButtonLink variant={hasPlan ? "secondary" : "primary"} href={`${newPlan.href}?date=${date}`}>
+      {hasPlan ? "Запланировать ещё" : "Запланировать тренировку"}
     </ButtonLink>
   );
 
   return (
     <section className={styles.card} aria-labelledby={titleId}>
-      <h2 id={titleId}>
-        <time dateTime={date}>{longDate(selected)}</time>
-      </h2>
-      <ul className={styles.list}>
+      <div className={styles.dayHeading}>
+        <h2 id={titleId} data-today={isToday}>
+          {isToday && "Сегодня"}
+          <time dateTime={date}>{longDate(selected)}</time>
+        </h2>
+        {isToday && (hasPlan ? addPlan : <Badge>Нет планов</Badge>)}
+      </div>
+      {emptyDescription && <p className={styles.empty}>{emptyDescription}</p>}
+      <ul className={styles.list} hidden={!workouts.length}>
         {workouts.map((item) => (
           <li key={item.id}>
             {item.status === "completed" ? (
@@ -221,7 +237,7 @@ export function DayWorkouts({ workouts, selected, today, csrfToken }: Props) {
                   </p>
                 )}
                 <div className={styles.planActions}>
-                  {selected <= today && (
+                  {(missed || canStartToday) && (
                     <StartWorkoutButton
                       plan={{
                         id: item.id,
@@ -250,14 +266,25 @@ export function DayWorkouts({ workouts, selected, today, csrfToken }: Props) {
                   ) : (
                     <EditPlanLink plan={item} />
                   )}
-                  {workouts.length === 1 && addPlan}
+                  {selected > today && workouts.length === 1 && addPlan}
                 </div>
               </>
             )}
           </li>
         ))}
       </ul>
-      {(workouts.length !== 1 || workouts[0].status !== "planned") && addPlan}
+      {missed && !workouts.length && (
+        <StartWorkoutButton date={date}>Добавить за {dayMonth.format(selected)}</StartWorkoutButton>
+      )}
+      {(!hasPlan || (selected > today && workouts.length > 1)) && addPlan}
+      {isToday && canResume && startStatus !== "workout_active" && (
+        <ButtonLink href={workout.href} prefetch={false}>
+          Продолжить тренировку
+        </ButtonLink>
+      )}
+      {canStartToday && !hasPlan && (
+        <StartWorkoutButton variant="secondary">Начать тренировку</StartWorkoutButton>
+      )}
       {moving && (
         <MovePlan
           source={{ ...moving, date }}

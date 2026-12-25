@@ -560,7 +560,10 @@ export function planTests() {
     await expect(save).toBeEnabled();
     await name.fill("Утренняя пробежка");
     await page.clock.fastForward(61_000);
-    await expect(page.getByText("Выберите будущую дату.")).toBeVisible();
+    await expect(date).toHaveAttribute("min", "2096-06-16");
+    await expect(save).toBeEnabled();
+    await date.fill("2096-06-15");
+    await expect(page.getByText("Выберите сегодня или более позднюю дату.")).toBeVisible();
     await expect(save).toBeDisabled();
     await expect(name).toHaveValue("Утренняя пробежка");
     await date.fill("2096-06-18");
@@ -569,8 +572,8 @@ export function planTests() {
     await expect(page.getByRole("button", { pressed: true })).toHaveAccessibleName(
       /16 июня.*нет тренировок/,
     );
-    await expect(page.getByRole("link", { name: /Запланировать/ })).toHaveCount(0);
-    await page.goto("/app/workouts/plans/new?date=2096-06-16");
+    await expect(page.getByRole("link", { name: "Запланировать тренировку" })).toBeVisible();
+    await page.goto("/app/workouts/plans/new?date=2096-06-15");
     await expect(page).toHaveURL("/app/calendar");
     await page.goto("/app/workouts/plans/new?date=2096-02-31");
     await expect(page).toHaveURL("/app/calendar");

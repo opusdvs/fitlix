@@ -241,33 +241,34 @@ func sameGoal(a, b *int32) bool {
 	return a == b || a != nil && b != nil && *a == *b
 }
 
-// A valid request for a day that has already arrived can only replay a saved plan.
+// A valid request for a past day can only replay a saved plan.
 func (d Details) CanCreatePlan(now time.Time, offsetMinutes int, requestID string) (bool, error) {
 	if !uuidPattern.MatchString(requestID) {
 		return false, ErrInvalidDetails
 	}
-	return d.futurePlanDate(now, offsetMinutes)
+	today, err := d.validatePlanDetails(now, offsetMinutes)
+	return err == nil && d.Date >= today, err
 }
 
 func (d Details) ValidatePlanEdit(originalDate string, now time.Time, offsetMinutes int) error {
-	future, err := d.futurePlanDate(now, offsetMinutes)
+	today, err := d.validatePlanDetails(now, offsetMinutes)
 	if err != nil {
 		return err
 	}
-	if d.Version < 1 || (!future && d.Date != originalDate) {
+	if d.Version < 1 || (d.Date <= today && d.Date != originalDate) {
 		return ErrInvalidDetails
 	}
 	return nil
 }
 
-func (d Details) futurePlanDate(now time.Time, offsetMinutes int) (bool, error) {
+func (d Details) validatePlanDetails(now time.Time, offsetMinutes int) (string, error) {
 	local, err := localTime(now, offsetMinutes)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	date, err := time.Parse(time.DateOnly, d.Date)
 	if err != nil || date.Year() < 1 || !d.validText() {
-		return false, ErrInvalidDetails
+		return "", ErrInvalidDetails
 	}
-	return d.Date > local.Format(time.DateOnly), nil
+	return local.Format(time.DateOnly), nil
 }

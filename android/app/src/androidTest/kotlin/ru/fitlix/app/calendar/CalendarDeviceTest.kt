@@ -30,6 +30,41 @@ class CalendarDeviceTest {
         node.performClick()
     }
 
+    @Test fun todayOffersPlanningAlongsideStartingAndResuming() {
+        val today = LocalDate.now()
+        val service = object : TestDiary() {
+            val plans = mutableListOf<CalendarWorkout>()
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val done = CalendarWorkout("8", "completed", 1, "Ходьба", result = DayResult(1, 0, 15, null))
+                val day = CalendarDay(today.toString(), 1, plans.size, listOf(done) + plans)
+                return CalendarMonth(month.toString(), 1, plans.size, listOf(day))
+            }
+            override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
+                val id = (plans.size + 10).toString()
+                plans.add(CalendarWorkout(id, "planned", 1, form.draft.name))
+                return WorkoutPlan(id, 1, form.draft.name, form.draft.date, "", emptyList())
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Календарь")
+        compose.onNodeWithText("Начать тренировку").assertHasClickAction()
+        tap("Запланировать тренировку")
+        compose.runOnIdle { assertEquals(today.toString(), diary.calendar.state.value.form?.draft?.date) }
+        tap("Сохранить план")
+        compose.onNodeWithText("Начать по плану").assertHasClickAction()
+        tap("Запланировать ещё")
+        tap("Сохранить план")
+        compose.onAllNodesWithText("Начать по плану").assertCountEquals(2)
+        compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
+        tap("Начать")
+        tap("Свернуть")
+        tap("Календарь")
+        compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
+        tap("Продолжить тренировку")
+        compose.onNodeWithText("Отменить тренировку").assertExists()
+    }
+
     @Test fun newAndSavedPlansShowCatalogIconsAndAPersonalPlaceholder() {
         val date = LocalDate.now().plusDays(2)
         val items = listOf(

@@ -79,7 +79,7 @@ paths:
   /api/v1/workouts/plans:
     post:
       operationId: createWorkoutPlan
-      summary: Запланировать тренировку на будущий день без запуска занятия
+      summary: Запланировать тренировку на сегодня или будущий день без запуска занятия
       security:
         - session: []
       parameters:
@@ -99,7 +99,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkoutPlan'
         '200':
-          description: План уже сохранён с этим requestId, в том числе если его дата уже наступила
+          description: План уже сохранён с этим requestId, в том числе если его дата уже прошла
           content:
             application/json:
               schema:
@@ -1120,12 +1120,12 @@ components:
         date:
           type: string
           format: date
-          description: Дата позднее сегодняшней по местному времени пользователя
+          description: Сегодняшняя или будущая дата по местному времени пользователя
         utcOffsetMinutes:
           type: integer
           minimum: -720
           maximum: 840
-          description: Смещение от UTC в момент отправки для проверки будущей даты
+          description: Смещение от UTC в момент отправки для проверки местной даты
         name:
           $ref: '#/components/schemas/WorkoutName'
         notes:

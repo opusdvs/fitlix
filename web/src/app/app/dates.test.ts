@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  emptyDay,
+  emptyDayDescription,
   localDateKey,
   mondayIndex,
   monthDays,
@@ -44,39 +44,24 @@ it("formats the calendar from local dates", () => {
   expect(weekRange(weekDays(today))).toBe("14–20 дек");
 });
 
-it("describes the month separately from the action for the selected date", () => {
+it("distinguishes an empty month from an empty day", () => {
   const today = new Date(2027, 0, 1);
   const past = new Date(2026, 11, 16);
   const empty = { completedCount: 0, plannedCount: 0 };
-  const start = { kind: "start", label: "Начать тренировку" };
-  const add = { kind: "start", label: "Добавить за 16 декабря", date: "2026-12-16" };
-  expect(emptyDay(today, today, empty)).toEqual({
-    description: "В январе пока нет тренировок.",
-    action: start,
-  });
-  expect(emptyDay(past, today, empty)).toEqual({
-    description: "В декабре пока нет тренировок.",
-    action: add,
-  });
+  expect(emptyDayDescription(today, today, empty)).toBe("В январе пока нет тренировок.");
+  expect(emptyDayDescription(past, today, empty)).toBe("В декабре пока нет тренировок.");
   const description = "За этот день нет записей.";
-  expect(emptyDay(today, today, { ...empty, plannedCount: 1 })).toEqual({
-    description,
-    action: start,
-  });
-  expect(emptyDay(past, today, { ...empty, completedCount: 1 })).toEqual({
-    description,
-    action: add,
-  });
+  expect(emptyDayDescription(today, today, { ...empty, plannedCount: 1 })).toBe(description);
+  expect(emptyDayDescription(past, today, { ...empty, completedCount: 1 })).toBe(description);
 });
 
 it.each([
   { completedCount: 0, plannedCount: 0 },
   { completedCount: 2, plannedCount: 1 },
-])("offers planning for an empty future day across New Year with %o", (counts) => {
-  expect(emptyDay(new Date(2027, 0, 1), new Date(2026, 11, 31), counts)).toEqual({
-    description: "Составьте план заранее. Начать занятие можно будет 1 января.",
-    action: { kind: "plan", label: "Запланировать тренировку", date: "2027-01-01" },
-  });
+])("describes an empty future day across New Year with %o", (counts) => {
+  expect(emptyDayDescription(new Date(2027, 0, 1), new Date(2026, 11, 31), counts)).toBe(
+    "Составьте план заранее. Начать занятие можно будет 1 января.",
+  );
 });
 
 it("keeps all four digits of a moved workout's year in calendar keys", () => {

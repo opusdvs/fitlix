@@ -87,7 +87,6 @@ func TestCreatePlanContract(t *testing.T) {
 		strings.Replace(next, "180", "-721", 1), strings.Replace(next, "180", "841", 1),
 		strings.Replace(next, "180", "null", 1), strings.Replace(next, "2096", "2095", 1),
 		strings.Replace(next, "2096-02-29", "2020-01-01", 1),
-		strings.Replace(next, "2096-02-29", time.Now().UTC().Add(3*time.Hour).Format(time.DateOnly), 1),
 	} {
 		request(invalid, 400)
 	}
@@ -102,14 +101,15 @@ func TestCreatePlanContract(t *testing.T) {
 	if !strings.Contains(saved, name) || !strings.Contains(saved, notes) {
 		t.Fatal("plan details missing")
 	}
-	// Tomorrow at UTC-12 has already arrived at UTC+14.
-	tomorrow := time.Now().UTC().Add(12 * time.Hour).Format(time.DateOnly)
-	west := strings.NewReplacer("9d29ef50", "9d29ef52", "2096-02-29", tomorrow, "180", "-720").Replace(planBody)
+	// Today at UTC-12 is already in the past at UTC+14.
+	today := time.Now().UTC().Add(-12 * time.Hour).Format(time.DateOnly)
+	west := strings.NewReplacer("9d29ef50", "9d29ef52", "2096-02-29", today, "180", "-720").Replace(planBody)
 	east := strings.Replace(west, "-720", "840", 1)
 	request(east, 400)
 	if request(west, 201) != request(east, 200) {
 		t.Fatal("could not recover saved plan after midnight")
 	}
+	checkContract(t, router, handler, workoutRequest("valid", "", ""), 204)
 	store.err = errors.New("offline")
 	request(planBody, 503)
 	checkContract(t, router, handler, getPlanRequest("valid", plan.ID), 503)
