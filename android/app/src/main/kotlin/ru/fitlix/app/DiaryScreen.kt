@@ -141,12 +141,16 @@ internal fun Feedback(diary: Diary) {
 @Composable
 internal fun DiaryDialog(
     title: String, dismiss: () -> Unit,
-    inset: Dp = 25.dp, gap: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit,
+    inset: Dp = 25.dp, gap: Dp = 16.dp, badge: String? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
             DiaryCard(inset = inset, gap = gap) {
-                Text(title, style = T.section)
+                if (badge == null) Text(title, style = T.section)
+                else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, Modifier.weight(1f), style = T.section)
+                    FitlixBadge(badge, tone = BadgeTone.Success)
+                }
                 content()
             }
         }

@@ -47,29 +47,30 @@ class CalendarDeviceTest {
             diary.calendar.edit { copy(blocks = items.map { it.edit() }) }
         }
         compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
-        fun checkIconsAndWatch(exercise: String, goal: String) {
+        fun checkIconsAndWatch(exercise: String, category: String, goal: String) {
             for (name in listOf("Приседания", "Бег")) {
                 compose.onNodeWithContentDescription("Показать технику упражнения «$name»").assertHasClickAction()
             }
             compose.onNodeWithContentDescription("Личное упражнение").assertHasNoClickAction()
             compose.onNodeWithContentDescription("Показать технику упражнения «$exercise»")
                 .performScrollTo().performClick()
-            compose.onNodeWithText(goal).assertExists()
+            val viewer = isDialog() and hasAnyDescendant(hasText(goal))
+            compose.onNode(hasText(category) and hasAnyAncestor(viewer)).assertExists()
             if (!android.animation.ValueAnimator.areAnimatorsEnabled()) tap("Воспроизвести")
             tap("Пауза")
             tap("Продолжить")
             compose.onNodeWithText("Не удалось воспроизвести видео.").assertDoesNotExist()
-            val viewer = isDialog() and hasAnyDescendant(hasText("Пауза"))
+            compose.onNodeWithText("Пауза").assertExists()
             compose.onNode(hasText("Закрыть") and hasAnyAncestor(viewer)).performScrollTo().performClick()
             compose.onNodeWithText(goal).assertDoesNotExist()
         }
-        checkIconsAndWatch("Приседания", "Цель · 12 повторений")
-        compose.runOnIdle { assertEquals("12", diary.calendar.state.value.form!!.draft.blocks.first().lines.single().second) }
+        checkIconsAndWatch("Приседания", "Свой вес", "Цель · 12 повторений")
+        compose.onNodeWithContentDescription("Приседания, Повторения, 1").assertTextEquals("12")
         compose.runOnIdle {
             diary.openCalendar(date)
             diary.calendar.view(CalendarWorkout("5", "planned", 1, "Утро"))
         }
-        checkIconsAndWatch("Бег", "Цель · 20 мин · 3 км")
+        checkIconsAndWatch("Бег", "Кардио", "Цель · 20 мин · 3 км")
         compose.onNodeWithText("Время 20 мин · Дистанция 3 км").assertExists()
         compose.onNodeWithText("Запланировано").assertExists()
     }

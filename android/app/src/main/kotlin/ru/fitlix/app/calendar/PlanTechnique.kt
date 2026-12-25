@@ -44,6 +44,11 @@ internal fun PlanTechnique(
     var open by remember(item.id) { mutableStateOf(false) }
     val action = if (demo == null) Modifier else Modifier.clickable(role = Role.Button) { open = true }
     val play = "Показать технику упражнения «${item.name}»"
+    val category = when {
+        item.isCardio -> "Кардио"
+        item.isBodyweight -> "Свой вес"
+        else -> "Силовое"
+    }
     Row(modifier.then(action), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (editing) 8.dp else 12.dp)) {
         Box {
@@ -54,14 +59,10 @@ internal fun PlanTechnique(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.name, style = if (editing) T.section else T.button)
-            if (editing) FitlixBadge(when {
-                item.isCardio -> "Кардио"
-                item.isBodyweight -> "Свой вес"
-                else -> "Силовое"
-            })
+            if (editing) FitlixBadge(category)
         }
         if (!editing && demo != null) Icon(painterResource(R.drawable.play_technique), play,
             Modifier.size(44.dp).background(C.tint, CircleShape).padding(10.dp), tint = C.action)
     }
-    if (open && demo != null) DemoDialog(item.name, demo, goal()) { open = false }
+    if (open && demo != null) DemoDialog(item.name, demo, goal(), category) { open = false }
 }

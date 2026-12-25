@@ -99,7 +99,7 @@ internal fun PlanExerciseIcon(demo: Demo?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun DemoDialog(name: String, demo: Demo, goal: String = "", close: () -> Unit) {
+internal fun DemoDialog(name: String, demo: Demo, goal: String = "", category: String? = null, close: () -> Unit) {
     var playing by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
     var started by remember { mutableStateOf(playing) }
     var failed by remember { mutableStateOf(false) }
@@ -108,7 +108,7 @@ internal fun DemoDialog(name: String, demo: Demo, goal: String = "", close: () -
     LaunchedEffect(ready, playing) {
         ready?.let { if (playing) it.start() else if (it.isPlaying) it.pause() }
     }
-    DiaryDialog(name, close, inset = 20.dp) {
+    DiaryDialog(name, close, inset = 20.dp, badge = category) {
         if (goal.isNotEmpty()) Text("Цель · $goal", style = T.label, color = C.secondary)
         Box(Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = demo.description }) {
             if (started && !failed) AndroidView(
