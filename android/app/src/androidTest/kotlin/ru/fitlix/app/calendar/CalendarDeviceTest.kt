@@ -14,6 +14,7 @@ import ru.fitlix.app.enterWithKeyboard
 import ru.fitlix.app.home.Diary
 import ru.fitlix.app.home.displayDate
 import ru.fitlix.app.ui.theme.FitlixTheme
+import ru.fitlix.app.workouts.Cardio
 import ru.fitlix.app.workouts.Lift
 import java.time.LocalDate
 import java.time.YearMonth
@@ -27,6 +28,39 @@ class CalendarDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    @Test fun newAndSavedPlansShowCatalogIconsAndAPersonalPlaceholder() {
+        val date = LocalDate.now().plusDays(2)
+        val items = listOf(
+            PlanExercise("a", "1", "Приседания", true),
+            PlanExercise("b", "33", "Бег", false, cardio = Cardio(20, 3000)),
+            PlanExercise("c", "50", "Тяга резинки", false),
+        )
+        val service = object : TestDiary() {
+            override suspend fun plan(id: String) = WorkoutPlan(id, 1, "Утро", date.toString(), "", items)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle {
+            diary.openCalendar(date)
+            diary.calendar.create()
+            diary.calendar.edit { copy(blocks = items.map { it.edit() }) }
+        }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        fun checkIcons() {
+            for (name in listOf("Приседания", "Бег")) {
+                compose.onNodeWithContentDescription("Техника упражнения «$name»").assertExists()
+            }
+            compose.onNodeWithContentDescription("Личное упражнение").assertHasNoClickAction()
+        }
+        checkIcons()
+        compose.runOnIdle {
+            diary.openCalendar(date)
+            diary.calendar.view(CalendarWorkout("5", "planned", 1, "Утро"))
+        }
+        checkIcons()
+        compose.onNodeWithText("Время 20 мин · Дистанция 3 км").assertExists()
+        compose.onNodeWithText("Запланировано").assertExists()
     }
 
     @Test fun removingASetWhoseIdMatchesTheExercisePreservesTheOtherGoals() {

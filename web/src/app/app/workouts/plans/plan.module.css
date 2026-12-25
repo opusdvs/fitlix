@@ -102,6 +102,15 @@
   gap: var(--space-8);
 }
 
+.composition .row {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.composition .row span:last-child {
+  margin-left: auto;
+}
+
 .composition h2 {
   margin: 0;
   font: var(--font-section);

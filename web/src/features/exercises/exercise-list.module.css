@@ -86,6 +86,11 @@ button.row {
   border-radius: var(--radius-field);
 }
 
+.planIcon {
+  flex: none;
+  width: clamp(40px, 12vw, var(--space-56));
+}
+
 .icon svg,
 .stage svg {
   display: block;

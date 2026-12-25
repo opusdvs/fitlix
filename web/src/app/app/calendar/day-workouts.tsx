@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { useSession } from "../../../features/auth/session-sync";
+import { PlanExerciseIcon } from "../../../features/exercises/exercise-icon";
 import { useCalendar } from "../../../features/calendar/calendar";
 import type { CalendarWorkout, PlanSummary } from "../../../features/calendar/api";
 import { completedResult, missedExercises, planStatus } from "../../../features/calendar/labels";
@@ -117,16 +118,18 @@ function PlanDialog({ summary, date, status, missed, close }: DialogProps) {
       {plan.notes.trim() && <p className={styles.notes}>{plan.notes}</p>}
       {plan.exercises.length ? (
         <ol className={styles.exercises} aria-label="Упражнения">
-          {plan.exercises.map((exercise, index) =>
-            typeof exercise === "string" ? (
-              <li key={index}>{exercise}</li>
-            ) : (
-              <li key={exercise.id}>
-                <strong>{exercise.name}</strong>
-                <Goals exercise={exercise} />
+          {plan.exercises.map((exercise, index) => {
+            const item = typeof exercise === "string" ? { id: index, name: exercise } : exercise;
+            return (
+              <li key={item.id}>
+                <div className={styles.exerciseTitle}>
+                  <PlanExerciseIcon exercise={item} />
+                  <strong>{item.name}</strong>
+                </div>
+                {typeof exercise !== "string" && <Goals exercise={exercise} />}
               </li>
-            ),
-          )}
+            );
+          })}
         </ol>
       ) : (
         <p>{noExercises}</p>

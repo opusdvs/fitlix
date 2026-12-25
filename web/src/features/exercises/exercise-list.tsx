@@ -5,8 +5,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Exercise } from "./api";
 import { Badge, Button, PencilIcon, PlusIcon } from "../../shared/ui";
 import { historyHref } from "./history";
-import { motions } from "./motion";
+import { exerciseMotion } from "./motion";
 import { Figure } from "./motion/figure";
+import { PersonalIcon } from "./exercise-icon";
 import type { Motion } from "./motion/pose";
 import { muscleGroupLabels } from "./muscle-groups";
 import styles from "./exercise-list.module.css";
@@ -112,7 +113,7 @@ export function ExerciseRow({
     motion: Motion;
     autoplay: boolean;
   } | null>(null);
-  const motion = item.isPersonal ? undefined : motions.get(name);
+  const motion = exerciseMotion(item);
   const groupId = item.type === "strength" ? labelId : undefined;
   const bodyweight = item.type === "strength" && item.isBodyweight;
   const badgeId =
@@ -170,16 +171,7 @@ export function ExerciseRow({
       ) : (
         <div className={styles.row}>
           <span className={styles.icon}>
-            <svg
-              viewBox="0 0 56 56"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeWidth="4"
-            >
-              <path d="M10 28H20L25 16L31 40L36 28H46" />
-            </svg>
+            <PersonalIcon />
           </span>
           {label}
         </div>

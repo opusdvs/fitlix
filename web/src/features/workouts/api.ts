@@ -21,7 +21,10 @@ export type WorkoutExercise = Omit<components["schemas"]["WorkoutExercise"], "se
 };
 // A saved plan has no personal/catalog metadata and retains its original goal type.
 export type EditableBlock = Omit<WorkoutExercise, "exercise"> & {
-  exercise: Pick<WorkoutExercise["exercise"], "id" | "type" | "name"> & { isBodyweight?: boolean };
+  exercise: Pick<WorkoutExercise["exercise"], "id" | "type" | "name"> & {
+    isBodyweight?: boolean;
+    isPersonal?: boolean;
+  };
 };
 export type Section = "details" | "exercises";
 

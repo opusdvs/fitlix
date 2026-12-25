@@ -16,6 +16,61 @@ async function expectNoCompletion(view: Page | Locator) {
 }
 
 export function planTests() {
+  test("catalog icons move in a new and saved plan while personal exercises stay still", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/workouts/plans/new?date=2096-08-26");
+    await page.getByLabel("Название тренировки").fill("Техника");
+    await addToPlan(page, "Приседания");
+    await addToPlan(page, "Бег");
+    await page.getByLabel(/^Время, мин/).fill("20");
+    await page.getByRole("button", { name: "Вернуться к плану" }).click();
+    await page.getByRole("button", { name: "Добавить ещё" }).click();
+    await page.getByRole("button", { name: "Создать упражнение" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Название").fill("Тяга резинки");
+    await dialog.getByRole("combobox").selectOption("back");
+    await dialog.getByRole("button", { name: "Создать и добавить" }).click();
+
+    async function checkIcons(view: Locator) {
+      const personal = view.getByRole("img", { name: "Личное упражнение" });
+      await expect(personal).toBeVisible();
+      const still = await personal.innerHTML();
+      for (const name of ["Приседания", "Бег"]) {
+        const icon = view.getByRole("img", { name: `Техника упражнения «${name}»` });
+        await icon.scrollIntoViewIfNeeded();
+        const start = await icon.innerHTML();
+        await expect.poll(() => icon.innerHTML()).not.toBe(start);
+      }
+      expect(await personal.innerHTML()).toBe(still);
+    }
+
+    await checkIcons(page.getByRole("list", { name: "Упражнения" }));
+    await page.getByRole("button", { name: "Сохранить план" }).click();
+    const planPath = "**/api/v1/workouts/*/plan";
+    await page.route(planPath, (route) => route.fulfill({ status: 503 }));
+    await page.getByRole("button", { name: /Техника/ }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Не удалось загрузить цели");
+    await checkIcons(dialog);
+    await page.unroute(planPath);
+    await dialog.getByRole("button", { name: "Повторить" }).click();
+    await expect(dialog).toContainText("20 мин");
+    await checkIcons(dialog);
+    await expect(dialog).toContainText("Запланировано");
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: /Изменить план/ }).click();
+    await checkIcons(page.getByRole("region", { name: "Упражнения плана" }));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
+    await page.getByRole("button", { name: "Изменить", exact: true }).click();
+    const run = page.getByRole("img", { name: "Техника упражнения «Бег»" });
+    await run.scrollIntoViewIfNeeded();
+    const preview = await run.innerHTML();
+    await page.clock.runFor(400);
+    expect(await run.innerHTML()).toBe(preview);
+  });
+
   for (const width of [390, 1280]) {
     test(`edit a saved plan, delete one of two and move the last across years at ${width}px`, async ({
       page,

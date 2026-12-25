@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import ru.fitlix.app.*
 import ru.fitlix.app.R
+import ru.fitlix.app.exercises.PlanExerciseIcon
+import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.WorkoutFields
@@ -31,6 +33,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout) {
     val calendar = diary.calendar
     val plan = ui.details
+    val demos = rememberDemos()
     val today = LocalDate.now()
     DiaryDialog(entry.name.ifBlank { "Без названия" }, diary::back) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,7 +54,10 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
             plan.exercises.isEmpty() -> Text("Пока без упражнений", style = T.label)
             else -> plan.exercises.forEach { item ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(item.name, style = T.button)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PlanExerciseIcon(item.name, demos[item.name], Modifier.size(56.dp))
+                        Text(item.name, style = T.button)
+                    }
                     if (item.isBodyweight) Text("Свой вес · указан дополнительный вес", style = T.small)
                     if (item.cardio != null) {
                         val minutes = item.cardio.durationMinutes?.let { "$it мин" } ?: "—"
@@ -78,6 +84,7 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
 internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
     val calendar = diary.calendar
     val draft = form.draft
+    val demos = rememberDemos()
     val original = form.original
     val valid = draft.validDetails && draft.validResults
     val enabled = !ui.locked
@@ -159,7 +166,10 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm) {
                     ButtonVariant.Secondary, enabled)
             }
             draft.blocks.forEachIndexed { index, block ->
-                key(block.id) { order.Item(index) { PlanBlock(calendar, block, index, order, enabled) } }
+                key(block.id) {
+                    val demo = if (block.exercise.isPersonal) null else demos[block.exercise.name]
+                    order.Item(index) { PlanBlock(calendar, block, index, order, enabled, demo) }
+                }
             }
             if (draft.blocks.isNotEmpty()) Text("Все цели необязательны.", Modifier.align(Alignment.CenterHorizontally),
                 style = T.small, color = C.secondary)

@@ -23,16 +23,36 @@ for (const ext of [".ts", ".tsx"]) {
 const {motions} = web("./src/features/exercises/motion/index.ts");
 const {Figure} = web("./src/features/exercises/motion/figure.tsx");
 
+// Pack the small plan icons into a strip so visible rows need no video decoders.
+async function renderStrip(image, motion, base) {
+  const size = 96;
+  const count = Math.round(motion.duration / 100);
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const phase = (motion.preview + i / count) % 1;
+    const input = await image(phase).resize(size).png().toBuffer();
+    frames.push({input, top: 0, left: i * size});
+  }
+  await sharp({create: {width: size * count, height: size, channels: 4, background: "transparent"}})
+    .composite(frames).webp({lossless: true}).toFile(base + ".frames.webp");
+}
+
 async function render() {
   const index = {};
+  const iconsOnly = process.argv.includes("--icons-only");
+  const indexFile = path.join(dir, "index.json");
+  const existing = iconsOnly ? JSON.parse(fs.readFileSync(indexFile)) : null;
   for (const [name, motion] of motions) {
-    const file = "exercise_" + String(Object.keys(index).length + 1).padStart(2, "0");
+    const file = iconsOnly ? existing[name]?.file : "exercise_" + String(Object.keys(index).length + 1).padStart(2, "0");
+    if (!file) throw Error(`Missing demo for ${name}. Run without --icons-only to update the catalog.`);
     index[name] = {file, description: motion.description};
     const image = (phase) => {
       const svg = renderToStaticMarkup(createElement(Figure, {pose: motion.pose(phase)}));
       return sharp(Buffer.from(svg), {density:144});
     };
     const base = path.join(dir, file);
+    await renderStrip(image, motion, base);
+    if (iconsOnly) continue;
     await image(motion.preview).resize(192).webp({lossless:true}).toFile(base + ".webp");
     const count = Math.round(motion.duration * 24 / 1000);
     const frames = [];
@@ -45,6 +65,6 @@ async function render() {
     if (result.status !== 0) throw result.error || Error(result.stderr.toString());
     console.log(file, name);
   }
-  fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify(index,null,2)+"\n");
+  if (!iconsOnly) fs.writeFileSync(indexFile, JSON.stringify(index,null,2)+"\n");
 }
 render().catch(error => { console.error(error); process.exitCode = 1; });
