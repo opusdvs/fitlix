@@ -821,14 +821,18 @@ test("calendar keeps the selected past date through retry, reload and completion
   await expect(main.getByRole("button", { name: /Добавить за/ })).toHaveCount(0);
 });
 
+type PreviousResults = {
+  exerciseId?: string;
+  weightGrams?: number | null;
+  distanceMeters?: number | null;
+};
+
 async function completedWorkout(
   page: Page,
   date: string,
   name: string,
   notes: string,
-  exerciseId = "18",
-  weightGrams: number | null = 62750,
-  distanceMeters: number | null = 3000,
+  { exerciseId = "18", weightGrams = 62750, distanceMeters = 3000 }: PreviousResults = {},
 ) {
   const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
   const headers = { Origin: new URL(testOptions.baseURL!).origin, "X-CSRF-Token": csrfToken };
@@ -953,8 +957,11 @@ for (const width of [320, 390, 1440]) {
     await back.click();
     await expect(search).toHaveValue(name);
 
-    const older = await completedWorkout(page, "2024-12-15", "Зал", "", id);
-    const newer = await completedWorkout(page, "2024-12-18", "Утро", "", id, 65000);
+    const older = await completedWorkout(page, "2024-12-15", "Зал", "", { exerciseId: id });
+    const newer = await completedWorkout(page, "2024-12-18", "Утро", "", {
+      exerciseId: id,
+      weightGrams: 65000,
+    });
     const summaries = new Set<string>();
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
@@ -1236,14 +1243,29 @@ async function expectNoActiveWorkout(page: Page) {
   expect((await page.request.get(activeWorkout)).status()).toBe(204);
 }
 
+test("previous results share the normal autosave delay", async ({ page }) => {
+  await page.clock.install();
+  const { source } = await startRepeat(page, 390);
+  const requests = observeWorkoutRequests(page);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.getByRole("button", { name: /Подставить 62,75 × 12/ }).click();
+  await page.clock.fastForward(350);
+  await page.getByRole("button", { name: /Подставить .*20 мин/ }).click();
+  await page.clock.fastForward(699);
+  await expect(page.getByText("Не сохранено", { exact: true })).toBeVisible();
+  expect(requests).toEqual([]);
+  await page.clock.fastForward(1);
+  await expect(page.getByText("Изменения сохранены")).toBeVisible();
+  expect(requests).toEqual([expect.stringMatching(/^PUT .*\/exercises$/)]);
+  await page.clock.resume();
+  await cancelRepeat(page, 390);
+  await deleteCompletedWorkouts(page, [source]);
+});
+
 test("previous results without weight or distance clear only those optional fields", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  const record = await completedWorkout(page, "2024-12-15", "Зал", "", "18", null, null);
-  await page.goto(record);
-  await page.getByRole("button", { name: "Повторить тренировку" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Начать сегодня" }).click();
+  const { source } = await startRepeat(page, 320, { weightGrams: null, distanceMeters: null });
   const list = page.getByRole("list", { name: "Упражнения" });
   const weight = list.getByLabel(/^Вес, кг, подход 1/);
   const distance = list.getByLabel(/^Дистанция, км/);
@@ -1259,12 +1281,12 @@ test("previous results without weight or distance clear only those optional fiel
   await expect(page.getByRole("button", { name: "Отметить бег выполненным" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await cancelRepeat(page, 320);
-  await deleteCompletedWorkouts(page, [record.replace("/app/", "/api/v1/") + "/summary"]);
+  await deleteCompletedWorkouts(page, [source]);
 });
 
-async function startRepeat(page: Page, width: number) {
+async function startRepeat(page: Page, width: number, results?: PreviousResults) {
   await page.setViewportSize({ width, height: 844 });
-  const record = await completedWorkout(page, "2024-12-15", "Грудь и кардио", "");
+  const record = await completedWorkout(page, "2024-12-15", "Грудь и кардио", "", results);
   const source = record.replace("/app/", "/api/v1/") + "/summary";
   const original = await (await page.request.get(source)).json();
   await page.goto(record);

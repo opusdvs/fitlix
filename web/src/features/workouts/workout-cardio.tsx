@@ -53,7 +53,7 @@ export function WorkoutCardio({
           aria-label={`Подставить ${result} в ${label}`}
           onClick={() => {
             onFocus();
-            edit((current) => ({ ...current, ...previous.cardio }));
+            edit((current) => ({ ...current, ...previous.cardio }), true);
           }}
         >
           <span id={previousId}>{result}</span>

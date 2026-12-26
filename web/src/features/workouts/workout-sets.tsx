@@ -76,22 +76,14 @@ export function WorkoutSets({
     );
   }
 
-  function applyPrevious(id: string) {
-    const result = results?.get(id);
-    if (!result) return;
-    onSetFocus(id);
-    edit((current) =>
-      current.map((set) =>
-        set.id === id ? { ...set, weightGrams: result.weightGrams, reps: result.reps } : set,
-      ),
-    );
+  function patchSet(id: string, patch: Partial<SetDraft>) {
+    edit((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)), true);
   }
 
   function update(id: string, field: SetField, value: SetDraft[SetField]) {
     const clearReps = field === "reps" && value === null;
     if (clearReps) onSetFocus(id);
-    const patch = clearReps ? { reps: null, completed: false } : { [field]: value };
-    edit((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)), true);
+    patchSet(id, clearReps ? { reps: null, completed: false } : { [field]: value });
   }
 
   return (
@@ -131,7 +123,10 @@ export function WorkoutSets({
             className={styles.previous}
             disabled={locked}
             aria-label={`Подставить ${result} в ${name}`}
-            onClick={() => applyPrevious(set.id)}
+            onClick={() => {
+              onSetFocus(set.id);
+              patchSet(set.id, { weightGrams: past.weightGrams, reps: past.reps });
+            }}
           >
             <span id={hintId}>{result}</span>
           </Button>

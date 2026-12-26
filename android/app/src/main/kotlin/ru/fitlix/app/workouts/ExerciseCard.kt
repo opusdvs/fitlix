@@ -44,7 +44,7 @@ internal fun ExerciseCard(
         if (previous == null) return
         focus.clearFocus()
         onFocus(lineId)
-        recorder.edit(true) { change(block.id) { it.applyPrevious(lineId, previous) } }
+        recorder.edit { change(block.id) { it.applyPrevious(lineId, previous) } }
     }
 
     fun dropExercise() {
