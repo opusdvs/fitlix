@@ -20,12 +20,13 @@ type exercise struct {
 	MuscleGroup  *domain.MuscleGroup `json:"muscleGroup,omitempty"`
 	IsPersonal   bool                `json:"isPersonal"`
 	IsBodyweight bool                `json:"isBodyweight,omitempty"`
+	IsFavorite   bool                `json:"isFavorite,omitempty"`
 }
 
 func response(item domain.Exercise) exercise {
 	return exercise{
 		ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup,
-		IsPersonal: item.IsPersonal, IsBodyweight: item.IsBodyweight,
+		IsPersonal: item.IsPersonal, IsBodyweight: item.IsBodyweight, IsFavorite: item.IsFavorite,
 	}
 }
 
@@ -112,6 +113,19 @@ func (h Handler) Update(w http.ResponseWriter, r *http.Request, ownerID int64) e
 	}
 	w.Header().Set("Content-Type", "application/json")
 	return json.NewEncoder(w).Encode(response(item))
+}
+
+func (h Handler) SetFavorite(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := exerciseID(r)
+	var body map[string]*bool
+	if !valid || !httpapi.DecodeJSON(w, r, &body) || len(body) != 1 || body["isFavorite"] == nil {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	if err := h.Catalog.SetFavorite(r.Context(), ownerID, id, *body["isFavorite"]); err != nil {
+		return writeError(w, err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (h Handler) Archive(w http.ResponseWriter, r *http.Request, ownerID int64) error {

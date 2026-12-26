@@ -28,6 +28,7 @@ const (
 
 type Exercise struct {
 	IsPersonal   bool
+	IsFavorite   bool
 	IsArchived   bool
 	IsBodyweight bool
 	ID           int64
@@ -38,7 +39,7 @@ type Exercise struct {
 
 var (
 	ErrInvalidExercise  = errors.New("invalid exercise")
-	ErrExerciseNotFound = errors.New("personal exercise not found")
+	ErrExerciseNotFound = errors.New("exercise not found")
 	ErrExerciseExists   = errors.New("exercise name already in use")
 )
 

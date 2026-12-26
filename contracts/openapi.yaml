@@ -838,6 +838,45 @@ paths:
           $ref: '#/components/responses/ExerciseNotFound'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/v1/exercises/{id}/favorite:
+    put:
+      operationId: setExerciseFavorite
+      summary: Поставить или снять звёздочку у общего или своего личного упражнения
+      description: Отметка принадлежит текущему аккаунту. Повторный запрос с тем же значением сохраняет его. Состав и результаты тренировок не меняются.
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ExerciseId'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRFToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [isFavorite]
+              properties:
+                isFavorite:
+                  type: boolean
+      responses:
+        '204':
+          description: Отметка сохранена
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /api/v1/exercises/{id}/history:
     get:
       operationId: getExerciseHistory
@@ -2208,6 +2247,9 @@ components:
                 description: Все выполненные блоки выбранного упражнения в порядке записи. Тип результата сохраняется при смене типа упражнения в каталоге.
                 items:
                   $ref: '#/components/schemas/WorkoutBlockResult'
+    ExerciseFavorite:
+      type: boolean
+      description: В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false.
     Exercise:
       oneOf:
         - type: object
@@ -2218,6 +2260,8 @@ components:
               $ref: '#/components/schemas/ExerciseId'
             isPersonal:
               type: boolean
+            isFavorite:
+              $ref: '#/components/schemas/ExerciseFavorite'
             isBodyweight:
               type: boolean
               description: Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается.
@@ -2236,6 +2280,8 @@ components:
               $ref: '#/components/schemas/ExerciseId'
             isPersonal:
               type: boolean
+            isFavorite:
+              $ref: '#/components/schemas/ExerciseFavorite'
             name:
               $ref: '#/components/schemas/ExerciseName'
             type:

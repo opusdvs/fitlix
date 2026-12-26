@@ -3006,10 +3006,13 @@ for (const width of [320, 1440]) {
     await search.fill("жим");
     await expect(rows.locator("strong")).toHaveText(["Жим ногами"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await rows.getByRole("button").click();
+    const technique = rows.getByRole("button", {
+      name: "Показать технику упражнения «Жим ногами»",
+    });
+    await technique.click();
     await expect(page.getByRole("dialog", { name: "Жим ногами" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(rows.getByRole("button")).toBeFocused();
+    await expect(technique).toBeFocused();
     await expect(search).toHaveValue("жим");
     await expect(group).toHaveValue("legs");
 

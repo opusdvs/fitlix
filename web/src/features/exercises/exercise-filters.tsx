@@ -51,10 +51,11 @@ export function ExerciseFilters({
   hidden?: boolean;
 }) {
   const personalId = useId();
+  const favoritesId = useId();
   const filters = useFilters();
   if (hidden) return children;
   const { query, setQuery, filter, setFilter, search, reset, adding } = filters;
-  const { personalOnly = false } = filter;
+  const { personalOnly = false, favoritesOnly = false } = filter;
   return (
     <div className={styles.catalog}>
       <div className={styles.filters} inert={adding}>
@@ -75,7 +76,7 @@ export function ExerciseFilters({
                 name="exercise-type"
                 value={type}
                 checked={filter.type === type}
-                onChange={() => setFilter({ type, personalOnly })}
+                onChange={() => setFilter({ type, personalOnly, favoritesOnly })}
               />
               {title}
             </label>
@@ -87,7 +88,7 @@ export function ExerciseFilters({
             value={filter.type === "strength" ? (filter.muscleGroup ?? "") : ""}
             onChange={(event) => {
               const muscleGroup = muscleGroups.find((group) => group === event.target.value);
-              setFilter({ type: "strength", muscleGroup, personalOnly });
+              setFilter({ type: "strength", muscleGroup, personalOnly, favoritesOnly });
             }}
           >
             <option value="">Все группы</option>
@@ -107,7 +108,15 @@ export function ExerciseFilters({
             />
             Только мои
           </label>
-          {(query !== "" || filter.type !== "all" || personalOnly) && (
+          <label htmlFor={favoritesId}>
+            <Checkbox
+              id={favoritesId}
+              checked={favoritesOnly}
+              onChange={(event) => setFilter({ ...filter, favoritesOnly: event.target.checked })}
+            />
+            Избранное
+          </label>
+          {(query !== "" || filter.type !== "all" || personalOnly || favoritesOnly) && (
             <Button variant="secondary" onClick={() => reset()}>
               Сбросить
             </Button>

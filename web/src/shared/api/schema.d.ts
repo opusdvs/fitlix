@@ -331,6 +331,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exercises/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Поставить или снять звёздочку у общего или своего личного упражнения
+         * @description Отметка принадлежит текущему аккаунту. Повторный запрос с тем же значением сохраняет его. Состав и результаты тренировок не меняются.
+         */
+        put: operations["setExerciseFavorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exercises/{id}/history": {
         parameters: {
             query?: never;
@@ -968,9 +988,12 @@ export interface components {
                 results: components["schemas"]["WorkoutBlockResult"][];
             }[];
         };
+        /** @description В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false. */
+        ExerciseFavorite: boolean;
         Exercise: {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
+            isFavorite?: components["schemas"]["ExerciseFavorite"];
             /** @description Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается. */
             isBodyweight?: boolean;
             name: components["schemas"]["ExerciseName"];
@@ -980,6 +1003,7 @@ export interface components {
         } | {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
+            isFavorite?: components["schemas"]["ExerciseFavorite"];
             name: components["schemas"]["ExerciseName"];
             /** @enum {string} */
             type: "cardio";
@@ -1956,6 +1980,41 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Личное упражнение архивировано */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setExerciseFavorite: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    isFavorite: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Отметка сохранена */
             204: {
                 headers: {
                     [name: string]: unknown;

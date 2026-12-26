@@ -18,6 +18,7 @@ internal interface DiaryService : CalendarService, ProgressService {
     suspend fun repeat(id: String, version: Int, offset: Int): Workout
     suspend fun catalog(): List<Exercise>
     suspend fun saveExercise(id: String?, name: String, group: String?): Exercise
+    suspend fun setFavorite(id: String, isFavorite: Boolean)
     suspend fun archive(id: String)
     suspend fun update(workout: Workout, details: Boolean): Workout
     suspend fun complete(workout: Workout)
@@ -77,6 +78,11 @@ internal class DiaryApi(private val session: SessionRepository, private val owne
             if (group != null) put("muscleGroup", group)
         }, if (id == null) 201 else 200,
     )
+
+    override suspend fun setFavorite(id: String, isFavorite: Boolean) = session.request(owner) { client, auth ->
+        val body = buildJsonObject { put("isFavorite", isFavorite) }
+        client.call("PUT", "exercises/$id/favorite", body.toString(), auth) {}
+    }
 
     override suspend fun archive(id: String) = session.request(owner) { client, auth ->
         client.call("PUT", "exercises/$id/archive", "", auth) {}

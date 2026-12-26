@@ -3,7 +3,8 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import type { Exercise } from "./api";
+import { useSession } from "../auth/session-sync";
+import { setExerciseFavorite, type Exercise } from "./api";
 import { ExerciseDialog } from "./exercise-dialog";
 import { Button, ButtonLink, EmptyState, PlusIcon } from "../../shared/ui";
 import { ExerciseList } from "./exercise-list";
@@ -30,6 +31,9 @@ type Props = { items: Exercise[]; csrfToken: string } & (
 
 export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchive }: Props) {
   const router = useRouter();
+  const { endSession, checkSession } = useSession();
+  const [savingFavorite, setSavingFavorite] = useState<string | null>(null);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const slot = useSyncExternalStore(noSubscription, createSlot, serverSlot);
   const plan = !!selection?.closePlan;
   const [action, setAction] = useState<
@@ -48,9 +52,32 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
   }
   const { query, filter, reset, search, adding, startAdding } = useExerciseFilters();
   const results = filterExercises(catalog, query, filter);
+  const emptyFavorites =
+    filter.favoritesOnly &&
+    !filter.personalOnly &&
+    filter.type === "all" &&
+    !query.trim() &&
+    !results.length;
   const [selectedIds, setSelectedIds] = useState(new Set<string>());
   // Resolve against the full catalog, including choices hidden by the current filters.
   const selected = Array.from(selectedIds).flatMap((id) => byId.get(id) ?? []);
+
+  async function toggleFavorite(item: Exercise) {
+    if (savingFavorite) return;
+    setSavingFavorite(item.id);
+    setFavoriteError(null);
+    const isFavorite = !item.isFavorite;
+    const result = await setExerciseFavorite(item.id, isFavorite, csrfToken);
+    setSavingFavorite(null);
+    if (result === "unauthorized") return endSession();
+    if (result === "forbidden") checkSession();
+    if (result !== "saved") {
+      setFavoriteError(item.id);
+      return;
+    }
+    setChanges((current) => new Map(current).set(item.id, { ...item, isFavorite }));
+    if (!plan) router.refresh();
+  }
 
   function toggle(id: string) {
     setSelectedIds((ids) => {
@@ -129,6 +156,12 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
             description="Здесь появятся силовые и кардиоупражнения для ваших тренировок."
           />
         </div>
+      ) : emptyFavorites ? (
+        <EmptyState
+          title="В избранном пока пусто"
+          description="Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+          action={<Button onClick={() => reset()}>Показать все упражнения</Button>}
+        />
       ) : (
         results.length === 0 && (
           <EmptyState
@@ -153,6 +186,9 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
             <ExerciseList
               items={group}
               labelledBy={headingId}
+              savingFavorite={savingFavorite}
+              favoriteError={favoriteError}
+              onFavorite={toggleFavorite}
               selection={selection && { counts: selection.counts, selectedIds, toggle, plan }}
               onEdit={selection ? undefined : (item) => setAction({ kind: "edit", item })}
             />

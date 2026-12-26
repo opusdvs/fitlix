@@ -252,7 +252,7 @@ func TestPlanStartPostgres(t *testing.T) {
 	personalID := create(strings.Replace(planWith(withCardio(personal, cardioGoal)), "9d29ef50", "9d29ef52", 1))
 	setDate(personalID, today)
 	group := catalog.Legs
-	if err := cat.Update(ctx, owner, run.ID, catalog.Draft{Name: draft.Name, Type: catalog.Strength, MuscleGroup: &group}); err != nil {
+	if _, err := cat.Update(ctx, owner, run.ID, catalog.Draft{Name: draft.Name, Type: catalog.Strength, MuscleGroup: &group}); err != nil {
 		t.Fatal(err)
 	}
 	check(planCopyRequest(token, personalID), 409)
@@ -263,7 +263,7 @@ func TestPlanStartPostgres(t *testing.T) {
 	if got := check(getPlanRequest(token, personalID), 200); !strings.Contains(got, `"isPersonal":true`) {
 		t.Fatal("expected personal exercise in plan", got)
 	}
-	if err := cat.Update(ctx, owner, run.ID, draft); err != nil {
+	if _, err := cat.Update(ctx, owner, run.ID, draft); err != nil {
 		t.Fatal(err)
 	}
 	if err := cat.Archive(ctx, owner, run.ID); err != nil {

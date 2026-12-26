@@ -13,6 +13,7 @@ export function isExercise(value: unknown): value is Exercise {
     /^[1-9][0-9]*$/.test(value.id) &&
     "isPersonal" in value &&
     typeof value.isPersonal === "boolean" &&
+    (!("isFavorite" in value) || typeof value.isFavorite === "boolean") &&
     "name" in value &&
     typeof value.name === "string" &&
     value.name.trim().length > 0 &&
@@ -102,6 +103,28 @@ export async function saveExercise(
       }
     }
     return await failure(response, id);
+  } catch {
+    return "unavailable";
+  }
+}
+
+export async function setExerciseFavorite(
+  id: string,
+  isFavorite: boolean,
+  csrfToken: string,
+): Promise<"saved" | Failure> {
+  const body: paths["/api/v1/exercises/{id}/favorite"]["put"]["requestBody"]["content"]["application/json"] =
+    { isFavorite };
+  try {
+    const response = await fetch(`${endpoint}/${id}/favorite`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+    });
+    return response.status === 204 ? "saved" : await failure(response, id);
   } catch {
     return "unavailable";
   }

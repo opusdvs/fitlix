@@ -112,8 +112,13 @@ func TestHistoryPostgres(t *testing.T) {
 	finish(first)
 	history("history", "1")
 	intervals := entry{first, "2024-02-29", "", []result{{Position: 2, Cardio: &cardio{17, nil}}}}
-	history("history", run, intervals)
-	if err := exercises.Update(ctx, owner, runID, catalog.Draft{Name: "Интервалы", Type: catalog.Strength, MuscleGroup: new(catalog.Legs)}); err != nil {
+	for _, favorite := range []bool{true, false} {
+		if err := exercises.SetFavorite(ctx, owner, runID, favorite); err != nil {
+			t.Fatal(err)
+		}
+		history("history", run, intervals)
+	}
+	if _, err := exercises.Update(ctx, owner, runID, catalog.Draft{Name: "Интервалы", Type: catalog.Strength, MuscleGroup: new(catalog.Legs)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := exercises.Archive(ctx, owner, runID); err != nil {
@@ -131,7 +136,12 @@ func TestHistoryPostgres(t *testing.T) {
 	finish(second)
 	third := start(withSets(blockA, completedSet) + "," + withCardio(cardioBlock, `{"durationMinutes":15,"distanceMeters":null,"completed":false}`))
 	finish(third)
-	history("history", "33", entry{second, "2024-02-29", "", []result{{Position: 2, Cardio: &cardio{20, new(3025)}}}})
+	for _, favorite := range []bool{true, false} {
+		if err := exercises.SetFavorite(ctx, owner, 33, favorite); err != nil {
+			t.Fatal(err)
+		}
+		history("history", "33", entry{second, "2024-02-29", "", []result{{Position: 2, Cardio: &cardio{20, new(3025)}}}})
+	}
 	history("history-other", "1")
 	repeated := entry{second, "2024-02-29", "", []result{
 		{Position: 1, Sets: []set{{1, new(62750), 8}, {3, nil, 10}}},

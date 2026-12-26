@@ -495,13 +495,29 @@ internal class Diary(
     }
 
     private fun loadCatalog() = request(::loadCatalog) {
-        val items = service.catalog()
+        updateCatalog(service.catalog())
+    }
+
+    private fun updateCatalog(items: List<Exercise>) {
         val byId = items.associateBy { it.id }
         ui = ui.copy(catalog = catalog.copy(items = items, selected = catalog.selected.mapNotNull { byId[it.id] }))
     }
 
     fun filter(filter: Filter) {
         ui = ui.copy(catalog = catalog.copy(filter = filter))
+    }
+
+    fun setFavorite(id: String, isFavorite: Boolean) {
+        if (ui.page != Page.Catalog || catalog.items.orEmpty().none { it.id == id }) return
+        request({ setFavorite(id, isFavorite) }) {
+            try {
+                service.setFavorite(id, isFavorite)
+            } catch (e: ApiFailure) {
+                if (e.status == 404) retryAction = ::loadCatalog
+                throw e
+            }
+            updateCatalog(catalog.items.orEmpty().map { if (it.id == id) it.copy(isFavorite = isFavorite) else it })
+        }
     }
 
     fun select(item: Exercise) {
@@ -515,7 +531,9 @@ internal class Diary(
         if (catalog.picking && !ui.loading && catalog.selected.isNotEmpty()) append(catalog.selected)
     }
 
-    private fun append(items: List<Exercise>) {
+    private fun append(selection: List<Exercise>) {
+        // Favorites belong to the catalog, not to workout snapshots or saved drafts.
+        val items = selection.map { it.copy(isFavorite = false) }
         if (pickingPlan) calendar.add(items)
         else recorder?.let { record ->
             val repeating = record.state.value.confirmed.sourceWorkout != null

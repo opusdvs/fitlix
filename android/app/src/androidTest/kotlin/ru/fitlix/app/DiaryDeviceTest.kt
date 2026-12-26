@@ -54,6 +54,7 @@ internal open class TestDiary : DiaryService {
     override suspend fun editSummary(summary: Summary, offset: Int): Summary = error("unexpected")
     override suspend fun deleteSummary(id: String, version: Int): Unit = error("unexpected")
     override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory = error("unexpected")
+    override suspend fun setFavorite(id: String, isFavorite: Boolean): Unit = error("unexpected")
     override suspend fun archive(id: String): Unit = error("unexpected")
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
 }
@@ -370,6 +371,35 @@ class DiaryDeviceTest {
         action("Название, дата и заметки")
         compose.onNodeWithText("Название тренировки").assertExists()
         compose.onNodeWithContentDescription("Болгарские выпады, + кг, 1").assertTextEquals("3")
+    }
+
+    @Test fun favoritesFilterSharesChangesBetweenCatalogAndPicker() {
+        val service = object : TestDiary() {
+            private var items = listOf(Exercise("1", "Приседания", "strength", false, "legs"),
+                Exercise("2", "Мой бег", "cardio", true))
+            override suspend fun catalog() = items
+            override suspend fun setFavorite(id: String, isFavorite: Boolean) {
+                items = items.map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Упражнения")
+        fun star(name: String) = compose.onNodeWithContentDescription("Избранное: $name")
+        star("Приседания").assertIsOff().performScrollTo().performClick()
+        star("Мой бег").assertIsOff().performScrollTo().performClick()
+        tap("Начать тренировку")
+        tap("Открыть каталог")
+        tap("Избранное")
+        star("Приседания").assertIsOn()
+        star("Мой бег").assertIsOn().performScrollTo().performClick()
+        star("Мой бег").assertDoesNotExist()
+        star("Приседания").performScrollTo().performClick()
+        compose.onNodeWithText("В избранном пока пусто").assertExists()
+        compose.onNodeWithText("Выбрано 0").assertExists()
+        tap("Показать все упражнения")
+        star("Приседания").assertIsOff()
+        star("Мой бег").assertIsOff()
     }
 
     @Test fun catalogFiltersAndPersonalExerciseDialogKeepTheSearch() {

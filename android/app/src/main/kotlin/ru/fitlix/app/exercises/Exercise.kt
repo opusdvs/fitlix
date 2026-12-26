@@ -10,6 +10,7 @@ internal data class Exercise(
     val isPersonal: Boolean,
     val muscleGroup: String? = null,
     val isBodyweight: Boolean = false,
+    val isFavorite: Boolean = false,
 ) {
     val isCardio get() = type == "cardio"
 }
@@ -27,11 +28,13 @@ internal data class Filter(
     val type: String? = null,
     val group: String? = null,
     val personal: Boolean = false,
+    val favoritesOnly: Boolean = false,
 ) {
     private val words = query.searchKey().split(' ')
 
     fun matches(item: Exercise): Boolean {
         if (personal && !item.isPersonal || type != null && item.type != type) return false
+        if (favoritesOnly && !item.isFavorite) return false
         if (group != null && item.muscleGroup != group) return false
         val title = item.name.searchKey()
         return words.all { it in title }

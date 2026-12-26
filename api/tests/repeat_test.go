@@ -110,7 +110,7 @@ func TestRepeatPostgres(t *testing.T) {
 		t.Fatal(got)
 	}
 	group := catalog.Legs
-	if err := cat.Update(ctx, owner, run.ID, catalog.Draft{Name: draft.Name, Type: catalog.Strength, MuscleGroup: &group}); err != nil {
+	if _, err := cat.Update(ctx, owner, run.ID, catalog.Draft{Name: draft.Name, Type: catalog.Strength, MuscleGroup: &group}); err != nil {
 		t.Fatal(err)
 	}
 	if got := check(repeat(), 409); !strings.Contains(got, "workout_exercise_changed") {
@@ -118,7 +118,7 @@ func TestRepeatPostgres(t *testing.T) {
 	}
 	check(planCopyRequest(token, id), 409)
 	check(workoutRequest(token, "", ""), 204)
-	if err := cat.Update(ctx, owner, run.ID, draft); err != nil {
+	if _, err := cat.Update(ctx, owner, run.ID, draft); err != nil {
 		t.Fatal(err)
 	}
 	if err := cat.Archive(ctx, owner, run.ID); err != nil {

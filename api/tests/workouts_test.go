@@ -592,7 +592,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		if err := json.Unmarshal(saved.Body.Bytes(), &plan); err != nil {
 			t.Fatal(err)
 		}
-		if err := catalogStore.Update(ctx, athlete, personal.ID, strength); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, personal.ID, strength); err != nil {
 			t.Fatal(err)
 		}
 		converted := checkContract(t, router, handler, planRequest("author", csrf, body), 200)
@@ -601,7 +601,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		}
 		second := strings.Replace(planWith(withSets(block)), "9d29ef50", "9d29ef51", 1)
 		checkContract(t, router, handler, planRequest("author", csrf, second), 201)
-		if err := catalogStore.Update(ctx, athlete, personal.ID, catalog.Draft{Name: "Разминка", Type: catalog.Cardio}); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, personal.ID, catalog.Draft{Name: "Разминка", Type: catalog.Cardio}); err != nil {
 			t.Fatal(err)
 		}
 		if err := catalogStore.Archive(ctx, athlete, personal.ID); err != nil {
@@ -619,17 +619,17 @@ func TestWorkoutsPostgres(t *testing.T) {
 			t.Fatal("lost original cardio or current label", got.Body)
 		}
 	})
-	if err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
 		t.Fatal(err)
 	}
 	withResults := save(`{"version":4,"exercises":[`+withSets(b, fullSet)+","+withSets(a, fullSet, blankSet)+","+c+`]}`, 200)
-	if err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Бег", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseExists) {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Бег", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseExists) {
 		t.Fatal("expected a name conflict", err)
 	}
 	if active("phone", 200) != withResults {
 		t.Fatal("failed conversion changed the workout")
 	}
-	if err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
 		t.Fatal(err)
 	}
 	converted := active("phone", 200)
@@ -638,14 +638,14 @@ func TestWorkoutsPostgres(t *testing.T) {
 		t.Fatal("conversion did not preserve unrelated results", converted)
 	}
 	// Archiving preserves the full workout, including repeated blocks, marks and version.
-	if err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
 		t.Fatal(err)
 	}
 	beforeArchive := save(`{"version":6,"exercises":[`+withSets(b, completedSet)+","+withSets(a, fullSet, blankSet)+","+c+`]}`, 200)
 	if err := catalogStore.Archive(ctx, owner, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseNotFound) {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseNotFound) {
 		t.Fatal("archived exercise was editable", err)
 	}
 	if active("phone", 200) != beforeArchive {
@@ -702,7 +702,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		handler.ServeHTTP(response, request)
 		outcome <- response.Code
 	}()
-	err = catalogStore.Update(ctx, outsider, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio})
+	_, err = catalogStore.Update(ctx, outsider, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio})
 	status = <-outcome
 	current := active("outsider", 200)
 	if err != nil || (status != 200 && status != 400) || !strings.Contains(current, `"sets":[]`) || strings.Contains(current, fullSet) {
@@ -823,7 +823,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 			strings.Index(got, `"position":2`) < strings.Index(got, `"position":1`) {
 			t.Fatal("unexpected exercise order or unmarked results", got)
 		}
-		if err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
 			t.Fatal(err)
 		}
 		if err := catalogStore.Archive(ctx, athlete, run.ID); err != nil {
@@ -1025,13 +1025,13 @@ func TestWorkoutsPostgres(t *testing.T) {
 			t.Fatal("results survived block removal", got)
 		}
 		put("6", withCardio(first, done)+","+withCardio(second, corrected)+","+c, 200)
-		if err := catalogStore.Update(ctx, athlete, run.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, run.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
 			t.Fatal(err)
 		}
 		if got := active("runner", 200); !strings.Contains(got, done) || !strings.Contains(got, corrected) {
 			t.Fatal("rename lost results", got)
 		}
-		if err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
 			t.Fatal(err)
 		}
 		if got := active("runner", 200); strings.Contains(got, `"cardio"`) || !strings.Contains(got, fullSet) || !strings.Contains(got, `"version":8`) {

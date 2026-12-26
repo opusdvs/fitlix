@@ -50,6 +50,7 @@ func TestIsolationPostgres(t *testing.T) {
 	mux.HandleFunc("PUT "+catalog+"/{id}", identity.RequireSession(exercises.Update))
 	mux.HandleFunc("DELETE "+catalog+"/{id}", identity.RequireSession(exercises.Archive))
 	mux.HandleFunc("PUT "+catalog+"/{id}/archive", identity.RequireSession(exercises.Archive))
+	mux.HandleFunc("PUT "+catalog+"/{id}/favorite", identity.RequireSession(exercises.SetFavorite))
 	router := contractRouter(t)
 	request := func(method, path string, cookie *http.Cookie, csrf, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -154,6 +155,32 @@ func TestIsolationPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := catalog + "/" + target.ID
+	const star = `{"isFavorite":true}`
+	const unstar = `{"isFavorite":false}`
+	for _, value := range []string{star, unstar} {
+		request("PUT", path+"/favorite", b, boris.CSRFToken, value, 404)
+		request("PUT", path+"/favorite", a, boris.CSRFToken, value, 403)
+	}
+	for _, favorite := range []string{catalog + "/1/favorite", path + "/favorite"} {
+		request("PUT", favorite, a, alice.CSRFToken, star, 204)
+		request("PUT", favorite, a, alice.CSRFToken, star, 204)
+	}
+	if got := request("GET", catalog, a, "", "", 200).Body.String(); strings.Count(got, `"isFavorite":true`) != 2 {
+		t.Fatal("expected a shared and a personal favorite", got)
+	}
+	if request("GET", catalog, b, "", "", 200).Body.String() != sharedAndOwn {
+		t.Fatal("favorites changed another account's catalog")
+	}
+	if !strings.Contains(request("POST", catalog, a, alice.CSRFToken, personal, 409).Body.String(), `"isFavorite":true`) {
+		t.Fatal("duplicate lost its star")
+	}
+	for _, favorite := range []string{catalog + "/1/favorite", path + "/favorite"} {
+		request("PUT", favorite, a, alice.CSRFToken, unstar, 204)
+		request("PUT", favorite, a, alice.CSRFToken, unstar, 204)
+	}
+	if request("GET", catalog, a, "", "", 200).Body.String() != own {
+		t.Fatal("removing favorites changed the catalog")
+	}
 	const edit = `{"name":"  Бег по    склону ","type":"strength","muscleGroup":"legs"}`
 	for _, inaccessible := range []string{catalog + "/1", path} {
 		request("PUT", inaccessible, b, boris.CSRFToken, edit, 404)
@@ -167,7 +194,11 @@ func TestIsolationPostgres(t *testing.T) {
 	if request("GET", catalog, a, "", "", 200).Body.String() != own {
 		t.Fatal("rejected mutations changed the catalog")
 	}
+	request("PUT", path+"/favorite", a, alice.CSRFToken, star, 204)
 	updated := request("PUT", path, a, alice.CSRFToken, edit, 200)
+	if !strings.Contains(updated.Body.String(), `"isFavorite":true`) {
+		t.Fatal("editing lost the star")
+	}
 	if !strings.Contains(updated.Body.String(), `"id":"`+target.ID+`","name":"Бег по склону","type":"strength","muscleGroup":"legs"`) {
 		t.Fatal("wrong update response", updated.Body.String())
 	}
@@ -185,6 +216,7 @@ func TestIsolationPostgres(t *testing.T) {
 		t.Fatal("archived exercise still visible")
 	}
 	request("PUT", path, a, alice.CSRFToken, renamed, 404)
+	request("PUT", path+"/favorite", a, alice.CSRFToken, star, 404)
 	recreated := request("POST", catalog, a, alice.CSRFToken, renamed, 201)
 	if strings.Contains(recreated.Body.String(), `"id":"`+target.ID+`"`) {
 		t.Fatal("recreated exercise reused the archived id")

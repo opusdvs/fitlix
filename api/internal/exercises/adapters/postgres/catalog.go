@@ -21,17 +21,20 @@ type Catalog struct {
 }
 
 const accessible = `
-    SELECT id, name, type, muscle_group, false AS is_personal, is_bodyweight, false AS is_archived
-    FROM exercises.exercises
+    SELECT e.id, e.name, e.type, e.muscle_group, false AS is_personal, e.is_bodyweight,
+           false AS is_archived, f.exercise_id IS NOT NULL AS is_favorite
+    FROM exercises.exercises e
+    LEFT JOIN exercises.shared_favorites f ON f.exercise_id=e.id AND f.owner_id=$1
     UNION ALL
-    SELECT id, name, type, muscle_group, true AS is_personal, false AS is_bodyweight, archived_at IS NOT NULL AS is_archived
+    SELECT id, name, type, muscle_group, true AS is_personal, false AS is_bodyweight,
+           archived_at IS NOT NULL AS is_archived, is_favorite
     FROM exercises.personal_exercises
     WHERE owner_id=$1`
 
 const visible = accessible + " AND archived_at IS NULL"
 
 func scanExercise(row pgx.Row, item *domain.Exercise) error {
-	return row.Scan(&item.ID, &item.Name, &item.Type, &item.MuscleGroup, &item.IsPersonal, &item.IsBodyweight, &item.IsArchived)
+	return row.Scan(&item.ID, &item.Name, &item.Type, &item.MuscleGroup, &item.IsPersonal, &item.IsBodyweight, &item.IsArchived, &item.IsFavorite)
 }
 
 func (c Catalog) List(ctx context.Context, ownerID int64) ([]domain.Exercise, error) {
@@ -87,30 +90,33 @@ func (c Catalog) Insert(ctx context.Context, ownerID int64, draft domain.Draft) 
 	}
 }
 
-func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Draft) error {
-	return pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
+func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error) {
+	var item domain.Exercise
+	err := pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
 		if c.Workouts == nil {
 			return errors.New("missing workout store")
 		}
 		if err := c.Workouts.RemoveIncompatibleResults(ctx, tx, ownerID, id, draft.Type); err != nil {
 			return err
 		}
-		return updatePersonal(ctx, tx, ownerID, id, draft)
+		return updatePersonal(ctx, tx, ownerID, id, draft, &item)
 	})
+	return item, err
 }
 
-func updatePersonal(ctx context.Context, tx pgx.Tx, ownerID, id int64, draft domain.Draft) error {
+func updatePersonal(ctx context.Context, tx pgx.Tx, ownerID, id int64, draft domain.Draft, item *domain.Exercise) error {
 	// The unique index handles personal names, including concurrent edits.
-	result, err := tx.Exec(ctx, `
+	err := scanExercise(tx.QueryRow(ctx, `
 		UPDATE exercises.personal_exercises SET name=$2, type=$3, muscle_group=$4
 		WHERE owner_id=$1 AND id=$5 AND archived_at IS NULL
-		  AND NOT EXISTS (SELECT FROM exercises.exercises WHERE `+nameMatches+`)`,
-		ownerID, draft.Name, draft.Type, draft.MuscleGroup, id)
+		  AND NOT EXISTS (SELECT FROM exercises.exercises WHERE `+nameMatches+`)
+		RETURNING id, name, type, muscle_group, true, false, false, is_favorite`,
+		ownerID, draft.Name, draft.Type, draft.MuscleGroup, id), item)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "personal_exercises_owner_name_unique" {
 		return domain.ErrExerciseExists
 	}
-	if err != nil || result.RowsAffected() == 1 {
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
 	// Distinguish a shared name conflict from a missing or inaccessible target.
@@ -125,6 +131,31 @@ func updatePersonal(ctx context.Context, tx pgx.Tx, ownerID, id int64, draft dom
 	return domain.ErrExerciseExists
 }
 
+func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error {
+	// Both catalogs draw IDs from one sequence. Shared exercises are read-only.
+	var shared bool
+	if err := c.DB.QueryRow(ctx, "SELECT EXISTS (SELECT FROM exercises.exercises WHERE id=$1)", id).Scan(&shared); err != nil {
+		return err
+	}
+	if !shared {
+		result, err := c.DB.Exec(ctx, `
+			UPDATE exercises.personal_exercises SET is_favorite=$3
+			WHERE owner_id=$1 AND id=$2 AND archived_at IS NULL`, ownerID, id, favorite)
+		if err == nil && result.RowsAffected() == 0 {
+			return domain.ErrExerciseNotFound
+		}
+		return err
+	}
+	if favorite {
+		_, err := c.DB.Exec(ctx, `
+			INSERT INTO exercises.shared_favorites (owner_id, exercise_id)
+			VALUES ($1, $2) ON CONFLICT DO NOTHING`, ownerID, id)
+		return err
+	}
+	_, err := c.DB.Exec(ctx, "DELETE FROM exercises.shared_favorites WHERE owner_id=$1 AND exercise_id=$2", ownerID, id)
+	return err
+}
+
 func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {
 	return pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
 		if c.Workouts == nil {
@@ -134,7 +165,7 @@ func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {
 			return err
 		}
 		result, err := tx.Exec(ctx, `
-            UPDATE exercises.personal_exercises SET archived_at=COALESCE(archived_at, now())
+            UPDATE exercises.personal_exercises SET archived_at=COALESCE(archived_at, now()), is_favorite=false
             WHERE owner_id=$1 AND id=$2`, ownerID, id)
 		if err == nil && result.RowsAffected() == 0 {
 			return domain.ErrExerciseNotFound
