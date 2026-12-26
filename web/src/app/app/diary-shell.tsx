@@ -92,10 +92,12 @@ export function WorkoutHeader({
 }
 
 export function PlanHeader({
+  copying,
   date,
   name,
   onBack,
 }: {
+  copying?: boolean;
   date?: string;
   name?: string;
   onBack?: () => void;
@@ -116,7 +118,7 @@ export function PlanHeader({
       </div>
       <div className={styles.meta}>
         <span className={styles.planDate}>
-          План
+          {copying ? "Копия плана" : "План"}
           {date && (
             <>
               <span>/</span>

@@ -8,7 +8,7 @@ import type { Plan } from "../../../../features/workouts/plans";
 export function usePlanExercises(
   form: RefObject<HTMLFormElement | null>,
   onChange: () => void,
-  plan?: Plan,
+  plan?: Pick<Plan, "exercises">,
 ) {
   const [items, setItems] = useState<EditableBlock[]>(() => (plan ? planDraft(plan) : []));
   const [picking, setPicking] = useState(false);

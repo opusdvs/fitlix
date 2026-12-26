@@ -172,16 +172,38 @@ type PlanExercise struct {
 	Exercise catalog.Exercise
 }
 
+func (p Plan) ValidateExerciseTypes() error {
+	for _, saved := range p.Exercises {
+		if (saved.Cardio != nil) != (saved.Exercise.Type == catalog.Cardio) {
+			return ErrInvalidExercises
+		}
+	}
+	return nil
+}
+
 // Use the original structure, never the goals, as the first draft of results.
 func (p Plan) StartExercises() ([]WorkoutExercise, error) {
+	if err := p.ValidateExerciseTypes(); err != nil {
+		return nil, err
+	}
 	blocks := make([]WorkoutExercise, len(p.Exercises))
 	for i, saved := range p.Exercises {
-		if (saved.Cardio != nil) != (saved.Exercise.Type == catalog.Cardio) {
-			return nil, ErrInvalidExercises
-		}
 		blocks[i] = emptyExercise(saved.ID, saved.Exercise, saved.Sets)
 	}
 	return blocks, nil
+}
+
+// PlanStructure keeps every row, including skipped sets, but never turns results into goals.
+func PlanStructure(exercises []WorkoutExercise) []PlanExercise {
+	blocks := make([]PlanExercise, len(exercises))
+	for i, saved := range exercises {
+		empty := emptyExercise(saved.ID, saved.Exercise, saved.Sets)
+		blocks[i] = PlanExercise{
+			Exercise: saved.Exercise,
+			Block:    Block{ID: saved.ID, ExerciseID: saved.Exercise.ID, Sets: empty.Sets, Cardio: empty.Cardio},
+		}
+	}
+	return blocks
 }
 
 // RepeatExercises keeps skipped rows and repeated occurrences in their original order.

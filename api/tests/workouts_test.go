@@ -37,6 +37,7 @@ func workoutHandler(auth application.Auth, store workoutapp.Store) http.Handler 
 	mux.HandleFunc("POST /api/v1/workouts/{id}/plan/start", identity.RequireSession(handler.StartPlan))
 	mux.HandleFunc("POST /api/v1/workouts/{id}/repeat", identity.RequireSession(handler.Repeat))
 	mux.HandleFunc("GET /api/v1/workouts/{id}/plan", identity.RequireSession(handler.Plan))
+	mux.HandleFunc("GET /api/v1/workouts/{id}/plan-copy", identity.RequireSession(handler.PlanCopy))
 	mux.HandleFunc("PUT /api/v1/workouts/{id}/plan", identity.RequireSession(handler.UpdatePlan))
 	mux.HandleFunc("DELETE /api/v1/workouts/{id}/plan", identity.RequireSession(handler.DeletePlan))
 	mux.HandleFunc("GET /api/v1/workouts/overview", identity.RequireSession(handler.Overview))

@@ -16,6 +16,11 @@ internal data class WorkoutPlan(
 }
 
 @Serializable
+internal data class PlanCopy(val name: String, val version: Int, val exercises: List<PlanExercise>) {
+    fun onDate(target: LocalDate) = PlanForm(Draft(name, target.toString(), "", exercises.map { it.edit() }))
+}
+
+@Serializable
 internal data class PlanExercise(
     val id: String, val exerciseId: String, val name: String, val isBodyweight: Boolean,
     val sets: List<Lift> = emptyList(), val cardio: Cardio? = null, val isPersonal: Boolean = false,

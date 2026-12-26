@@ -2,7 +2,7 @@ import type { components } from "../../shared/api/schema";
 import { validInputs, type EditableBlock } from "./api";
 import type { Plan } from "./plans";
 
-export function planDraft(plan: Plan): EditableBlock[] {
+export function planDraft(plan: Pick<Plan, "exercises">): EditableBlock[] {
   return plan.exercises.map((block) => {
     const exercise = { id: block.exerciseId, name: block.name, isPersonal: block.isPersonal };
     if ("cardio" in block)

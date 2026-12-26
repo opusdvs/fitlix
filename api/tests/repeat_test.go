@@ -86,6 +86,7 @@ func TestRepeatPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := original.ID
+	check(planCopyRequest(token, id), 404)
 	repeat := func() *http.Request { return repeatRequest(token, csrf, id, `{"version":4,"utcOffsetMinutes":-720}`) }
 	check(repeat(), 404)
 	check(detailsRequest(token, csrf, id, `{"version":1,"date":"2024-12-31","name":"Вечер","notes":"Вчера"}`), 200)
@@ -93,6 +94,17 @@ func TestRepeatPostgres(t *testing.T) {
 	check(exerciseListRequest(token, csrf, id, `{"version":2,"exercises":[`+mixed+`]}`), 200)
 	check(completionRequest(token, csrf, id, `{"version":3}`), 200)
 	before := check(summaryRequest(token, id), 200)
+	check(planCopyRequest("other-repeat", id), 404)
+	copyBody := check(planCopyRequest(token, id), 200)
+	var copyData struct {
+		Name    string
+		Version int
+	}
+	if err := json.Unmarshal([]byte(copyBody), &copyData); err != nil || copyData.Name != "Вечер" || copyData.Version != 4 {
+		t.Fatal("wrong source", copyBody, err)
+	}
+	checkEmptyStructure(t, copyBody)
+	check(workoutRequest(token, "", ""), 204)
 	check(repeatRequest("other-repeat", foreign, id, startPlanBody), 404)
 	if got := check(repeatRequest(token, csrf, id, startPlanBody), 409); !strings.Contains(got, "workout_changed") {
 		t.Fatal(got)
@@ -104,6 +116,7 @@ func TestRepeatPostgres(t *testing.T) {
 	if got := check(repeat(), 409); !strings.Contains(got, "workout_exercise_changed") {
 		t.Fatal(got)
 	}
+	check(planCopyRequest(token, id), 409)
 	check(workoutRequest(token, "", ""), 204)
 	if err := cat.Update(ctx, owner, run.ID, draft); err != nil {
 		t.Fatal(err)
@@ -118,18 +131,6 @@ func TestRepeatPostgres(t *testing.T) {
 			ID, Date string
 			Version  int
 		}
-		Exercises []struct {
-			ID   string
-			Sets []struct {
-				ID                string
-				WeightGrams, Reps *int
-				Completed         bool
-			}
-			Cardio *struct {
-				DurationMinutes, DistanceMeters *int
-				Completed                       bool
-			}
-		}
 	}
 	if err := json.Unmarshal([]byte(first), &active); err != nil {
 		t.Fatal(err)
@@ -140,28 +141,7 @@ func TestRepeatPostgres(t *testing.T) {
 		source.ID != id || source.Date != "2024-12-31" || source.Version != 4 {
 		t.Fatal("wrong repeated workout", first)
 	}
-	blocks := active.Exercises
-	if len(blocks) != 3 || blocks[0].ID != "10000000-0000-4000-8000-000000000002" ||
-		blocks[1].ID != "10000000-0000-4000-8000-000000000003" ||
-		blocks[2].ID != "10000000-0000-4000-8000-000000000001" {
-		t.Fatal("wrong block order or missing skipped exercise", first)
-	}
-	if len(blocks[0].Sets) != 2 || len(blocks[2].Sets) != 1 ||
-		blocks[0].Sets[0].ID != "20000000-0000-4000-8000-000000000001" ||
-		blocks[0].Sets[1].ID != "20000000-0000-4000-8000-000000000003" ||
-		blocks[2].Sets[0].ID != "20000000-0000-4000-8000-000000000002" {
-		t.Fatal("wrong set order or missing skipped set", first)
-	}
-	for _, block := range blocks {
-		for _, set := range block.Sets {
-			if set.WeightGrams != nil || set.Reps != nil || set.Completed {
-				t.Fatal("copied results", first)
-			}
-		}
-	}
-	if c := blocks[1].Cardio; c == nil || c.DurationMinutes != nil || c.DistanceMeters != nil || c.Completed {
-		t.Fatal("copied cardio", first)
-	}
+	checkEmptyStructure(t, first)
 	checkPrevious(t, first, `[
 		{"blockId":"10000000-0000-4000-8000-000000000002","date":"2024-12-31","sets":[
 			{"id":"20000000-0000-4000-8000-000000000003","weightGrams":null,"reps":10}]},
@@ -197,5 +177,48 @@ func TestRepeatPostgres(t *testing.T) {
 	check(deleteSummaryRequest(token, csrf, id, "5"), 204)
 	if check(workoutRequest(token, "", ""), 200) != second || check(repeat(), 200) != second {
 		t.Fatal("source deletion changed the recording")
+	}
+}
+
+func checkEmptyStructure(t *testing.T, body string) {
+	t.Helper()
+	var record struct {
+		Exercises []struct {
+			ID   string
+			Sets []struct {
+				ID                string
+				WeightGrams, Reps *int
+				Completed         bool
+			}
+			Cardio *struct {
+				DurationMinutes, DistanceMeters *int
+				Completed                       bool
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &record); err != nil {
+		t.Fatal(err)
+	}
+	blocks := record.Exercises
+	if len(blocks) != 3 || blocks[0].ID != "10000000-0000-4000-8000-000000000002" ||
+		blocks[1].ID != "10000000-0000-4000-8000-000000000003" ||
+		blocks[2].ID != "10000000-0000-4000-8000-000000000001" {
+		t.Fatal("wrong block order or missing skipped exercise", body)
+	}
+	if len(blocks[0].Sets) != 2 || len(blocks[2].Sets) != 1 ||
+		blocks[0].Sets[0].ID != "20000000-0000-4000-8000-000000000001" ||
+		blocks[0].Sets[1].ID != "20000000-0000-4000-8000-000000000003" ||
+		blocks[2].Sets[0].ID != "20000000-0000-4000-8000-000000000002" {
+		t.Fatal("wrong set order or missing skipped set", body)
+	}
+	for _, block := range blocks {
+		for _, set := range block.Sets {
+			if set.WeightGrams != nil || set.Reps != nil || set.Completed {
+				t.Fatal("copied results", body)
+			}
+		}
+	}
+	if c := blocks[1].Cardio; c == nil || c.DurationMinutes != nil || c.DistanceMeters != nil || c.Completed {
+		t.Fatal("copied cardio", body)
 	}
 }

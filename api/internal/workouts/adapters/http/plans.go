@@ -58,6 +58,31 @@ func (h Handler) Plan(w http.ResponseWriter, r *http.Request, ownerID int64) err
 	return writePlan(w, plan, false)
 }
 
+func (h Handler) PlanCopy(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := pathID(r)
+	if !valid {
+		httpapi.WriteError(w, 400, "invalid_request")
+		return nil
+	}
+	source, err := h.Workouts.PlanCopy(r.Context(), ownerID, id)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		httpapi.WriteError(w, 404, "workout_not_found")
+	case errors.Is(err, domain.ErrInvalidExercises):
+		httpapi.WriteError(w, 409, "workout_exercise_changed")
+	case err != nil:
+		return err
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		return json.NewEncoder(w).Encode(struct {
+			Name      string         `json:"name"`
+			Version   int32          `json:"version"`
+			Exercises []planExercise `json:"exercises"`
+		}{source.Name, source.Version, planExercises(source.Exercises)})
+	}
+	return nil
+}
+
 type planSetGoal struct {
 	ID          string `json:"id"`
 	WeightGrams *int32 `json:"weightGrams"`
@@ -114,15 +139,19 @@ func goalPayload(block domain.Block) planGoal {
 	return entry
 }
 
-func planPayload(plan domain.Plan) planResponse {
-	exercises := make([]planExercise, len(plan.Exercises))
-	for i, block := range plan.Exercises {
+func planExercises(blocks []domain.PlanExercise) []planExercise {
+	exercises := make([]planExercise, len(blocks))
+	for i, block := range blocks {
 		exercises[i] = planExercise{
 			planGoal: goalPayload(block.Block), Name: block.Exercise.Name,
 			IsPersonal: block.Exercise.IsPersonal, IsBodyweight: block.Exercise.IsBodyweight,
 		}
 	}
-	return planResponse{plan.ID, "planned", plan.Date, plan.Name, plan.Notes, plan.Version, exercises}
+	return exercises
+}
+
+func planPayload(plan domain.Plan) planResponse {
+	return planResponse{plan.ID, "planned", plan.Date, plan.Name, plan.Notes, plan.Version, planExercises(plan.Exercises)}
 }
 
 func (h Handler) UpdatePlan(w http.ResponseWriter, r *http.Request, ownerID int64) error {

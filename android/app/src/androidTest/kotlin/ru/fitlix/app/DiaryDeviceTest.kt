@@ -48,6 +48,7 @@ internal open class TestDiary : DiaryService {
     override suspend fun cancel(workout: Workout) { current = null }
     override suspend fun month(month: YearMonth) = CalendarMonth(month.toString(), 0, 0, emptyList())
     override suspend fun plan(id: String): WorkoutPlan = error("unexpected")
+    override suspend fun planCopy(id: String): PlanCopy = error("unexpected")
     override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan = error("unexpected")
     override suspend fun deletePlan(id: String, version: Int): Unit = error("unexpected")
     override suspend fun editSummary(summary: Summary, offset: Int): Summary = error("unexpected")

@@ -157,6 +157,33 @@ func (s Store) Plan(ctx context.Context, ownerID, id int64) (domain.Plan, error)
 	return plan, err
 }
 
+func (s Store) PlanCopy(ctx context.Context, ownerID, id int64) (source domain.Plan, err error) {
+	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var status string
+		err := tx.QueryRow(ctx, `
+			SELECT id, status, name, version FROM workouts.workouts
+			WHERE owner_id=$1 AND id=$2 AND status IN ('planned','completed')`,
+			ownerID, id).Scan(&source.ID, &status, &source.Name, &source.Version)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status == "planned" {
+			return s.loadGoals(ctx, tx, ownerID, &source)
+		}
+		// The summary omits unfinished exercises and sets.
+		blocks, err := s.loadBlocks(ctx, tx, ownerID, id)
+		if err != nil {
+			return err
+		}
+		source.Exercises = domain.PlanStructure(blocks)
+		return nil
+	})
+	return
+}
+
 func (s Store) readPlan(ctx context.Context, ownerID int64, predicate string, key any) (plan domain.Plan, found bool, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var date time.Time

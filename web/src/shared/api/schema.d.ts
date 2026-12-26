@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workouts/{id}/plan-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить данные для нового плана из своего плана или завершённой тренировки
+         * @description Возвращает название, версию источника и все упражнения и подходы в исходном порядке, включая пропущенные. У плана сохраняются цели, у завершённой тренировки они пусты. Запрос ничего не записывает. После выбора даты и правки клиент сохраняет отдельный план через POST /api/v1/workouts/plans.
+         */
+        get: operations["getWorkoutPlanCopy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workouts/{id}/plan": {
         parameters: {
             query?: never;
@@ -535,6 +555,11 @@ export interface components {
             isPersonal: boolean;
             isBodyweight: boolean;
             cardio: components["schemas"]["PlanCardioGoal"];
+        };
+        WorkoutPlanCopy: {
+            name: components["schemas"]["WorkoutName"];
+            version: components["schemas"]["WorkoutVersion"];
+            exercises: components["schemas"]["PlanExercise"][];
         };
         WorkoutPlan: {
             id: string;
@@ -1314,6 +1339,44 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWorkoutPlanCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Данные для заполнения формы нового плана */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlanCopy"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkoutNotFound"];
+            /** @description Тип упражнения в каталоге больше не соответствует записи */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "workout_exercise_changed";
+                    };
+                };
+            };
             503: components["responses"]["Unavailable"];
         };
     };

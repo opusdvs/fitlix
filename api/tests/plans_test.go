@@ -36,6 +36,12 @@ func getPlanRequest(token, id string) *http.Request {
 	return req
 }
 
+func planCopyRequest(token, id string) *http.Request {
+	req := getPlanRequest(token, id)
+	req.URL.Path += "-copy"
+	return req
+}
+
 func TestCreatePlanContract(t *testing.T) {
 	router := contractRouter(t)
 	digest := sha256.Sum256([]byte("valid"))
@@ -153,6 +159,19 @@ func TestPlanGoalsContract(t *testing.T) {
 	}
 	body := planWith(withSets(blockB, setGoal, emptyGoal), withCardio(cardioBlock, cardioGoal), withSets(blockA))
 	saved := request(body, 201)
+	copy := checkContract(t, router, handler, planCopyRequest("valid", "42"), 200).Body.String()
+	var source, draft struct {
+		Name      string
+		Version   int
+		Exercises json.RawMessage
+	}
+	if json.Unmarshal([]byte(saved), &source) != nil || json.Unmarshal([]byte(copy), &draft) != nil ||
+		source.Name != draft.Name || draft.Version != 1 || string(source.Exercises) != string(draft.Exercises) {
+		t.Fatal("plan copy lost exercises or goals", copy)
+	}
+	checkContract(t, router, handler, planCopyRequest("expired", "42"), 401)
+	checkContract(t, router, handler, planCopyRequest("valid", "01"), 400)
+	checkContract(t, router, handler, planCopyRequest("valid", "123"), 404)
 	if strings.Count(saved, `"isPersonal":false`) != 3 {
 		t.Fatal("expected shared exercises in plan", saved)
 	}
@@ -199,6 +218,10 @@ func (s *workoutStore) Plan(_ context.Context, _ int64, id int64) (domain.Plan, 
 		return domain.Plan{}, domain.ErrNotFound
 	}
 	return s.plan, s.err
+}
+
+func (s *workoutStore) PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error) {
+	return s.Plan(ctx, ownerID, id)
 }
 
 func updatePlanRequest(token, csrf, id, body string) *http.Request {

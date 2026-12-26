@@ -6,6 +6,7 @@ import { fetchWorkoutSummary } from "../../../../features/workouts/fetch-summary
 import { Badge, ButtonLink } from "../../../../shared/ui";
 import { RepeatWorkoutButton } from "../../repeat-workout";
 import { completedWorkout, editCompleted } from "../../sections";
+import { CopyPlanButton } from "../plans/copy-plan";
 import { CompletedHeader } from "./completed-header";
 import { DeleteWorkoutButton } from "./delete-workout-button";
 import { WorkoutResults } from "./workout-results";
@@ -22,6 +23,8 @@ export default async function CompletedWorkoutPage({
   const { id } = await params;
   const result = await fetchWorkoutSummary(id);
   if (!result) notFound();
+  const { name, date, version, status } = result;
+  const source = { id, name, date, version, status };
 
   return (
     <SessionPage sessionKey={sessionKey}>
@@ -45,16 +48,8 @@ export default async function CompletedWorkoutPage({
               <p>{result.notes}</p>
             </aside>
           )}
-          <RepeatWorkoutButton
-            className={styles.repeat}
-            source={{
-              id,
-              name: result.name,
-              date: result.date,
-              version: result.version,
-              status: result.status,
-            }}
-          />
+          <RepeatWorkoutButton className={styles.repeat} source={source} />
+          <CopyPlanButton source={source} />
           <div className={styles.recordActions}>
             <ButtonLink
               prefetch={false}

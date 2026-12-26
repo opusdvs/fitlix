@@ -135,6 +135,48 @@ class CalendarDeviceTest {
         compose.onNodeWithText("Силовая").assertDoesNotExist()
     }
 
+    @Test fun copyPlanChoosesAnotherMonthWithoutMovingTheOriginal() {
+        val today = LocalDate.now()
+        val target = today.plusMonths(1).withDayOfMonth(15)
+        val entry = CalendarWorkout("1", "planned", 3, "Утро")
+        val service = object : TestDiary() {
+            var saved: PlanForm? = null
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val day = CalendarDay(today.toString(), 0, 1, listOf(entry))
+                return if (month == YearMonth.from(today)) CalendarMonth(month.toString(), 0, 1, listOf(day))
+                    else super.month(month)
+            }
+            override suspend fun planCopy(id: String) = PlanCopy(entry.name, entry.version, listOf(
+                PlanExercise("block", "33", "Бег", false, cardio = Cardio(20, 3000))))
+            override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
+                saved = form
+                return WorkoutPlan("2", 1, form.draft.name, form.draft.date, "", planCopy(entry.id).exercises)
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(today) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        tap("Копировать на дату")
+        val dialog = hasAnyAncestor(isDialog())
+        compose.onNode(hasContentDescription("Предыдущий месяц") and dialog).assertIsNotEnabled()
+        compose.onNode(hasContentDescription("Следующий месяц") and dialog).performClick()
+        compose.onNode(hasText("15") and dialog).performScrollTo().performClick()
+        tap("Редактировать копию")
+        compose.runOnIdle {
+            assertNull(service.saved)
+            assertEquals(today, diary.calendar.selected)
+            val draft = checkNotNull(diary.calendar.state.value.form).draft
+            assertEquals(target.toString(), draft.date)
+            assertEquals("Утро", draft.name)
+            assertEquals("20", draft.blocks.single().lines.single().first)
+        }
+        tap("Сохранить план")
+        compose.runOnIdle {
+            assertNull(checkNotNull(service.saved).original)
+            assertEquals(target, diary.calendar.selected)
+        }
+    }
+
     @Test fun todayOffersPlanningAlongsideStartingAndResuming() {
         val today = LocalDate.now()
         val service = object : TestDiary() {

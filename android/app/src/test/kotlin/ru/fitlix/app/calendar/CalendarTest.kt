@@ -7,7 +7,10 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import ru.fitlix.app.home.Diary
+import ru.fitlix.app.home.Page
 import ru.fitlix.app.home.cardioText
+import ru.fitlix.app.workouts.DiaryService
 import ru.fitlix.app.identity.*
 import ru.fitlix.app.workouts.DiaryApi
 import java.time.LocalDate
@@ -15,7 +18,7 @@ import java.time.YearMonth
 
 class CalendarTest {
     private val token = "x".repeat(43)
-    private fun withCalendar(test: suspend CoroutineScope.(MockWebServer, CalendarService) -> Unit) {
+    private fun withCalendar(test: suspend CoroutineScope.(MockWebServer, DiaryService) -> Unit) {
         MockWebServer().use { server ->
             val store = object : SessionStore {
                 var value: SessionCookie? = SessionCookie("abc", Long.MAX_VALUE)
@@ -69,14 +72,77 @@ class CalendarTest {
         "cardio":{"durationMinutes":null,"distanceMeters":1234}}"""
     private val lift = """{"id":"$liftId","exerciseId":"13","name":"Брусья","isPersonal":false,"isBodyweight":true,
         "sets":[{"id":"$setId","weightGrams":500,"reps":null}]}"""
-    private fun plan(version: Int = 1, date: String = "2026-12-15", blocks: String = "$run,$lift") =
-        """{"id":"5","version":$version,"status":"planned","name":"План","notes":"","date":"$date","exercises":[$blocks]}"""
+    private fun plan(
+        version: Int = 1, date: String = "2026-12-15", blocks: String = "$run,$lift", id: String = "5", name: String = "План",
+    ) =
+        """{"id":"$id","version":$version,"status":"planned","name":"$name","notes":"","date":"$date","exercises":[$blocks]}"""
 
     @Test fun personalAndCatalogExercisesCanShareANameInASavedPlan() = withCalendar { server, api ->
         val personal = run.replace(runId, liftId).replace("\"12\"", "\"50\"").replace("\"isPersonal\":false", "\"isPersonal\":true")
         server.enqueue(MockResponse().setBody(plan(blocks = "$run,$personal")))
         val blocks = api.plan("5").edit().draft.blocks
         assertEquals(listOf(false, true), blocks.map { it.exercise.isPersonal })
+    }
+
+    @Test fun copyOpensAnIndependentDraftThenPostsEditedNameAndOrderedGoals() = withCalendar { server, api ->
+        val diary = Diary(api, this) { fail() }
+        val today = LocalDate.now()
+        val target = today.plusDays(2)
+        val source = today.minusDays(1)
+        try {
+            diary.copyPlan("5", 3, source, source)
+            assertFalse(diary.state.value.loading)
+            assertEquals(1, server.requestCount) // Only the session was loaded.
+            server.enqueue(MockResponse().setBody("""{"version":3,"name":"План","exercises":[$run,$lift]}"""))
+            diary.copyPlan("5", 3, source, target)
+            val state = diary.state.first { !it.loading }
+            assertEquals(Page.Calendar, state.page)
+            assertEquals("GET /api/v1/workouts/5/plan-copy HTTP/1.1", server.takeRequest().requestLine)
+            val calendar = diary.calendar
+            val form = checkNotNull(calendar.state.value.form)
+            assertNull(form.original)
+            assertTrue(form.draft.blocks.flatMap { it.lines }.none { it.done })
+            assertEquals("План", form.draft.name)
+            assertEquals(target.toString(), form.draft.date)
+            calendar.edit { copy(name = "Отдельный план") }
+            server.enqueue(MockResponse().setResponseCode(201).setBody(
+                plan(date = target.toString(), id = "6", name = "Отдельный план")))
+            server.enqueue(MockResponse().setBody("""{"month":"${YearMonth.from(target)}",
+                "plannedCount":1,"completedCount":0,"days":[]}"""))
+            calendar.save()
+            calendar.state.first { it.form == null && it.month != null }
+            assertEquals(target, calendar.selected)
+            val saved = server.takeRequest()
+            assertEquals("POST /api/v1/workouts/plans HTTP/1.1", saved.requestLine)
+            val sent = Json.parseToJsonElement(saved.body.readUtf8()).jsonObject
+            val expected = """{"requestId":"${form.requestId}","date":"$target","utcOffsetMinutes":${sent["utcOffsetMinutes"]},
+                "name":"Отдельный план","notes":"","exercises":[
+                {"id":"$runId","exerciseId":"12","cardio":{"durationMinutes":null,"distanceMeters":1234}},
+                {"id":"$liftId","exerciseId":"13","sets":[{"id":"$setId","weightGrams":500,"reps":null}]}
+            ]}"""
+            assertEquals(Json.parseToJsonElement(expected), sent)
+        } finally {
+            diary.close()
+        }
+    }
+
+    @Test fun copyRequiresTheDisplayedVersionAndRejectsChangedExerciseTypes() = withCalendar { server, api ->
+        val diary = Diary(api, this) { fail() }
+        val today = LocalDate.now()
+        try {
+            server.enqueue(MockResponse().setBody("""{"version":4,"name":"План","exercises":[]}"""))
+            diary.copyPlan("5", 3, today, today)
+            assertNotNull(diary.state.first { !it.loading }.error)
+            assertFalse(diary.calendar.editing)
+            server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"workout_exercise_changed"}"""))
+            diary.copyPlan("5", 4, today, today)
+            val state = diary.state.first { !it.loading }
+            assertTrue(state.error.orEmpty().contains("Тип упражнения"))
+            assertFalse(state.canRetry)
+            assertFalse(diary.calendar.editing)
+        } finally {
+            diary.close()
+        }
     }
 
     @Test fun movePreservesOptionalGoalsIdsAndOrderWithoutSendingResults() = withCalendar { server, api ->

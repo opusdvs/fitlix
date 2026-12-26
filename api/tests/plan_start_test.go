@@ -136,6 +136,12 @@ func TestPlanStartPostgres(t *testing.T) {
 		t.Fatal(got)
 	}
 	original := check(getPlanRequest(token, id), 200)
+	check(planCopyRequest("foreign-plan", id), 404)
+	copyData := check(planCopyRequest(token, id), 200)
+	if !strings.Contains(copyData, `"name":"Утро"`) || !strings.Contains(copyData, setGoal+","+emptyGoal) ||
+		!strings.Contains(copyData, `"durationMinutes":20,"distanceMeters":5000`) || !strings.Contains(copyData, `"sets":[]`) {
+		t.Fatal("missing plan goals", copyData)
+	}
 	first := checkConcurrentCreation(t, handler, start(id, 1), start(id, 1)).Body.String()
 	type sourcePlan struct{ Name, Date string }
 	type recording struct {
@@ -249,6 +255,7 @@ func TestPlanStartPostgres(t *testing.T) {
 	if err := cat.Update(ctx, owner, run.ID, catalog.Draft{Name: draft.Name, Type: catalog.Strength, MuscleGroup: &group}); err != nil {
 		t.Fatal(err)
 	}
+	check(planCopyRequest(token, personalID), 409)
 	if got := check(start(personalID, 1), 409); !strings.Contains(got, "plan_exercise_changed") {
 		t.Fatal(got)
 	}

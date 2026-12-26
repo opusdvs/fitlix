@@ -1,11 +1,12 @@
 import type { components, paths } from "../../shared/api/schema";
 import { fieldErrors } from "./details";
-import { validPlanGoals } from "./validation";
+import { validPlanGoals, workoutNameError } from "./validation";
 
 const endpoint = "/api/v1/workouts/plans" satisfies keyof paths;
 export const planPath = "/api/v1/workouts/{id}/plan" satisfies keyof paths;
 type CreatePlan = components["schemas"]["CreateWorkoutPlan"];
 export type Plan = components["schemas"]["WorkoutPlan"];
+export type PlanCopy = components["schemas"]["WorkoutPlanCopy"];
 const positiveId = /^[1-9][0-9]*$/;
 
 export function isPlan(value: unknown): value is Plan {
@@ -20,6 +21,16 @@ export function isPlan(value: unknown): value is Plan {
     typeof name === "string" &&
     typeof notes === "string" &&
     Object.keys(fieldErrors({ date, name, notes })).length === 0 &&
+    isPlanCopy(plan)
+  );
+}
+
+export function isPlanCopy(value: unknown): value is PlanCopy {
+  if (!value || typeof value !== "object") return false;
+  const plan = value as Partial<PlanCopy>;
+  return (
+    typeof plan.name === "string" &&
+    !workoutNameError(plan.name) &&
     typeof plan.version === "number" &&
     Number.isInteger(plan.version) &&
     plan.version > 0 &&

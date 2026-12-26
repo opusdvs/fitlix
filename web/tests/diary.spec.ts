@@ -770,6 +770,101 @@ test.describe("today's plan on the diary", () => {
 });
 
 test.describe("workout planning", planTests);
+
+test("copy a saved plan to today with its ordered goals and a separate identity", async ({
+  page,
+}) => {
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  const { path } = await createPlan(page, today, "Ноги и кардио");
+  const original = await (await page.request.get(path)).json();
+  await page.goto("/app/calendar");
+  const entry = page.getByRole("listitem").filter({ hasText: "Ноги и кардио" });
+  const copy = entry.getByRole("button", { name: "Копировать на дату" });
+  await expect(copy).toBeVisible();
+  await copy.click();
+  const dialog = page.getByRole("dialog", { name: "Дата копии" });
+  await expect(dialog.getByRole("button", { name: "Предыдущий месяц" })).toBeDisabled();
+  await dialog.getByText("Редактировать копию").click();
+  await expect(page.getByLabel(/^Повторения, подход 2/)).toHaveValue("10");
+  await expect(page.getByLabel(/^Дистанция, км/)).toHaveValue("3");
+  const saved = page.waitForResponse("**/api/v1/workouts/plans");
+  await page.getByRole("button", { name: "Сохранить план" }).click();
+  const response = await saved;
+  expect(response.status()).toBe(201);
+  const plan = await response.json();
+  expect(plan.id).not.toBe(original.id);
+  expect(plan).toMatchObject({
+    name: "Ноги и кардио",
+    date: today,
+    status: "planned",
+    exercises: [
+      {
+        exerciseId: "18",
+        sets: [
+          { weightGrams: 60000, reps: 12 },
+          { weightGrams: 70000, reps: 10 },
+          { weightGrams: 80000, reps: 8 },
+        ],
+      },
+      { exerciseId: "33", cardio: { durationMinutes: 20, distanceMeters: 3000 } },
+    ],
+  });
+  await expect(entry).toHaveCount(2);
+  expect(await (await page.request.get(path)).json()).toEqual(original);
+  expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+  await deleteCompletedWorkouts(page, [path, `/api/v1/workouts/${plan.id}/plan`]);
+});
+
+test("copy a completed workout to a future day without changing its results or starting it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const record = await completedWorkout(page, "2024-12-16", "Утро в зале", "Заметка о результате");
+  const path = record.replace("/app/", "/api/v1/") + "/summary";
+  const source = await (await page.request.get(path)).json();
+  await page.goto(record);
+  const copy = page.getByRole("button", { name: "Копировать на дату" });
+  await expect(copy).toBeVisible();
+  await copy.click();
+  const dialog = page.getByRole("dialog", { name: "Дата копии" });
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expect(page).toHaveURL(record);
+  await copy.click();
+  await dialog.getByRole("button", { name: "Следующий месяц" }).click();
+  await dialog.getByRole("button", { name: /, 15 .*будущая дата/ }).click();
+  const date = await page.evaluate(() => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 15)).toISOString().slice(0, 10);
+  });
+  await dialog.getByText("Редактировать копию").click();
+  await expect(page.getByRole("heading", { name: "Утро в зале" })).toBeVisible();
+  const reps = page.getByLabel(/^Повторения, подход 1/);
+  await expect(reps).toHaveValue("");
+  await expect(page.getByLabel(/^Вес, кг, подход 1/)).toHaveValue("");
+  await expect(page.getByLabel(/^Время, мин/)).toHaveValue("");
+  await reps.fill("8");
+  const saving = page.waitForResponse("**/api/v1/workouts/plans");
+  await page.getByRole("button", { name: "Сохранить план" }).click();
+  const response = await saving;
+  expect(response.status()).toBe(201);
+  const plan = await response.json();
+  expect(plan).toMatchObject({
+    name: "Утро в зале",
+    notes: "",
+    date,
+    status: "planned",
+    exercises: [
+      { exerciseId: "18", sets: [{ weightGrams: null, reps: 8 }] },
+      { exerciseId: "33", cardio: { durationMinutes: null, distanceMeters: null } },
+    ],
+  });
+  expect(plan.id).not.toBe(source.id);
+  await expect(page).toHaveURL("/app/calendar");
+  await expect(page.getByRole("button", { name: /Утро в зале.*Запланировано/ })).toBeVisible();
+  expect(await (await page.request.get(path)).json()).toEqual(source);
+  expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+  await deleteCompletedWorkouts(page, [path, `/api/v1/workouts/${plan.id}/plan`]);
+});
 test.describe("calendar plan starts", planStartTests);
 
 test("calendar keeps the selected past date through retry, reload and completion", async ({

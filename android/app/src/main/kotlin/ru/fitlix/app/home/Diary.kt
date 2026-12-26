@@ -175,10 +175,33 @@ internal class Diary(
         showCalendar(date)
     }
 
-    private fun showCalendar(date: LocalDate) {
+    fun copyPlan(id: String, version: Int, sourceDate: LocalDate, target: LocalDate) {
+        if (calendar.editing || target < LocalDate.now()) return
+        request({ copyPlan(id, version, sourceDate, target) }) {
+            val source = try {
+                service.planCopy(id)
+            } catch (e: ApiFailure) {
+                if (e.status != 409) throw e
+                ui = ui.copy(error = "Тип упражнения изменился. Создать копию нельзя.")
+                return@request
+            }
+            if (source.version != version) {
+                ui = ui.copy(error = "Запись изменилась. Обновите её перед копированием.")
+                return@request
+            }
+            calendar.openCopy(sourceDate, target, source)
+            enterCalendar()
+        }
+    }
+
+    private fun enterCalendar() {
         path.clear()
         ui = ui.copy(page = Page.Calendar, summary = null, catalog = Catalog(false))
+    }
+
+    private fun showCalendar(date: LocalDate) {
         calendar.open(date)
+        enterCalendar()
         refreshOverview()
     }
 

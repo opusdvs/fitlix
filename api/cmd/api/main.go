@@ -71,6 +71,7 @@ func main() {
 	mux.HandleFunc("POST /api/v1/workouts/{id}/plan/start", auth.RequireSession(workouts.StartPlan))
 	mux.HandleFunc("POST /api/v1/workouts/{id}/repeat", auth.RequireSession(workouts.Repeat))
 	mux.HandleFunc("GET /api/v1/workouts/{id}/plan", auth.RequireSession(workouts.Plan))
+	mux.HandleFunc("GET /api/v1/workouts/{id}/plan-copy", auth.RequireSession(workouts.PlanCopy))
 	mux.HandleFunc("PUT /api/v1/workouts/{id}/plan", auth.RequireSession(workouts.UpdatePlan))
 	mux.HandleFunc("DELETE /api/v1/workouts/{id}/plan", auth.RequireSession(workouts.DeletePlan))
 	mux.HandleFunc("GET /api/v1/workouts/overview", auth.RequireSession(workouts.Overview))

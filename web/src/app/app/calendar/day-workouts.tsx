@@ -16,6 +16,7 @@ import { Badge, Button, ButtonLink } from "../../../shared/ui";
 import { dayMonth, localDateKey, longDate } from "../dates";
 import { completedWorkout, editPlan, newPlan, workout } from "../sections";
 import { RepeatWorkoutButton } from "../repeat-workout";
+import { CopyPlanButton } from "../workouts/plans/copy-plan";
 import { StartWorkoutButton } from "../start-workout";
 import { MovePlan } from "./move-plan";
 import styles from "./day-workouts.module.css";
@@ -267,6 +268,7 @@ export function DayWorkouts({ workouts, emptyDescription, selected, today, csrfT
                     <EditPlanLink plan={item} />
                   )}
                   {selected > today && workouts.length === 1 && addPlan}
+                  <CopyPlanButton source={{ ...item, date }} />
                 </div>
               </>
             )}

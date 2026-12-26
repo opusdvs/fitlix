@@ -16,6 +16,7 @@ type Store interface {
 	InsertPlan(ctx context.Context, ownerID int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
 	PlanByRequest(ctx context.Context, ownerID int64, requestID string) (domain.Plan, bool, error)
 	Plan(ctx context.Context, ownerID, id int64) (domain.Plan, error)
+	PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error)
 	Overview(ctx context.Context, ownerID int64, date time.Time) (domain.Overview, error)
 	CalendarDays(ctx context.Context, ownerID int64, from, until time.Time) ([]domain.CalendarDay, error)
 	UpdateSummary(ctx context.Context, ownerID, id int64, details domain.Details, results []domain.ExerciseResult) (domain.Summary, error)
@@ -153,6 +154,14 @@ func (w Workouts) DeleteSummary(ctx context.Context, ownerID, id int64, version 
 
 func (w Workouts) Plan(ctx context.Context, ownerID, id int64) (domain.Plan, error) {
 	return w.Store.Plan(ctx, ownerID, id)
+}
+
+func (w Workouts) PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error) {
+	source, err := w.Store.PlanCopy(ctx, ownerID, id)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	return source, source.ValidateExerciseTypes()
 }
 
 func (w Workouts) CreatePlan(ctx context.Context, ownerID int64, requestID string, offsetMinutes int, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
