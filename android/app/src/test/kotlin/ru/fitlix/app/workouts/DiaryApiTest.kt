@@ -33,6 +33,24 @@ class DiaryApiTest {
         }
     }
 
+    @Test fun favoritesBelongToTheSessionAndMissingFlagsDefaultToFalse() = withDiary { server, api ->
+        server.enqueue(MockResponse().setBody("""{"exercises":[
+            {"id":"3","name":"Бег","type":"cardio","isPersonal":false,"isFavorite":true},
+            {"id":"4","name":"Гребля","type":"cardio","isPersonal":true}
+        ]}"""))
+        assertEquals(listOf(true, false), api.catalog().map { it.isFavorite })
+        server.takeRequest()
+        for (favorite in listOf(false, true)) {
+            server.enqueue(MockResponse().setResponseCode(204))
+            api.setFavorite("3", favorite)
+            val sent = server.takeRequest()
+            assertEquals("PUT /api/v1/exercises/3/favorite HTTP/1.1", sent.requestLine)
+            assertEquals("__Host-fitlix_session=abc", sent.getHeader("Cookie"))
+            assertEquals(token, sent.getHeader("X-CSRF-Token"))
+            assertEquals("""{"isFavorite":$favorite}""", sent.body.readUtf8())
+        }
+    }
+
     @Test fun startFromPlanUsesCurrentSessionAndOpensExistingWorkout() = withDiary { server, api ->
         val origin = server.url("/").toString().trimEnd('/')
         server.enqueue(MockResponse().setBody(active))

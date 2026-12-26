@@ -20,12 +20,15 @@ import { emptyCardio } from "./cardio";
 import { clearDrafts, hasDrafts } from "./draft-storage";
 import { recoverStart, type ListUpdate } from "./editor";
 import { startFromRecord, type RecordStart, type StartConflict } from "./start-from-record";
+import { useRestTimer } from "./rest-timer";
+import { canComplete, setCompleted } from "./sets";
 import { useWorkoutEditor } from "./use-workout-editor";
 
 // A start conflict confirms an active workout without disclosing its ID.
 type Activity = { id: string } | "conflict" | null;
 
 type Workout = {
+  rest: ReturnType<typeof useRestTimer>;
   editor: ReturnType<typeof useWorkoutEditor>;
   canResume: boolean | undefined;
   reportActivity: (result: { id: string } | null | "unavailable") => void;
@@ -70,6 +73,7 @@ export function WorkoutProvider({
   const onRetire = useCallback((id: string) => {
     setActivity((current) => (current === "conflict" || current?.id === id ? null : current));
   }, []);
+  const rest = useRestTimer(userId);
   const editor = useWorkoutEditor(userId, csrfToken, onRetire);
   const [previousPath, setPreviousPath] = useState(pathname);
   const [completionHref, setCompletionHref] = useState<string | null>(null);
@@ -156,6 +160,7 @@ export function WorkoutProvider({
     <WorkoutContext
       value={{
         editor,
+        rest,
         canResume: canResume(activity, editor),
         reportActivity,
         status,
@@ -250,13 +255,23 @@ export function WorkoutEntry({
 }
 
 export function useWorkoutList(initial: ActiveWorkout | null) {
-  const { editor, selection, setSelection, addedBlockRef, status } = useWorkout();
+  const { editor, rest, selection, setSelection, addedBlockRef, status } = useWorkout();
   const active = editor.active(initial);
   const items = active?.exercises ?? selection;
 
   function edit(update: ListUpdate, typing = false) {
     if (active) editor.editList(active, update, typing);
     else setSelection(update);
+  }
+
+  const actions = blockActions(edit);
+  function markSet(blockId: string, setId: string, completed: boolean) {
+    const block = items.find((item) => item.id === blockId);
+    const set = block?.sets.find((item) => item.id === setId);
+    if (!active || !set || block?.exercise.type !== "strength" || (completed && !canComplete(set)))
+      return;
+    actions.editSets(blockId, (sets) => setCompleted(sets, setId, completed));
+    rest.mark(active.id, blockId, setId, set.completed, completed);
   }
 
   function add(exercises: Exercise[]) {
@@ -283,7 +298,9 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     restored: editor.restored,
     locked: status === "starting",
     add,
-    ...blockActions(edit),
+    ...actions,
+    rest,
+    markSet,
     pendingSelection: active ? selection : [],
     resolveSelection,
   };

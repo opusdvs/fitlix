@@ -2,10 +2,11 @@ import type { paths } from "../../shared/api/schema";
 import { validCalendarCounts } from "../calendar/api";
 import type { ActiveWorkout } from "./api";
 import { describeCardioGoal } from "./cardio";
+import { workoutToday } from "./details";
 import { displayValue, validMetric } from "./metrics";
 import { setLabels } from "./sets";
 import { validSummarySets } from "./summary";
-import { validDate, workoutNameError } from "./validation";
+import { validDate, validStartedAt, workoutNameError } from "./validation";
 
 const endpoint = "/api/v1/workouts/overview" satisfies keyof paths;
 export type WorkoutOverview =
@@ -38,11 +39,12 @@ export function completedMetrics(exercise: OverviewCompleted["exercises"][number
 function activeRecord(record: OverviewActive, confirmed?: ActiveWorkout): OverviewActive {
   // A save can finish after the editor has been collapsed and the overview loaded.
   if (confirmed?.id !== record.id || confirmed.version <= record.version) return record;
-  const { id, name, date, version, exercises } = confirmed;
+  const { id, name, date, startedAt, version, exercises } = confirmed;
   return {
     id,
     name,
     date,
+    startedAt,
     version,
     exercises: exercises.map(({ exercise, sets, cardio }, index) => ({
       position: index + 1,
@@ -60,9 +62,23 @@ type HomeState =
   | { kind: "active"; record: OverviewActive }
   | { kind: "completed"; record: OverviewCompleted };
 
-export function homeState(overview: WorkoutOverview, confirmed?: ActiveWorkout): HomeState {
-  if (overview.activeWorkout)
-    return { kind: "active", record: activeRecord(overview.activeWorkout, confirmed) };
+export function homeState(
+  overview: WorkoutOverview,
+  confirmed?: ActiveWorkout,
+  draft?: Pick<ActiveWorkout, "id" | "date"> | null,
+): HomeState {
+  if (overview.activeWorkout) {
+    const record = activeRecord(overview.activeWorkout, confirmed);
+    // Keep the date and clock in sync with the editor during a slow save.
+    if (
+      draft?.id === record.id &&
+      draft.date !== confirmed?.date &&
+      validDate(draft.date) &&
+      draft.date <= workoutToday(record.startedAt, Date.now())
+    )
+      return { kind: "active", record: { ...record, date: draft.date } };
+    return { kind: "active", record };
+  }
   if (overview.plannedCount > 0) return { kind: "planned" };
   if (overview.lastCompleted) return { kind: "completed", record: overview.lastCompleted };
   return { kind: "first" };
@@ -103,6 +119,7 @@ function validActive({ activeWorkout: record, hasActiveWorkout }: Partial<Workou
     hasActiveWorkout === true &&
     !!record &&
     validRecord(record) &&
+    validStartedAt(record.startedAt) &&
     typeof record.date === "string" &&
     validDate(record.date) &&
     record.exercises.every(

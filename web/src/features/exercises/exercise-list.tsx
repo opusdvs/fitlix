@@ -24,6 +24,9 @@ type Selection = {
 type ListProps = {
   items: Exercise[];
   labelledBy: string;
+  savingFavorite: string | null;
+  favoriteError: string | null;
+  onFavorite: (item: Exercise) => void;
   selection?: Selection;
   onEdit?: (item: Exercise) => void;
 };
@@ -33,11 +36,15 @@ export function ExerciseRow({
   count = 0,
   mode = "catalog",
   cardioCompleted = false,
+  onEdit,
+  saving = false,
 }: {
   item: Exercise;
   count?: number;
   mode?: "catalog" | "picker" | "workout";
   cardioCompleted?: boolean;
+  onEdit?: (item: Exercise) => void;
+  saving?: boolean;
 }) {
   const { name } = item;
   const labelId = useId();
@@ -71,6 +78,24 @@ export function ExerciseRow({
       )}
     </span>
   );
+  if (item.isPersonal && onEdit) {
+    return (
+      <button
+        type="button"
+        className={styles.row}
+        aria-label={`Изменить упражнение «${name}»`}
+        aria-haspopup="dialog"
+        disabled={saving}
+        onClick={() => onEdit(item)}
+      >
+        <span className={styles.icon}>
+          <PersonalIcon />
+        </span>
+        {label}
+        <PencilIcon />
+      </button>
+    );
+  }
   return motion ? (
     <TechniqueButton
       name={name}
@@ -94,84 +119,108 @@ export function ExerciseRow({
   );
 }
 
-export function ExerciseList({ items, labelledBy, selection, onEdit }: ListProps) {
+export function ExerciseList({
+  items,
+  labelledBy,
+  selection,
+  onEdit,
+  savingFavorite,
+  favoriteError,
+  onFavorite,
+}: ListProps) {
   return (
     <ul className={styles.list} aria-labelledby={labelledBy}>
       {items.map((item) => {
         const { id, name } = item;
         const selected = selection?.selectedIds.has(id);
-        if (selection?.plan) {
-          const count = selection.counts.get(id);
-          const countId = `${labelledBy}-${id}-count`;
-          return (
-            <li key={id} data-selected={selected}>
-              <button
-                type="button"
-                className={styles.choice}
-                aria-label={`Выбрать упражнение «${name}»`}
-                aria-pressed={selected}
-                aria-describedby={count ? countId : undefined}
-                onClick={() => selection.toggle(id)}
-              >
-                <span className={styles.label}>
-                  <strong>{name}</strong>
-                  {item.type === "strength" && (
-                    <small>
-                      {item.isBodyweight && `${bodyweightLabel} · `}
-                      {muscleGroupLabels[item.muscleGroup]}
-                    </small>
-                  )}
-                  {item.type === "cardio" && <small>Кардио</small>}
-                  {item.isPersonal && <Badge className={styles.personal}>Личное</Badge>}
-                  {count && <small id={countId}>В плане ×{count}</small>}
-                </span>
-                <span aria-hidden="true" className={styles.mark} />
-              </button>
-            </li>
-          );
-        }
+        const count = selection?.counts.get(id);
+        const countId = `${labelledBy}-${id}-count`;
         return (
           <li key={id} data-selected={selected}>
-            <ExerciseRow
-              item={item}
-              mode={selection ? "picker" : "catalog"}
-              count={selection?.counts.get(id)}
-            />
-            {!selection && (
-              <Link
-                href={historyHref(id)}
-                className={styles.history}
-                prefetch={false}
-                aria-label={`История упражнения «${name}»`}
+            <div className={styles.entry}>
+              {selection?.plan ? (
+                <button
+                  type="button"
+                  className={styles.choice}
+                  aria-label={`Выбрать упражнение «${name}»`}
+                  aria-pressed={selected}
+                  aria-describedby={count ? countId : undefined}
+                  onClick={() => selection.toggle(id)}
+                >
+                  <span className={styles.label}>
+                    <strong>{name}</strong>
+                    {item.type === "strength" && (
+                      <small>
+                        {item.isBodyweight && `${bodyweightLabel} · `}
+                        {muscleGroupLabels[item.muscleGroup]}
+                      </small>
+                    )}
+                    {item.type === "cardio" && <small>Кардио</small>}
+                    {item.isPersonal && <Badge className={styles.personal}>Личное</Badge>}
+                    {count && <small id={countId}>В плане ×{count}</small>}
+                  </span>
+                  <span aria-hidden="true" className={styles.mark} />
+                </button>
+              ) : (
+                <ExerciseRow
+                  item={item}
+                  mode={selection ? "picker" : "catalog"}
+                  count={count}
+                  onEdit={onEdit}
+                  saving={savingFavorite === id}
+                />
+              )}
+              {!selection && (
+                <Link
+                  href={historyHref(id)}
+                  className={styles.history}
+                  prefetch={false}
+                  aria-label={`История упражнения «${name}»`}
+                >
+                  История
+                </Link>
+              )}
+              {selection && !selection.plan && (
+                <Button
+                  variant="secondary"
+                  className={styles.action}
+                  aria-label={`Выбрать упражнение «${name}»`}
+                  aria-pressed={selected}
+                  aria-description={
+                    selection.counts.has(id)
+                      ? `В тренировке ×${selection.counts.get(id)}`
+                      : undefined
+                  }
+                  onClick={() => selection.toggle(id)}
+                >
+                  <span aria-hidden="true" className={styles.mark} />
+                </Button>
+              )}
+              <button
+                type="button"
+                className={styles.favorite}
+                aria-label={`Избранное: ${name}`}
+                aria-pressed={!!item.isFavorite}
+                title={item.isFavorite ? "Убрать из избранного" : "Добавить в избранное"}
+                disabled={savingFavorite !== null}
+                aria-busy={savingFavorite === id}
+                onClick={() => onFavorite(item)}
               >
-                История
-              </Link>
-            )}
-            {item.isPersonal && onEdit && (
-              <Button
-                variant="secondary"
-                className={styles.action}
-                title="Изменить"
-                aria-label={`Изменить упражнение «${name}»`}
-                aria-haspopup="dialog"
-                onClick={() => onEdit(item)}
-              >
-                <PencilIcon />
-              </Button>
-            )}
-            {selection && (
-              <Button
-                variant="secondary"
-                className={styles.action}
-                aria-label={`Выбрать упражнение «${name}»`}
-                aria-pressed={selected}
-                aria-description={
-                  selection.counts.has(id) ? `В тренировке ×${selection.counts.get(id)}` : undefined
-                }
-                onClick={() => selection.toggle(id)}
-              >
-                <span aria-hidden="true" className={styles.mark} />
-              </Button>
+                <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M12 2.9l2.97 6.02 6.63.96-4.8 4.68 1.13 6.54L12 18l-5.93 3.1 1.13-6.54-4.8-4.68 6.63-.96Z"
+                    fill={item.isFavorite ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+            {favoriteError === id && (
+              <p role="alert" className={styles.error}>
+                Не удалось сохранить отметку. Нажмите на звёздочку ещё раз.
+              </p>
             )}
           </li>
         );

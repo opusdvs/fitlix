@@ -138,6 +138,24 @@ it("offers the calendar without retry for a missing or foreign workout", async (
   expect(html).not.toContain("Повторить");
 });
 
+it.each([
+  ["summary", SummaryPage],
+  ["calendar", CompletedWorkoutPage],
+] as const)("shows the saved duration separately from cardio on %s", async (_, Page) => {
+  const html = await render(
+    Response.json({
+      ...summary,
+      startedAt: "2024-02-29T18:00:00+03:00",
+      durationSeconds: 2700,
+    }),
+    Page,
+  );
+  expect(html).toContain("Длительность");
+  expect(html).toContain("18:00–18:45");
+  expect(html).toContain("45 мин");
+  expect(html).toContain("21 минута");
+});
+
 it("reads the completed workout with the owner's cookie and renders only recorded metrics", async () => {
   const html = await render(Response.json(summary));
   expect(fetcher).toHaveBeenLastCalledWith(
@@ -148,6 +166,7 @@ it("reads the completed workout with the owner's cookie and renders only recorde
     }),
   );
   expect(html).toContain("Итоги тренировки");
+  expect(html).toContain("Не указана");
   expect(html).toContain("Сохранено");
   expect(html).toContain("Грудь и кардио");
   expect(html).toContain("29 февраля");

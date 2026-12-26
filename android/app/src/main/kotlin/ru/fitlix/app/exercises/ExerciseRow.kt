@@ -3,6 +3,7 @@ package ru.fitlix.app.exercises
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,8 +40,17 @@ internal fun ExerciseRow(
     val action = if (demo == null) Modifier else Modifier.clickable(role = Role.Button, onClick = show)
     Row(modifier.then(action).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap)) {
-        if (demo != null) PreviewImage(demo, Modifier.size(size))
-        else Icon(painterResource(R.drawable.no_preview), null, Modifier.size(size).background(C.soft, S.field), tint = C.secondary)
+        Box {
+            if (demo != null) PreviewImage(demo, Modifier.size(size))
+            else Icon(painterResource(R.drawable.no_preview), null, Modifier.size(size).background(C.soft, S.field), tint = C.secondary)
+            if (!workout && (demo != null || (item.isPersonal && !picking))) {
+                Icon(painterResource(if (demo != null) R.drawable.play_technique else R.drawable.pencil),
+                    if (demo != null) "Показать технику упражнения «${item.name}»" else "Изменить упражнение «${item.name}»",
+                    Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(24.dp)
+                        .background(C.surface, CircleShape).padding(2.dp).background(C.tint, CircleShape).padding(2.dp),
+                    tint = C.ink)
+            }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.name, style = T.button, modifier = Modifier.align(Alignment.CenterVertically))
@@ -55,7 +65,7 @@ internal fun ExerciseRow(
             if (item.isPersonal) FitlixBadge("Личное")
             ExerciseGroup(item, showBodyweight = !workout)
         }
-        if (demo != null) {
+        if (workout && demo != null) {
             Icon(painterResource(R.drawable.play_technique), "Показать технику упражнения «${item.name}»", tint = C.ink)
         }
     }

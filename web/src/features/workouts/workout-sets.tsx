@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { components } from "../../shared/api/schema";
 import { Button, Checkbox } from "../../shared/ui";
-import { canComplete, filled, newSet, setCompleted, type SetDraft, type SetField } from "./sets";
+import { canComplete, filled, newSet, type SetDraft, type SetField } from "./sets";
 import { MetricInput } from "./metric-input";
 import { displayValue } from "./metrics";
 import { previousDate } from "./details";
@@ -23,7 +23,7 @@ type Props = {
   previous?: Extract<components["schemas"]["PreviousWorkoutResult"], { sets: unknown }>;
   noHistoryId?: string;
   extraWeightHintId?: string;
-  isActive: boolean;
+  mark?: (setId: string, completed: boolean) => void;
   locked: boolean;
   onSetFocus: (id: string) => void;
   onBlur?: () => void;
@@ -38,13 +38,14 @@ export function WorkoutSets({
   previous,
   noHistoryId,
   extraWeightHintId,
-  isActive,
+  mark,
   locked,
   onSetFocus,
   onBlur,
   edit,
   remove,
 }: Props) {
+  const isActive = !!mark;
   const group = useRef<HTMLDivElement>(null);
   const addedSet = useRef<string | null>(null);
   const headingId = useId();
@@ -67,11 +68,23 @@ export function WorkoutSets({
     edit((current) => [...current, set]);
   }
 
+  function copySet(id: string) {
+    const copy = newSet();
+    edit((current) =>
+      current.flatMap((set) =>
+        set.id === id ? [set, { ...copy, weightGrams: set.weightGrams, reps: set.reps }] : [set],
+      ),
+    );
+  }
+
+  function patchSet(id: string, patch: Partial<SetDraft>) {
+    edit((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)), true);
+  }
+
   function update(id: string, field: SetField, value: SetDraft[SetField]) {
     const clearReps = field === "reps" && value === null;
     if (clearReps) onSetFocus(id);
-    const patch = clearReps ? { reps: null, completed: false } : { [field]: value };
-    edit((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)), true);
+    patchSet(id, clearReps ? { reps: null, completed: false } : { [field]: value });
   }
 
   return (
@@ -91,34 +104,56 @@ export function WorkoutSets({
           )}
           <span>{extraWeightHintId ? "+ кг" : "Вес, кг"}</span>
           <span>{isActive ? "Повт." : "Повторения"}</span>
-          {isActive && <span>Готов</span>}
+          {isActive && (
+            <>
+              <span>Готов</span>
+              <span className={styles.copyHeading}>Копия</span>
+            </>
+          )}
         </div>
       )}
       {sets.map((set, index) => {
         const name = `подход ${index + 1} ${label}`;
         const hintId = `${headingId}-${set.id}`;
         const target = describeSet(planned?.get(set.id), !!extraWeightHintId);
-        const result = describeSet(results?.get(set.id), !!extraWeightHintId);
+        const past = results?.get(set.id);
+        const result = describeSet(past, !!extraWeightHintId);
+        const history = past ? (
+          <Button
+            variant="secondary"
+            className={styles.previous}
+            disabled={locked}
+            aria-label={`Подставить ${result} в ${name}`}
+            onClick={() => {
+              onSetFocus(set.id);
+              patchSet(set.id, { weightGrams: past.weightGrams, reps: past.reps });
+            }}
+          >
+            <span id={hintId}>{result}</span>
+          </Button>
+        ) : (
+          <span id={hintId}>{result}</span>
+        );
         return (
           <div className={styles.row} key={set.id} data-set={set.id}>
             <span className={styles.index} aria-hidden="true">
               {index + 1}
             </span>
             {isActive && (
-              <span className={styles.hint} id={hintId}>
+              <span className={styles.hint}>
                 {combined ? (
                   <>
-                    <span>
+                    <span id={`${hintId}-plan`}>
                       <span>План</span> <span>{target}</span>
                     </span>
                     <span>
-                      <span>{date}</span> <span>{result}</span>
+                      <span id={`${hintId}-date`}>{date}</span> {history}
                     </span>
                   </>
                 ) : planned ? (
-                  target
+                  <span id={hintId}>{target}</span>
                 ) : (
-                  result
+                  history
                 )}
               </span>
             )}
@@ -129,7 +164,11 @@ export function WorkoutSets({
                 value={set[field]}
                 label={name}
                 hintIds={
-                  combined ? hintId : planned || previous ? `${headingId} ${hintId}` : noHistoryId
+                  combined
+                    ? `${hintId}-plan ${hintId}-date ${hintId}`
+                    : planned || previous
+                      ? `${headingId} ${hintId}`
+                      : noHistoryId
                 }
                 extraWeightHintId={field === "weightGrams" ? extraWeightHintId : undefined}
                 completed={isActive && set.completed}
@@ -144,11 +183,34 @@ export function WorkoutSets({
                 aria-label={`Выполнен ${name}`}
                 checked={set.completed}
                 disabled={locked || (!set.completed && !canComplete(set))}
-                onChange={(event) => {
-                  const completed = event.target.checked;
-                  edit((current) => setCompleted(current, set.id, completed));
-                }}
+                onChange={(event) => mark(set.id, event.target.checked)}
               />
+            )}
+            {isActive && (
+              <Button
+                className={styles.copy}
+                variant="secondary"
+                disabled={locked}
+                aria-label={`Копировать ${name}`}
+                title="Копировать подход"
+                onClick={() => copySet(set.id)}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="8" y="8" width="13" height="13" rx="2" />
+                  <path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2" />
+                </svg>
+                <span>Копировать</span>
+              </Button>
             )}
             <Button
               className={styles.remove}

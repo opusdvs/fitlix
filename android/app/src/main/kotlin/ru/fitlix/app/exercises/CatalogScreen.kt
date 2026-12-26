@@ -4,6 +4,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -86,13 +88,18 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
         }
         if (results.isEmpty()) {
             val empty = catalog.items?.isEmpty() == true
+            val favorites = !empty && filter.copy(query = filter.query.trim()) == Filter(favoritesOnly = true)
+            val (title, hint) = when {
+                empty -> "Каталог пока пуст" to "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
+                favorites -> "В избранном пока пусто" to
+                    "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+                plan -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
+                else -> "Ничего не найдено" to "Измените запрос, сбросьте фильтры или создайте своё упражнение."
+            }
             DiaryCard(inset = 20.dp) {
-                Text(if (empty) "Каталог пока пуст" else "Ничего не найдено", style = T.section)
-                Text(when {
-                    empty -> "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
-                    plan -> "Измените запрос или сбросьте фильтры."
-                    else -> "Измените запрос, сбросьте фильтры или создайте своё упражнение."
-                }, style = T.body, color = C.secondary)
+                Text(title, style = T.section)
+                Text(hint, style = T.body, color = C.secondary)
+                if (favorites) FitlixButton("Показать все упражнения", { diary.filter(Filter()) }, Modifier.fillMaxWidth())
             }
         }
         for (cardio in listOf(false, true)) {
@@ -102,7 +109,7 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 if (!picking) Text(if (cardio) "Кардио" else "Силовые", style = T.section, modifier = Modifier.semantics { heading() })
                 BoxWithConstraints(Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card)) {
                     val compact = maxWidth < 358.dp
-                    Column(Modifier.padding(horizontal = 17.dp, vertical = 5.dp)) {
+                    Column(Modifier.padding(horizontal = if (compact) 9.dp else 17.dp, vertical = 5.dp)) {
                         items.forEachIndexed { index, item ->
                             key(item.id) {
                                 if (index > 0) HorizontalDivider(color = C.subtle)
@@ -175,34 +182,45 @@ private fun CatalogItem(
         }
     val plan = diary.pickingPlan
     val row = if (chosen) Modifier.background(C.tint, S.control) else Modifier
-    Row(if (plan) row.then(choice).padding(vertical = 12.dp) else row,
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
+    Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (plan) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.name, style = T.button)
-                if (item.isCardio) Text("Кардио", style = T.small, color = C.secondary) else ExerciseGroup(item)
-                if (item.isPersonal) FitlixBadge("Личное")
-                if (count != null) Text("В плане ×$count", style = T.small, color = C.secondary)
+            Row(Modifier.weight(1f).then(choice).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(item.name, style = T.button)
+                    if (item.isCardio) Text("Кардио", style = T.small, color = C.secondary) else ExerciseGroup(item)
+                    if (item.isPersonal) FitlixBadge("Личное")
+                    if (count != null) Text("В плане ×$count", style = T.small, color = C.secondary)
+                }
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(chosen) }
             }
         } else {
-            ExerciseRow(item, demo, compact, Modifier.weight(1f), count = count, picking = catalog.picking, show = show)
-        }
-        if (catalog.picking) {
-            Box((if (plan) Modifier else choice).size(44.dp), contentAlignment = Alignment.Center) {
-                CheckMark(chosen)
-            }
-        } else {
-            Box(Modifier.heightIn(min = 44.dp).clickable(enabled = enabled) { diary.openHistory(item.id) }
-                .semantics { contentDescription = "История: ${item.name}" }, contentAlignment = Alignment.Center) {
-                Text("История", style = T.label, color = C.ink)
-            }
-            if (item.isPersonal) IconButton(
-                { diary.edit(ExerciseForm(item, item.name, item.isCardio, item.muscleGroup)) },
-                enabled = enabled && !diary.hasDraft, modifier = Modifier.size(44.dp).background(C.tint, S.control),
-            ) {
-                Icon(painterResource(R.drawable.pencil), "Изменить упражнение «${item.name}»", tint = C.ink)
+            val edit = if (catalog.picking || !item.isPersonal) Modifier else
+                Modifier.clickable(enabled = enabled && !diary.hasDraft, role = Role.Button) {
+                    diary.edit(ExerciseForm(item, item.name, item.isCardio, item.muscleGroup))
+                }
+            ExerciseRow(item, demo, compact, Modifier.weight(1f).then(edit), count = count, picking = catalog.picking, show = show)
+            if (catalog.picking) {
+                Box(choice.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(chosen) }
+            } else {
+                Box(Modifier.heightIn(min = 44.dp).clickable(enabled = enabled) { diary.openHistory(item.id) }
+                    .semantics { contentDescription = "История: ${item.name}" }, contentAlignment = Alignment.Center) {
+                    Text("История", style = T.label, color = C.ink)
+                }
             }
         }
+        FavoriteStar(item, enabled) { diary.setFavorite(item.id, it) }
+    }
+}
+
+@Composable
+private fun FavoriteStar(item: Exercise, enabled: Boolean, change: (Boolean) -> Unit) {
+    val favorite = item.isFavorite
+    Box(Modifier.size(48.dp)
+        .toggleable(favorite, enabled = enabled, role = Role.Checkbox, onValueChange = change)
+        .semantics { contentDescription = "Избранное: ${item.name}" }, contentAlignment = Alignment.Center) {
+        Icon(painterResource(if (favorite) R.drawable.favorite_filled else R.drawable.favorite), null,
+            Modifier.size(40.dp).then(if (favorite) Modifier.background(C.tint, CircleShape) else Modifier).padding(8.dp),
+            tint = if (favorite) C.ink else C.secondary)
     }
 }
 

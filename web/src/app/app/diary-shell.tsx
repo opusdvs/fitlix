@@ -10,6 +10,7 @@ import { Avatar } from "../../features/profile/avatar";
 import { readActiveWorkout, type ActiveWorkout } from "../../features/workouts/api";
 import { formatWorkoutDate } from "../../features/workouts/details";
 import { useWorkout } from "../../features/workouts/workout";
+import { WorkoutClock } from "../../features/workouts/workout-clock";
 import { WorkoutProgress } from "../../features/workouts/workout-progress";
 import { Button, ButtonLink } from "../../shared/ui";
 import { StartWorkoutButton, StartWorkoutError } from "./start-workout";
@@ -65,8 +66,7 @@ export function WorkoutHeader({
           <span>
             {active.sourceWorkout && <span className={styles.planLabel}>Повтор</span>}
             {active.planGoals && <span className={styles.planLabel}>По плану</span>}
-            {date && date + " · "}
-            <time dateTime={active.startedAt}>{active.startedAt.slice(11, 16)}</time>
+            {date}
           </span>
         ) : (
           <span>{today ? shortDate(today) : ""}</span>
@@ -87,15 +87,18 @@ export function WorkoutHeader({
         </div>
       </div>
       {active && <WorkoutProgress exercises={active.exercises} />}
+      {active && <WorkoutClock startedAt={active.startedAt} date={active.date} header />}
     </header>
   );
 }
 
 export function PlanHeader({
+  copying,
   date,
   name,
   onBack,
 }: {
+  copying?: boolean;
   date?: string;
   name?: string;
   onBack?: () => void;
@@ -116,7 +119,7 @@ export function PlanHeader({
       </div>
       <div className={styles.meta}>
         <span className={styles.planDate}>
-          План
+          {copying ? "Копия плана" : "План"}
           {date && (
             <>
               <span>/</span>

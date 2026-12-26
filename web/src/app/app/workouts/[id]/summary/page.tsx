@@ -4,6 +4,7 @@ import { SessionPage } from "../../../../../features/auth/session-sync";
 import { formatWorkoutDate } from "../../../../../features/workouts/details";
 import { fetchWorkoutSummary } from "../../../../../features/workouts/fetch-summary";
 import { describeChanges } from "../../../../../features/workouts/summary-changes";
+import { WorkoutDuration } from "../../../../../features/workouts/workout-duration";
 import { Badge, ButtonLink } from "../../../../../shared/ui";
 import { calendar, home, summary } from "../../../sections";
 import { WorkoutResults } from "../workout-results";
@@ -45,12 +46,14 @@ export default async function SummaryPage({ params }: { params: Promise<{ id: st
       </header>
       <div className={styles.body}>
         <div className={styles.results}>
-          <div className={styles.row}>
-            <strong>{result.name.trim() || "Без названия"}</strong>
-            <time dateTime={result.date} title={formatWorkoutDate(result.date)}>
-              {label}
-            </time>
-          </div>
+          <WorkoutDuration startedAt={result.startedAt} seconds={result.durationSeconds}>
+            <div className={styles.row}>
+              <strong>{result.name.trim() || "Без названия"}</strong>
+              <time dateTime={result.date} title={formatWorkoutDate(result.date)}>
+                {label}
+              </time>
+            </div>
+          </WorkoutDuration>
           <WorkoutResults exercises={result.exercises} comparisonDate={result.date} />
         </div>
         <aside className={changes ? styles.card : styles.actions}>

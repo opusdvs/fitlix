@@ -1,0 +1,234 @@
+button.clock[data-variant] {
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--color-brand-highlight);
+}
+
+.clock::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: url("./clock.svg") center / contain no-repeat;
+}
+
+.choices,
+.auto,
+.panel {
+  color: var(--color-text-primary);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-8);
+}
+
+.choices p {
+  grid-column: 1 / -1;
+}
+
+.choices label {
+  display: grid;
+  position: relative;
+  place-items: center;
+  border-radius: var(--radius-field);
+  background: var(--color-brand-tint);
+  color: var(--color-brand-ink);
+  min-height: 44px;
+}
+
+.choices input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+
+.choices label:has(:checked) {
+  background: var(--color-brand-action);
+  color: var(--color-brand-on-action);
+}
+
+.choices label:focus-within {
+  outline: 2px solid var(--color-state-success);
+  outline-offset: 2px;
+}
+
+.auto,
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.auto {
+  cursor: pointer;
+}
+
+.panel {
+  container-type: inline-size;
+  background: var(--color-bg-hero);
+  color: var(--color-text-hero);
+  border-radius: var(--radius-control);
+  padding-block: var(--space-4) var(--space-8);
+}
+
+.row,
+.track,
+.controls {
+  margin-inline: var(--space-16);
+}
+
+.row {
+  justify-content: space-between;
+}
+
+.row [role="timer"] {
+  font: 500 2rem / 2.375rem var(--font-mono);
+  letter-spacing: -0.045em;
+  color: var(--color-brand-highlight);
+}
+
+.row small {
+  display: block;
+  font: var(--font-caption);
+  color: var(--color-text-meta);
+}
+
+.row button {
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.track {
+  overflow: hidden;
+  border-radius: 2px;
+  height: 4px;
+  background: rgb(255 255 255 / 20%);
+}
+
+.track div {
+  height: 100%;
+  background: var(--color-brand-highlight);
+}
+
+@container (width < 332px) {
+  .row,
+  .track,
+  .controls {
+    margin-inline: var(--space-8);
+  }
+  .row [role="timer"] {
+    font-size: 1.625rem;
+  }
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+.controls button[data-variant] {
+  min-height: 44px;
+  padding-inline: var(--space-4);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.panel[data-paused="false"] .controls button[data-variant="secondary"] {
+  color: var(--color-text-hero);
+  background: transparent;
+  border: 1px solid var(--color-border-input);
+}
+
+.panel[data-paused="true"] {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border-input);
+}
+
+.panel[data-paused="true"] .row [role="timer"] {
+  color: var(--color-brand-action);
+}
+
+.panel[data-paused="true"] small {
+  color: var(--color-text-secondary);
+}
+
+.panel[data-paused="true"] .track {
+  background: var(--color-bg-soft);
+}
+
+.panel[data-paused="true"] .track div {
+  background: var(--color-text-secondary);
+}
+
+.finished {
+  color: var(--color-brand-on-highlight);
+  background: var(--color-brand-highlight);
+}
+
+.finished .row {
+  min-height: 44px;
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.finished strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.finished strong::before {
+  content: "";
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-brand-action);
+  mask:
+    linear-gradient(black 0 0),
+    url("../../shared/ui/check.svg") center no-repeat;
+  mask-composite: exclude;
+}
+
+.finished .controls {
+  align-items: center;
+  margin-top: var(--space-12);
+}
+
+@container (width >= 332px) {
+  .finished .controls {
+    grid-template-columns: minmax(0, 1fr) calc(50% + var(--space-8));
+  }
+}
+
+.next small,
+.next span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.next small {
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}

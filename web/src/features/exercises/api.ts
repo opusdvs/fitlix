@@ -13,6 +13,7 @@ export function isExercise(value: unknown): value is Exercise {
     /^[1-9][0-9]*$/.test(value.id) &&
     "isPersonal" in value &&
     typeof value.isPersonal === "boolean" &&
+    (!("isFavorite" in value) || typeof value.isFavorite === "boolean") &&
     "name" in value &&
     typeof value.name === "string" &&
     value.name.trim().length > 0 &&
@@ -107,20 +108,44 @@ export async function saveExercise(
   }
 }
 
-export async function archiveExercise(
+type FavoriteBody =
+  paths["/api/v1/exercises/{id}/favorite"]["put"]["requestBody"]["content"]["application/json"];
+
+async function putExerciseAction(
   id: string,
   csrfToken: string,
-): Promise<"archived" | Failure> {
+  action: { path: "favorite"; body: FavoriteBody } | { path: "archive" },
+): Promise<Failure | null> {
+  const headers = new Headers({ "X-CSRF-Token": csrfToken });
+  if (action.path === "favorite") headers.set("Content-Type", "application/json");
   try {
-    const response = await fetch(`${endpoint}/${id}/archive`, {
+    const response = await fetch(`${endpoint}/${id}/${action.path}`, {
       method: "PUT",
-      headers: { "X-CSRF-Token": csrfToken },
+      headers,
+      body: action.path === "favorite" ? JSON.stringify(action.body) : undefined,
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
-    return response.status === 204 ? "archived" : await failure(response, id);
+    return response.status === 204 ? null : await failure(response, id);
   } catch {
     return "unavailable";
   }
+}
+
+export async function setExerciseFavorite(
+  id: string,
+  isFavorite: boolean,
+  csrfToken: string,
+): Promise<"saved" | Failure> {
+  const error = await putExerciseAction(id, csrfToken, { path: "favorite", body: { isFavorite } });
+  return error ?? "saved";
+}
+
+export async function archiveExercise(
+  id: string,
+  csrfToken: string,
+): Promise<"archived" | Failure> {
+  const error = await putExerciseAction(id, csrfToken, { path: "archive" });
+  return error ?? "archived";
 }

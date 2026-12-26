@@ -34,7 +34,7 @@ import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
-private fun calendarToday(calendar: CalendarController): LocalDate {
+internal fun calendarToday(calendar: CalendarController? = null): LocalDate {
     val context = LocalContext.current
     var today by remember { mutableStateOf(LocalDate.now()) }
     DisposableEffect(context, calendar) {
@@ -46,7 +46,7 @@ private fun calendarToday(calendar: CalendarController): LocalDate {
             override fun onReceive(context: Context, intent: Intent) {
                 val current = LocalDate.now()
                 if (current != today) {
-                    calendar.dayChanged(today, current)
+                    calendar?.dayChanged(today, current)
                     today = current
                 }
             }
@@ -91,7 +91,7 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
                     LoadingCard(rows = 1)
                 }
                 else -> {
-                    MonthGrid(calendar, ui.selected, month, today, enabled)
+                    MonthGrid(ui.selected, today, enabled, calendar::select, calendar::stepMonth, data = month)
                     SelectedDay(diary, ui.selected, month, today, enabled, account.running)
                 }
             }
@@ -101,23 +101,28 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
 }
 
 @Composable
-private fun MonthGrid(
-    calendar: CalendarController, selected: LocalDate, data: CalendarMonth, today: LocalDate, enabled: Boolean,
+internal fun MonthGrid(
+    selected: LocalDate, today: LocalDate, enabled: Boolean,
+    select: (LocalDate) -> Unit, stepMonth: (Int) -> Unit,
+    data: CalendarMonth? = null, earliest: LocalDate? = null,
 ) {
     val month = YearMonth.from(selected)
-    val days = remember(data) { data.days.associateBy { it.date } }
+    val days = remember(data) { data?.days.orEmpty().associateBy { it.date } }
+    val first = earliest?.let { YearMonth.from(it) } ?: YearMonth.of(1, 1)
+    val last = YearMonth.of(9999, 12)
+    val move: (Int) -> Unit = { if (month.plusMonths(it.toLong()) in first..last) stepMonth(it) }
     val start = month.atDay(1).dayOfWeek.value - 1
     Column(
         Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MonthArrow(-1, enabled && month != YearMonth.of(1, 1), calendar)
+            MonthArrow(-1, enabled && month > first, move)
             Text(selected.toString().displayDate("LLLL yyyy").replaceFirstChar { it.uppercase() },
                 Modifier.weight(1f), textAlign = TextAlign.Center, style = T.section)
-            MonthArrow(1, enabled && month != YearMonth.of(9999, 12), calendar)
+            MonthArrow(1, enabled && month < last, move)
         }
-        Column(Modifier.swipeMonths(calendar, enabled), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.swipeMonths(move, enabled), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row {
                 listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
                     Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption, color = C.secondary)
@@ -133,10 +138,10 @@ private fun MonthGrid(
                                 val info = days[date.toString()]
                                 val counts = info?.let { ", " + calendarTotal(it.completedCount, it.plannedCount) }.orEmpty()
                                 FitlixDayCell(
-                                    n, date.toString().displayDate("d MMMM yyyy") + counts, { calendar.select(date) },
+                                    n, date.toString().displayDate("d MMMM yyyy") + counts, { select(date) },
                                     selected = date == selected, today = date == today, future = date > today,
                                     marked = (info?.completedCount ?: 0) > 0, planned = (info?.plannedCount ?: 0) > 0,
-                                    enabled = enabled,
+                                    enabled = enabled && (earliest == null || date >= earliest),
                                 )
                             }
                         }
@@ -144,7 +149,7 @@ private fun MonthGrid(
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 8.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (data != null) Row(Modifier.padding(horizontal = 8.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("За месяц", Modifier.weight(1f), color = C.secondary, style = T.small)
             Text(calendarTotal(data.completedCount, data.plannedCount).ifEmpty { "Нет тренировок" },
                 style = T.label, color = C.ink)
@@ -152,9 +157,9 @@ private fun MonthGrid(
     }
 }
 
-private fun Modifier.swipeMonths(calendar: CalendarController, enabled: Boolean): Modifier {
+private fun Modifier.swipeMonths(move: (Int) -> Unit, enabled: Boolean): Modifier {
     if (!enabled) return this
-    return pointerInput(calendar) {
+    return pointerInput(move) {
         val minDistance = 44.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -169,16 +174,16 @@ private fun Modifier.swipeMonths(calendar: CalendarController, enabled: Boolean)
                 if (abs(delta.x) > abs(delta.y)) change.consume()
             }
             if (completed && abs(delta.x) >= minDistance && abs(delta.x) > abs(delta.y)) {
-                calendar.stepMonth(if (delta.x < 0) 1 else -1)
+                move(if (delta.x < 0) 1 else -1)
             }
         }
     }
 }
 
 @Composable
-private fun MonthArrow(delta: Int, enabled: Boolean, calendar: CalendarController) {
+private fun MonthArrow(delta: Int, enabled: Boolean, move: (Int) -> Unit) {
     IconButton(
-        onClick = { calendar.stepMonth(delta) }, enabled = enabled,
+        onClick = { move(delta) }, enabled = enabled,
         modifier = Modifier.size(44.dp).background(C.soft, S.field).semantics {
             contentDescription = if (delta < 0) "Предыдущий месяц" else "Следующий месяц"
         },
@@ -295,6 +300,9 @@ private fun PlanRow(
             FitlixButton("Запланировать ещё", calendar::create, Modifier.weight(1.25f), ButtonVariant.Secondary, enabled)
         }
     }
+    FitlixButton("Копировать на дату", {
+        diary.chooseCopy(CopyChoice(item.id, item.version, item.name, calendar.selected, planned = true))
+    }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
 }
 
 internal fun CalendarWorkout.description() = exercises.mapIndexed { i, exercise ->

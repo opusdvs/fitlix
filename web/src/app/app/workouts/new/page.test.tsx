@@ -103,6 +103,7 @@ it("renders the original local date and time even across midnight UTC", async ()
   expect(html).not.toContain('role="progressbar"');
   expect(html).toContain("1 января 2027");
   expect(html).toContain("00:15");
+  expect(html).toContain("Время с начала тренировки");
   expect(html).not.toContain("Начать тренировку");
   expect(html).toContain("Открыть каталог");
   expect(html).not.toMatch(/(Ввести|Отметить) подход/);
@@ -130,7 +131,10 @@ it("renders an edited workout independently of the original start date", async (
   expect(html).toMatch(/<fieldset[^>]*disabled/);
   expect(html).toContain("29 февраля 2024");
   expect(html).toContain('value="2024-02-29"');
-  expect(html).toContain("00:15");
+  expect(html).not.toContain("00:15");
+  expect(html).toContain("Запись задним числом");
+  expect(html).toContain("Время заполнения дневника не учитывается.");
+  expect(html).not.toContain("Время с начала тренировки");
   expect(html).toContain("Дома\n30 минут");
 });
 

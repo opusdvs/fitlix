@@ -10,7 +10,7 @@ import { FinishWorkoutButton } from "../../../../features/workouts/workout-compl
 import { compareWorkouts } from "../../../../features/workouts/compare-workouts";
 import { ReviewChanges } from "../../../../features/workouts/workout-conflict";
 import { recoveryHint } from "../../../../features/workouts/recovery-hint";
-import { setCompleted } from "../../../../features/workouts/sets";
+import { FinishedRest, RestPanel, RestSettings } from "../../../../features/workouts/rest-timer";
 import { useWorkoutList } from "../../../../features/workouts/workout";
 import {
   useWorkoutDetails,
@@ -29,7 +29,15 @@ const catalogHref = `${exercises.href}?from=workout`;
 
 export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
   const list = useWorkoutList(initial);
-  const { active, items } = list;
+  const { active, items, rest } = list;
+  const timer = rest.timer;
+  const restBlock =
+    timer && timer.workoutId === active?.id
+      ? items.find((block) => block.id === timer.blockId)
+      : undefined;
+  const restIndex =
+    restBlock?.sets.findIndex((set) => set.id === timer?.setId && set.completed) ?? -1;
+  const resting = timer && restBlock && restIndex >= 0;
   const plan = active?.sourcePlan;
   const details = useWorkoutDetails(active);
   const comparison =
@@ -79,10 +87,17 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
             : result,
         );
       } else {
-        list.editSets(blockId, (sets) => setCompleted(sets, setId, true));
+        list.markSet(blockId, setId, true);
       }
       return;
     }
+    focusResult();
+  }
+
+  function focusResult() {
+    if (!action) return;
+    const { blockId, setId } = action;
+    const field = action.field ?? (setId === null ? "durationMinutes" : "reps");
     const row = setId === null ? "" : ` [data-set="${setId}"]`;
     const input = recording.current?.querySelector<HTMLInputElement>(
       `[data-block="${blockId}"]${row} [data-field="${field}"]`,
@@ -104,6 +119,7 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
   return (
     <>
       <WorkoutHeader active={active}>
+        {active && <RestSettings rest={rest} />}
         {details.toggle && <WorkoutDetailsButton toggle={details.toggle} />}
       </WorkoutHeader>
       {showPanel ? (
@@ -114,7 +130,7 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
         >
           <aside className={styles.panel} aria-label="Запись тренировки">
             {info}
-            <div className={styles.actions} ref={actions}>
+            <div className={styles.actions} ref={actions} data-resting={!!resting && !comparison}>
               {comparison && details.conflict ? (
                 <ReviewChanges comparison={comparison} confirmed={details.conflict} valid={valid} />
               ) : (
@@ -127,7 +143,26 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
                     Добавить упражнение
                   </ButtonLink>
                   {start}
-                  {active && results.length > 0 && (
+                  {resting && timer.finished && (
+                    <FinishedRest
+                      block={action ? items[action.blockIndex] : restBlock}
+                      action={action}
+                      number={restIndex + 1}
+                      onContinue={() => {
+                        rest.setTimer(null);
+                        focusResult();
+                      }}
+                    />
+                  )}
+                  {resting && !timer.finished && (
+                    <RestPanel
+                      key={timer.setId}
+                      timer={timer}
+                      number={restIndex + 1}
+                      setTimer={rest.setTimer}
+                    />
+                  )}
+                  {!resting && active && results.length > 0 && (
                     <FinishWorkoutButton
                       key={`finish-${active.id}`}
                       workout={active}
@@ -137,7 +172,7 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
                       summaryHref={summary.href.replace("[id]", active.id)}
                     />
                   )}
-                  {action && (
+                  {!resting && action && (
                     <Button
                       className={action.field ? undefined : styles.mark}
                       aria-description={`«${items[action.blockIndex].exercise.name}», позиция ${action.blockIndex + 1}`}
@@ -147,7 +182,7 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
                       {actionLabel()}
                     </Button>
                   )}
-                  {plan && cancel}
+                  {!resting && plan && cancel}
                 </>
               )}
             </div>

@@ -7,7 +7,7 @@ import { useCalendar } from "../../../../../features/calendar/calendar";
 import { formatWorkoutDate, planErrors } from "../../../../../features/workouts/details";
 import type { Profile } from "../../../../../features/profile/api";
 import { PlanBlocks, planBlockSummary } from "../../../../../features/workouts/plan-blocks";
-import { createPlan } from "../../../../../features/workouts/plans";
+import { createPlan, type PlanCopy } from "../../../../../features/workouts/plans";
 import { WorkoutDialog } from "../../../../../features/workouts/workout-dialog";
 import { Button, EmptyState, PencilIcon, TextField } from "../../../../../shared/ui";
 import { dayMonth, localDateKey, longDate } from "../../../dates";
@@ -21,19 +21,28 @@ import styles from "../plan.module.css";
 
 type Status = "idle" | "saving" | Awaited<ReturnType<typeof createPlan>>;
 
-type Props = { initialDate: string; csrfToken: string; user: Profile };
+type Props = {
+  initialDate: string;
+  csrfToken: string;
+  user: Profile;
+  source?: PlanCopy & { id: string };
+};
 
-export function PlanForm({ initialDate, csrfToken, user }: Props) {
+export function PlanForm({ initialDate, csrfToken, user, source }: Props) {
   const router = useRouter();
   const month = useCalendar();
   const { checkSession, endSession, sessionSignal } = useSession();
-  const [details, setDetails] = useState({ name: "", date: initialDate, notes: "" });
+  const [details, setDetails] = useState({
+    name: source?.name ?? "",
+    date: initialDate,
+    notes: "",
+  });
   const [showDetails, setShowDetails] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
   const requestId = useRef<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const { items, goals, picking, setPicking, focusedCardioId, expand, updateItems, add } =
-    usePlanExercises(form, () => setStatus("idle"));
+    usePlanExercises(form, () => setStatus("idle"), source);
   const actions = useActionsHeight(form, !picking);
   const fieldsRef = useRef<HTMLFieldSetElement>(null);
 
@@ -45,9 +54,9 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
     }
     requestId.current = crypto.randomUUID();
     // Restore deep links once. Keep the preferred 31st when February shows its last day.
-    if (initialDate !== localDateKey(month.selected))
+    if (!source && initialDate !== localDateKey(month.selected))
       month.select(new Date(initialDate + "T00:00:00"));
-  }, [initialDate, month, router]);
+  }, [initialDate, month, router, source]);
 
   const today = month && localDateKey(month.today);
   const errors = planErrors(details, today ?? "");
@@ -81,6 +90,7 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
         ...details,
         ...(goals.length && { exercises: goals }),
         requestId: requestId.current,
+        copyFrom: source?.id,
         utcOffsetMinutes: -new Date().getTimezoneOffset(),
       },
       csrfToken,
@@ -154,6 +164,7 @@ export function PlanForm({ initialDate, csrfToken, user }: Props) {
   return (
     <>
       <PlanHeader
+        copying={!!source}
         date={label ? details.date : undefined}
         name={hasItems ? details.name : undefined}
         onBack={focusedCardioId ? expand : undefined}

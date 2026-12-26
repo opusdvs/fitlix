@@ -1,6 +1,10 @@
 package domain
 
-import catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
+import (
+	"time"
+
+	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
+)
 
 type Overview struct {
 	ActiveWorkout *OverviewActive
@@ -11,6 +15,7 @@ type Overview struct {
 }
 
 type OverviewActive struct {
+	StartedAt time.Time
 	ID        int64
 	Version   int32
 	Date      string

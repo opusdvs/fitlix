@@ -12,18 +12,38 @@
   letter-spacing: var(--tracking-label);
 }
 
-.goal {
+.goal,
+.cardio .previous {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  color: var(--color-text-secondary);
   font: var(--font-small);
   letter-spacing: var(--tracking-small);
+}
+
+.goal {
+  color: var(--color-text-secondary);
   word-spacing: 0.1em;
 }
 
-.goal::before {
+.cardio .previous {
+  min-height: 44px;
+  border-radius: var(--radius-field);
+  text-align: left;
+}
+
+.previous span:first-child {
+  flex: 1;
+}
+
+.previous span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.goal::before,
+.previous::before {
   content: "";
   flex: 0 0 16px;
   height: 16px;

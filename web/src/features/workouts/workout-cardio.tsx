@@ -36,6 +36,8 @@ export function WorkoutCardio({
   const goalId = useId();
   const previousId = useId();
   const target = goal && describeCardioGoal(goal);
+  const result =
+    previous && `${previousDate(previous.date, "long")} · ${describeCardioGoal(previous.cardio)}`;
   return (
     <div className={styles.cardio} role="group" aria-label={`Кардио ${label}`}>
       {target && (
@@ -44,9 +46,19 @@ export function WorkoutCardio({
         </span>
       )}
       {previous && (
-        <span className={styles.goal} id={previousId}>
-          {previousDate(previous.date, "long")} · {describeCardioGoal(previous.cardio)}
-        </span>
+        <Button
+          variant="secondary"
+          className={styles.previous}
+          disabled={locked}
+          aria-label={`Подставить ${result} в ${label}`}
+          onClick={() => {
+            onFocus();
+            edit((current) => ({ ...current, ...previous.cardio }), true);
+          }}
+        >
+          <span id={previousId}>{result}</span>
+          <span>Подставить</span>
+        </Button>
       )}
       {(["durationMinutes", "distanceMeters"] as const).map((field) => (
         <MetricInput

@@ -228,9 +228,6 @@ button.collapse {
 
   .header > [role="progressbar"] {
     grid-area: 2 / 2 / span 2;
-    /* The mobile save status below the title is rendered by WorkoutDetails. */
-    margin-bottom: calc(-1 * var(--space-20));
-    z-index: 1;
   }
 }
 
@@ -245,6 +242,16 @@ button.collapse {
 
 .collapse {
   padding-inline: var(--space-12);
+}
+
+@media (width < 350px) {
+  .shell[data-workout="true"] .top {
+    gap: 0;
+  }
+
+  .collapse {
+    padding-inline: var(--space-4);
+  }
 }
 
 .bottom {

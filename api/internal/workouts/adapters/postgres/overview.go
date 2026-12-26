@@ -157,7 +157,7 @@ func overviewPlans(ctx context.Context, tx pgx.Tx, ownerID int64, date time.Time
 func overviewProgress(ctx context.Context, tx pgx.Tx, ownerID int64, active *domain.OverviewActive) ([]int64, error) {
 	// A new training session can have neither blocks nor results.
 	rows, err := tx.Query(ctx, `
-		SELECT w.version, w.workout_date, w.name, coalesce(b.position, 0), b.exercise_id,
+		SELECT w.version, w.workout_date, w.started_at, w.utc_offset_minutes, w.name, coalesce(b.position, 0), b.exercise_id,
 		       sets.total, sets.done, coalesce(c.completed, false)
 		FROM workouts.workouts w
 		LEFT JOIN workouts.workout_exercises b ON b.workout_id=w.id
@@ -173,11 +173,12 @@ func overviewProgress(ctx context.Context, tx pgx.Tx, ownerID int64, active *dom
 	}
 	defer rows.Close()
 	var date time.Time
+	var offset int
 	var ids []int64
 	for rows.Next() {
 		var id *int64
 		var block domain.OverviewProgress
-		if err := rows.Scan(&active.Version, &date, &active.Name, &block.Position, &id,
+		if err := rows.Scan(&active.Version, &date, &active.StartedAt, &offset, &active.Name, &block.Position, &id,
 			&block.SetCount, &block.CompletedSetCount, &block.CardioCompleted); err != nil {
 			return nil, err
 		}
@@ -187,6 +188,7 @@ func overviewProgress(ctx context.Context, tx pgx.Tx, ownerID int64, active *dom
 		}
 	}
 	active.Date = date.Format(time.DateOnly)
+	active.StartedAt = localStartTime(active.StartedAt, offset)
 	return ids, rows.Err()
 }
 

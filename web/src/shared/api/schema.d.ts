@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workouts/{id}/plan-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить данные для нового плана из своего плана или завершённой тренировки
+         * @description Возвращает название, версию источника и все упражнения и подходы в исходном порядке, включая пропущенные. У плана сохраняются цели, у завершённой тренировки они пусты. Запрос ничего не записывает. После выбора даты и правки клиент сохраняет отдельный план через POST /api/v1/workouts/plans.
+         */
+        get: operations["getWorkoutPlanCopy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workouts/{id}/plan": {
         parameters: {
             query?: never;
@@ -311,6 +331,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exercises/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Поставить или снять звёздочку у общего или своего личного упражнения
+         * @description Отметка принадлежит текущему аккаунту. Повторный запрос с тем же значением сохраняет его. Состав и результаты тренировок не меняются.
+         */
+        put: operations["setExerciseFavorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exercises/{id}/history": {
         parameters: {
             query?: never;
@@ -473,6 +513,8 @@ export interface components {
              * @description UUID нового плана в пределах аккаунта. При повторной отправке сохраняется.
              */
             requestId: string;
+            /** @description Идентификатор своего плана или завершённой тренировки. Архивное упражнение можно перенести только с исходным UUID блока и тем же exerciseId. */
+            copyFrom?: string;
             /**
              * Format: date
              * @description Сегодняшняя или будущая дата по местному времени пользователя
@@ -536,6 +578,11 @@ export interface components {
             isBodyweight: boolean;
             cardio: components["schemas"]["PlanCardioGoal"];
         };
+        WorkoutPlanCopy: {
+            name: components["schemas"]["WorkoutName"];
+            version: components["schemas"]["WorkoutVersion"];
+            exercises: components["schemas"]["PlanExercise"][];
+        };
         WorkoutPlan: {
             id: string;
             /** @enum {string} */
@@ -563,6 +610,7 @@ export interface components {
         };
         /** @description Подтверждённая активная тренировка владельца или null. */
         OverviewActive: {
+            startedAt: components["schemas"]["WorkoutStartedAt"];
             id: string;
             version: components["schemas"]["WorkoutVersion"];
             date: components["schemas"]["WorkoutDate"];
@@ -773,7 +821,18 @@ export interface components {
             date: components["schemas"]["WorkoutDate"];
             version: components["schemas"]["WorkoutVersion"];
         };
+        /**
+         * Format: date-time
+         * @description Время начала по часам сервера с исходным смещением пользователя от UTC.
+         */
+        WorkoutStartedAt: string;
         WorkoutSummary: {
+            startedAt?: components["schemas"]["WorkoutStartedAt"];
+            /**
+             * Format: int64
+             * @description Полные секунды от старта до завершения, включая отдых. Вместе со startedAt отсутствует у записей задним числом и старых тренировок без замера. Правка итогов не меняет замер.
+             */
+            durationSeconds?: number;
             version: components["schemas"]["WorkoutVersion"];
             id: string;
             /** @enum {string} */
@@ -903,11 +962,7 @@ export interface components {
             };
             /** @description Исходные цели в порядке плана. Сопоставляйте упражнения и подходы по UUID блоков и подходов. Для пустого плана массив пуст, при старте без плана поле отсутствует. */
             readonly planGoals?: components["schemas"]["PlanExerciseInput"][];
-            /**
-             * Format: date-time
-             * @description Время начала по часам сервера с исходным смещением пользователя от UTC
-             */
-            startedAt: string;
+            startedAt: components["schemas"]["WorkoutStartedAt"];
         };
         ExerciseId: string;
         ExerciseName: string;
@@ -941,9 +996,12 @@ export interface components {
                 results: components["schemas"]["WorkoutBlockResult"][];
             }[];
         };
+        /** @description В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false. */
+        ExerciseFavorite: boolean;
         Exercise: {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
+            isFavorite?: components["schemas"]["ExerciseFavorite"];
             /** @description Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается. */
             isBodyweight?: boolean;
             name: components["schemas"]["ExerciseName"];
@@ -953,6 +1011,7 @@ export interface components {
         } | {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
+            isFavorite?: components["schemas"]["ExerciseFavorite"];
             name: components["schemas"]["ExerciseName"];
             /** @enum {string} */
             type: "cardio";
@@ -1314,6 +1373,44 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getWorkoutPlanCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Данные для заполнения формы нового плана */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlanCopy"];
+                };
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["WorkoutNotFound"];
+            /** @description Тип упражнения в каталоге несовместим с сохранёнными подходами или кардио */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "workout_exercise_changed";
+                    };
+                };
+            };
             503: components["responses"]["Unavailable"];
         };
     };
@@ -1891,6 +1988,41 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Личное упражнение архивировано */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setExerciseFavorite: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    isFavorite: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Отметка сохранена */
             204: {
                 headers: {
                     [name: string]: unknown;

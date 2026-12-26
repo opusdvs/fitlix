@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { authenticate, testAccount, testOptions } from "./auth";
 import { cancellationTests } from "./cancellation";
-import { completionTests } from "./completion";
+import { collapseAndResumeBackdatedWorkout, completionTests } from "./completion";
 import { addExercise } from "./picker";
 
 const path = "/app/workouts/new";
@@ -328,7 +328,11 @@ test("autosaves the latest details in order and reopens the edited local date", 
   await notes.blur();
   await expect(page.getByText("Сохраняем изменения…")).toBeVisible();
   expect(writes).toHaveLength(1);
-  pause.resolve();
+  try {
+    await collapseAndResumeBackdatedWorkout(page, "2024-02-29");
+  } finally {
+    pause.resolve();
+  }
   await expect(page.getByText("Изменения сохранены")).toBeVisible();
   expect(writes).toEqual([
     { name: "Спина", date: original.date, notes: "", version: 1 },
@@ -338,10 +342,15 @@ test("autosaves the latest details in order and reopens the edited local date", 
   await expect(name).toHaveValue("Спина");
   await expect(notes).toHaveValue("До обеда\nБез боли");
   await expect(page.locator("header")).toContainText("29 февраля 2024");
-  await expect(page.locator("header time")).toHaveAttribute("datetime", original.startedAt);
+  await expect(page.locator("header")).toContainText("Запись задним числом");
+  await expect(page.locator("header time")).toHaveCount(0);
+  expect((await (await page.request.get(endpoint + "/active")).json()).startedAt).toBe(
+    original.startedAt,
+  );
   await date.fill("2999-01-01");
   await expect(date).toHaveAttribute("aria-invalid", "true");
   await date.fill(original.date);
+  await expect(page.locator("header time")).toHaveAttribute("datetime", original.startedAt);
   await name.clear();
   await notes.clear();
   await expect(page.getByText("Изменения сохранены")).toBeVisible();
@@ -371,13 +380,15 @@ test.describe("editing an active workout", () => {
     await addExercise(page, "Приседания");
     const list = page.getByRole("list", { name: "Упражнения" });
     const add = page.getByRole("link", { name: "Добавить упражнение" });
-    const toggle = page.getByRole("button", { name: "Название, дата и заметки" });
+    const header = page.locator("header");
+    const toggle = header.getByRole("button", { name: "Название, дата и заметки" });
     const notes = page.getByLabel("Заметки", { exact: true });
     const saved = page.getByText("Изменения сохранены");
     await expect(saved).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(notes).toBeHidden();
-    await expect(page.locator("header").getByRole("button")).toBeVisible();
+    await expect(toggle).toBeVisible();
+    await expect(header.getByRole("button", { name: "Таймер отдыха" })).toBeVisible();
     const first = (await list.boundingBox())!;
     expect(first.y).toBeLessThan(240);
     expect((await saved.boundingBox())!.y).toBeLessThan(first.y);
@@ -719,6 +730,7 @@ test.describe("editing an active workout", () => {
       await expect(page.getByLabel(/Повторения, подход 1/)).toHaveAccessibleDescription("");
       await expect(page.getByText("Изменения сохранены")).toBeVisible();
       await page.reload();
+      await expect(weight).toBeEnabled();
       await expect(badge).toBeVisible();
       await expect(weight).toHaveValue("");
       await expect(weight).toHaveAccessibleDescription(extraWeightHint);
@@ -734,6 +746,169 @@ test.describe("editing an active workout", () => {
       await expect(page.getByText("Изменения сохранены")).toBeVisible();
     });
   }
+
+  test("rest starts only for newly marked sets, from the checkbox or primary action", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await addExercise(page, "Приседания");
+    const options = page.getByRole("button", { name: "Таймер отдыха" });
+    const timer = page.getByRole("timer");
+    const mark = page.getByRole("checkbox", { name: /Выполнен подход 1/ });
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/Повторения, подход 1/).fill("12");
+    await mark.check();
+    await expect(timer).toHaveCount(0);
+    await options.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("radio", { name: "01:00" })).toBeChecked();
+    const auto = dialog.getByRole("checkbox", { name: "Автозапуск после подхода" });
+    await expect(auto).not.toBeChecked();
+    await dialog.getByRole("radio", { name: "01:30" }).click();
+    await auto.check();
+    await dialog.getByRole("button", { name: "Сохранить" }).click();
+    const saved = page.getByText("Изменения сохранены");
+    await expect(saved).toBeVisible();
+    await page.clock.install();
+    await page.reload();
+    await expect(mark).toBeEnabled();
+    await expect(mark).toBeChecked();
+    await expect(timer).toHaveCount(0);
+    await mark.uncheck();
+    await expect(timer).toHaveCount(0);
+    await expect(saved).toBeVisible();
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    const pulses = await page.evaluateHandle(() => {
+      const log: number[] = [];
+      Object.defineProperty(navigator, "vibrate", {
+        configurable: true,
+        value(duration: number) {
+          log.push(duration);
+          return true;
+        },
+      });
+      return log;
+    });
+    const signal = page.getByText("Отдых окончен", { exact: true });
+    await page.getByRole("button", { name: "Отметить подход 1" }).click();
+    await expect(timer).toHaveText("01:30");
+    await expect(timer).toBeInViewport();
+    const panel = page.getByRole("region", { name: "Отдых" });
+    await expect(panel).toHaveCSS("height", "112px");
+    await page.clock.runFor(50);
+    await expect(saved).toBeVisible();
+    await mark.uncheck();
+    await expect(timer).toHaveCount(0);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await mark.check();
+    await expect(timer).toHaveText("01:30");
+    await expect(panel).toHaveCSS("height", "112px");
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    await page.clock.runFor(50);
+    await expect(saved).toBeVisible();
+    await page.clock.fastForward(17_950);
+    await expect(timer).toHaveText("01:12");
+    await page.getByRole("button", { name: "Пауза" }).click();
+    await page.getByRole("button", { name: "+30 секунд" }).click();
+    await page.clock.fastForward(5000);
+    await expect(timer).toHaveText("01:42");
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await page.clock.fastForward(2000);
+    await expect(timer).toHaveText("01:40");
+    await page.getByRole("button", { name: "Пропустить" }).click();
+    await expect(timer).toHaveCount(0);
+    await expect(mark).toBeChecked();
+    await page.clock.fastForward(110_000);
+    await expect(signal).toHaveCount(0);
+    expect(await pulses.jsonValue()).toEqual([]);
+    await mark.uncheck();
+    await mark.check();
+    await page.clock.runFor(50);
+    await expect(saved).toBeVisible();
+    await page.clock.fastForward(90_000);
+    await expect(timer).toHaveCount(0);
+    await expect(signal).toBeVisible();
+    await expect(panel).toContainText("00:00");
+    await expect(panel).toHaveCSS("height", "112px");
+    await page.clock.fastForward(5000);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(panel).toBeInViewport({ ratio: 1 });
+    await panel.getByRole("button", { name: "К тренировке" }).click();
+    await expect(signal).toHaveCount(0);
+    await expect(mark).toBeChecked();
+    const recorded = await pulses.jsonValue();
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toBeGreaterThan(0);
+    await mark.uncheck();
+    await mark.check();
+    await options.click();
+    await auto.uncheck();
+    await dialog.getByRole("button", { name: "Сохранить" }).click();
+    await expect(timer).toHaveCount(0);
+    await mark.uncheck();
+    await mark.check();
+    await expect(timer).toHaveCount(0);
+    await page.clock.resume();
+    await page.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await dialog.getByRole("button", { name: "Удалить" }).click();
+    await expect(saved).toBeVisible();
+  });
+
+  test("finished rest opens the next set without marking it even without vibration support", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await addExercise(page, "Жим штанги лёжа");
+    const saved = page.getByText("Изменения сохранены");
+    const marks = page.getByRole("checkbox", { name: /Выполнен подход/ });
+    const reps = page.getByLabel(/Повторения, подход/);
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole("button", { name: /Добавить подход/ }).click();
+      await page
+        .getByLabel(/Вес, кг, подход/)
+        .nth(i)
+        .fill("80");
+      await reps.nth(i).fill("10");
+    }
+    await marks.first().check();
+    await page.getByRole("button", { name: "Таймер отдыха" }).click();
+    await page.getByRole("checkbox", { name: "Автозапуск после подхода" }).check();
+    await page.getByRole("dialog").getByRole("button", { name: "Сохранить" }).click();
+    await expect(saved).toBeVisible();
+    await page.clock.install();
+    await page.reload();
+    await expect(marks.first()).toBeEnabled();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "vibrate", { value: undefined });
+    });
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await marks.nth(1).check();
+    await page.clock.runFor(50);
+    await expect(saved).toBeVisible();
+    await page.clock.fastForward(18_000);
+    await page.getByRole("button", { name: "Пауза" }).click();
+    await page.getByRole("button", { name: "+30 секунд" }).click();
+    await page.clock.fastForward(60_000);
+    await expect(page.getByRole("timer")).toHaveText("01:12");
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await page.clock.fastForward(71_000);
+    await expect(page.getByRole("timer")).toHaveText("00:01");
+    await page.clock.fastForward(1000);
+    const panel = page.getByRole("region", { name: "Отдых" });
+    await expect(panel).toContainText("Отдых окончен");
+    await expect(panel).toContainText("80 кг × 10");
+    await expect(panel).toHaveCSS("height", "112px");
+    await panel.getByRole("button", { name: "К подходу 3" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(reps.last()).toBeFocused();
+    await expect(marks.last()).not.toBeChecked();
+    await page.clock.resume();
+    await page.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+    await expect(saved).toBeVisible();
+  });
 
   test("the main action focuses the missing field and marks the third set", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -838,6 +1013,7 @@ test.describe("editing an active workout", () => {
     await retry.click();
     await expect(saved).toBeVisible();
     await page.reload();
+    await expect(done).toBeEnabled();
     await expect(done).toBeChecked();
     await expect(progress).toHaveAttribute("aria-valuenow", "1");
     await expect(weight).toHaveValue("");
@@ -869,6 +1045,44 @@ test.describe("editing an active workout", () => {
     await expect(done).not.toBeChecked();
     await expect(reps).toHaveValue("");
     await page.getByRole("button", { name: /Убрать из тренировки «Приседания»/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+    await expect(saved).toBeVisible();
+  });
+
+  test("copies a strength set just below the source without marking it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await addExercise(page, "Жим штанги лёжа");
+    const saved = page.getByText("Изменения сохранены");
+    const progress = page.getByRole("progressbar");
+    const copy = page.getByRole("button", { name: /Копировать подход 1 «Жим штанги лёжа»/ });
+    const original = page.getByLabel(/Повторения, подход 1/);
+    const second = page.getByLabel(/Повторения, подход 2/);
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/Вес, кг, подход 1/).fill("80");
+    await original.fill("10");
+    await page.getByRole("checkbox").check();
+    await expect(progress).toContainText("1 / 1");
+    await expect(copy).toBeVisible();
+    await copy.click();
+    await expect(page.getByLabel(/Вес, кг, подход 2/)).toHaveValue("80");
+    await expect(second).toHaveValue("10");
+    await expect(page.getByRole("checkbox", { name: /Выполнен подход 2/ })).not.toBeChecked();
+    await second.fill("8");
+    await second.blur();
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await expect(original).toHaveValue("10");
+    await expect(second).toHaveValue("8");
+    await expect(page.getByRole("checkbox", { name: /Выполнен подход 1/ })).toBeChecked();
+    await expect(progress).toContainText("1 / 2");
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await copy.click();
+    await expect(second).toHaveValue("10");
+    await expect(page.getByLabel(/Повторения, подход 3/)).toHaveValue("8");
+    await expect(progress).toContainText("1 / 3");
+    await page.getByRole("button", { name: /Убрать из тренировки «Жим штанги лёжа»/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
   });

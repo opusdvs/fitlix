@@ -9,7 +9,7 @@ import (
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
-func (s Store) InsertPlan(ctx context.Context, ownerID int64, requestID string, details domain.Details, blocks []domain.Block) (plan domain.Plan, created bool, err error) {
+func (s Store) InsertPlan(ctx context.Context, ownerID, copyFrom int64, requestID string, details domain.Details, blocks []domain.Block) (plan domain.Plan, created bool, err error) {
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if err := lockOwner(ctx, tx, ownerID); err != nil {
 			return err
@@ -24,6 +24,21 @@ func (s Store) InsertPlan(ctx context.Context, ownerID int64, requestID string, 
 		}
 		if err != nil {
 			return err
+		}
+		if copyFrom != 0 {
+			// Only blocks already present in the owner's source may retain archived exercises.
+			var source domain.Plan
+			err := s.loadCopySource(ctx, tx, ownerID, copyFrom, &source)
+			if errors.Is(err, domain.ErrNotFound) {
+				return domain.ErrInvalidExercises
+			}
+			if err != nil {
+				return err
+			}
+			if err := source.ValidateExerciseTypes(); err != nil {
+				return err
+			}
+			plan.Exercises = source.Exercises
 		}
 		plan.Details = details
 		created = true
@@ -155,6 +170,37 @@ func (s Store) Plan(ctx context.Context, ownerID, id int64) (domain.Plan, error)
 		return domain.Plan{}, domain.ErrNotFound
 	}
 	return plan, err
+}
+
+func (s Store) PlanCopy(ctx context.Context, ownerID, id int64) (source domain.Plan, err error) {
+	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		return s.loadCopySource(ctx, tx, ownerID, id, &source)
+	})
+	return
+}
+
+func (s Store) loadCopySource(ctx context.Context, tx pgx.Tx, ownerID, id int64, source *domain.Plan) error {
+	var status string
+	err := tx.QueryRow(ctx, `
+			SELECT id, status, name, version FROM workouts.workouts
+			WHERE owner_id=$1 AND id=$2 AND status IN ('planned','completed')`,
+		ownerID, id).Scan(&source.ID, &status, &source.Name, &source.Version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status == "planned" {
+		return s.loadGoals(ctx, tx, ownerID, source)
+	}
+	// The summary omits unfinished exercises and sets.
+	blocks, err := s.loadBlocks(ctx, tx, ownerID, id)
+	if err != nil {
+		return err
+	}
+	source.Exercises = domain.PlanStructure(blocks)
+	return nil
 }
 
 func (s Store) readPlan(ctx context.Context, ownerID int64, predicate string, key any) (plan domain.Plan, found bool, err error) {

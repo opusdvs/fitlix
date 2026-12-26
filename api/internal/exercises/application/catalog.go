@@ -10,7 +10,8 @@ type Store interface {
 	List(ctx context.Context, ownerID int64) ([]domain.Exercise, error)
 	// Insert returns the matching visible exercise and created=false on a duplicate.
 	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
-	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) error
+	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error)
+	SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error
 	Archive(ctx context.Context, ownerID, id int64) error
 }
 
@@ -33,10 +34,11 @@ func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Dra
 	if err != nil {
 		return domain.Exercise{}, err
 	}
-	if err := c.Store.Update(ctx, ownerID, id, draft); err != nil {
-		return domain.Exercise{}, err
-	}
-	return domain.Exercise{ID: id, Name: draft.Name, Type: draft.Type, MuscleGroup: draft.MuscleGroup, IsPersonal: true}, nil
+	return c.Store.Update(ctx, ownerID, id, draft)
+}
+
+func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error {
+	return c.Store.SetFavorite(ctx, ownerID, id, favorite)
 }
 
 func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {

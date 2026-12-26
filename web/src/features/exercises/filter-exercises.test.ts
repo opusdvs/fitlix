@@ -51,3 +51,20 @@ it("combines personal ownership with name and muscle group", () => {
   expect(filterExercises(items, "жим", filter)).toEqual([items[1], items[4]]);
   expect(filterExercises(items, "лежа жим", filter)).toEqual([items[1]]);
 });
+
+it("combines favorites with ownership, search, type and muscle group", () => {
+  const starred = [items[0], items[1], items[2], items[3]].map((item) => ({
+    ...item,
+    isFavorite: true,
+  }));
+  const catalog = [...starred, items[4]];
+  expect(filterExercises(catalog, "", { type: "all", favoritesOnly: true })).toEqual(starred);
+  expect(
+    filterExercises(catalog, "жим", {
+      type: "strength",
+      muscleGroup: "chest",
+      personalOnly: true,
+      favoritesOnly: true,
+    }),
+  ).toEqual([starred[1]]);
+});

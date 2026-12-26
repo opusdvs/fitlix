@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
+import ru.fitlix.app.calendar.CopyChoice
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
 import java.time.LocalDate
@@ -37,7 +38,12 @@ internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 FitlixButton("Повторить тренировку", {
                     diary.askRepeat(summary.id, summary.version, summary.name, summary.date)
                 }, Modifier.fillMaxWidth(), enabled = enabled)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(8.dp))
+                FitlixButton("Копировать на дату", {
+                    diary.chooseCopy(CopyChoice(summary.id, summary.version, summary.name,
+                        LocalDate.parse(summary.date), planned = false))
+                }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     FitlixButton("Изменить", progress::edit, Modifier.weight(4f / 3), ButtonVariant.Quiet, enabled)
                     TextButton(progress::askDelete, Modifier.weight(1f), enabled = enabled) {
@@ -70,6 +76,7 @@ internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     Text(summary.date.displayDate("d MMMM yyyy"), Modifier.weight(1f), color = C.secondary, style = T.label)
                     FitlixBadge("Завершена", tone = BadgeTone.Success)
                 }
+                WorkoutDuration(summary)
                 summary.exercises.forEach { block ->
                     DiaryCard(gap = 8.dp) {
                         ResultTitle(block.name, resultKind(block.cardio != null, block.isBodyweight),

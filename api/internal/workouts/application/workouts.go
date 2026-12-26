@@ -13,16 +13,17 @@ type Store interface {
 	Repeat(ctx context.Context, ownerID, id int64, version int32, start domain.WorkoutStart) (domain.ActiveWorkout, bool, error)
 	UpdatePlan(ctx context.Context, ownerID int64, previous domain.Plan, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
 	DeletePlan(ctx context.Context, ownerID, id int64, version int32) (bool, error)
-	InsertPlan(ctx context.Context, ownerID int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
+	InsertPlan(ctx context.Context, ownerID, copyFrom int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
 	PlanByRequest(ctx context.Context, ownerID int64, requestID string) (domain.Plan, bool, error)
 	Plan(ctx context.Context, ownerID, id int64) (domain.Plan, error)
+	PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error)
 	Overview(ctx context.Context, ownerID int64, date time.Time) (domain.Overview, error)
 	CalendarDays(ctx context.Context, ownerID int64, from, until time.Time) ([]domain.CalendarDay, error)
 	UpdateSummary(ctx context.Context, ownerID, id int64, details domain.Details, results []domain.ExerciseResult) (domain.Summary, error)
 	Summary(ctx context.Context, ownerID, id int64) (domain.Summary, error)
 	DeleteSummary(ctx context.Context, ownerID, id int64, version int32) (bool, error)
 	// Complete returns the active snapshot on a version conflict.
-	Complete(ctx context.Context, ownerID, id int64, version int32) (domain.Completion, *domain.ActiveWorkout, error)
+	Complete(ctx context.Context, ownerID, id int64, version int32, finishedAt time.Time) (domain.Completion, *domain.ActiveWorkout, error)
 	// Cancel deletes only the matching active version, returning the current workout on conflict.
 	Cancel(ctx context.Context, ownerID, id int64, version int32) (domain.ActiveWorkout, error)
 	// Active reports whether the owner has a workout in progress.
@@ -122,7 +123,7 @@ func (w Workouts) Complete(ctx context.Context, ownerID, id int64, version int32
 	if version < 1 {
 		return domain.Completion{}, nil, domain.ErrInvalidDetails
 	}
-	return w.Store.Complete(ctx, ownerID, id, version)
+	return w.Store.Complete(ctx, ownerID, id, version, time.Now())
 }
 
 func (w Workouts) Cancel(ctx context.Context, ownerID, id int64, version int32) (domain.ActiveWorkout, error) {
@@ -155,7 +156,15 @@ func (w Workouts) Plan(ctx context.Context, ownerID, id int64) (domain.Plan, err
 	return w.Store.Plan(ctx, ownerID, id)
 }
 
-func (w Workouts) CreatePlan(ctx context.Context, ownerID int64, requestID string, offsetMinutes int, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
+func (w Workouts) PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error) {
+	source, err := w.Store.PlanCopy(ctx, ownerID, id)
+	if err != nil {
+		return domain.Plan{}, err
+	}
+	return source, source.ValidateExerciseTypes()
+}
+
+func (w Workouts) CreatePlan(ctx context.Context, ownerID, copyFrom int64, requestID string, offsetMinutes int, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
 	allowed, err := details.CanCreatePlan(time.Now(), offsetMinutes, requestID)
 	if err != nil {
 		return domain.Plan{}, false, err
@@ -165,7 +174,7 @@ func (w Workouts) CreatePlan(ctx context.Context, ownerID int64, requestID strin
 	}
 	details.Version = 1
 	if allowed {
-		plan, created, err := w.Store.InsertPlan(ctx, ownerID, requestID, details, blocks)
+		plan, created, err := w.Store.InsertPlan(ctx, ownerID, copyFrom, requestID, details, blocks)
 		if err != nil || created {
 			return plan, created, err
 		}

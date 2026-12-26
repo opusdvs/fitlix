@@ -36,6 +36,12 @@ func getPlanRequest(token, id string) *http.Request {
 	return req
 }
 
+func planCopyRequest(token, id string) *http.Request {
+	req := getPlanRequest(token, id)
+	req.URL.Path += "-copy"
+	return req
+}
+
 func TestCreatePlanContract(t *testing.T) {
 	router := contractRouter(t)
 	digest := sha256.Sum256([]byte("valid"))
@@ -91,6 +97,7 @@ func TestCreatePlanContract(t *testing.T) {
 		request(invalid, 400)
 	}
 	for _, extra := range []string{
+		`"copyFrom":null`, `"copyFrom":1`, `"copyFrom":"0"`, `"copyFrom":"01"`, `"copyFrom":"9223372036854775808"`,
 		`"ownerId":2`, `"exercises":null`, `"name":null`, `"notes":null`, `"name":"a\nb"`, `"notes":"\u0000"`,
 		`"name":"` + strings.Repeat("ё", 101) + `"`, `"notes":"` + strings.Repeat("💪", 2001) + `"`,
 	} {
@@ -153,6 +160,19 @@ func TestPlanGoalsContract(t *testing.T) {
 	}
 	body := planWith(withSets(blockB, setGoal, emptyGoal), withCardio(cardioBlock, cardioGoal), withSets(blockA))
 	saved := request(body, 201)
+	copy := checkContract(t, router, handler, planCopyRequest("valid", "42"), 200).Body.String()
+	var source, draft struct {
+		Name      string
+		Version   int
+		Exercises json.RawMessage
+	}
+	if json.Unmarshal([]byte(saved), &source) != nil || json.Unmarshal([]byte(copy), &draft) != nil ||
+		source.Name != draft.Name || draft.Version != 1 || string(source.Exercises) != string(draft.Exercises) {
+		t.Fatal("plan copy lost exercises or goals", copy)
+	}
+	checkContract(t, router, handler, planCopyRequest("expired", "42"), 401)
+	checkContract(t, router, handler, planCopyRequest("valid", "01"), 400)
+	checkContract(t, router, handler, planCopyRequest("valid", "123"), 404)
 	if strings.Count(saved, `"isPersonal":false`) != 3 {
 		t.Fatal("expected shared exercises in plan", saved)
 	}
@@ -176,7 +196,7 @@ func TestPlanGoalsContract(t *testing.T) {
 	}
 }
 
-func (s *workoutStore) InsertPlan(_ context.Context, _ int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
+func (s *workoutStore) InsertPlan(_ context.Context, _, _ int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
 	if s.requestID == requestID || s.err != nil {
 		return domain.Plan{}, false, s.err
 	}
@@ -199,6 +219,10 @@ func (s *workoutStore) Plan(_ context.Context, _ int64, id int64) (domain.Plan, 
 		return domain.Plan{}, domain.ErrNotFound
 	}
 	return s.plan, s.err
+}
+
+func (s *workoutStore) PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error) {
+	return s.Plan(ctx, ownerID, id)
 }
 
 func updatePlanRequest(token, csrf, id, body string) *http.Request {

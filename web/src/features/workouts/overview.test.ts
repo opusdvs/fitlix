@@ -34,6 +34,7 @@ const active = {
   name: "Грудь и кардио",
   version: 3,
   date: "2024-02-28",
+  startedAt: "2024-02-28T15:00:00Z",
   exercises: [strength, cardio],
 };
 const completed = { id, version: 4, name: "", date: "2020-02-29", exercises: [run] };
@@ -78,6 +79,7 @@ it.each([
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 it.each([
@@ -133,6 +135,7 @@ it("uses a newer save only for the same active workout", () => {
       name: "Вечер",
       version: 4,
       date,
+      startedAt: saved.startedAt,
       exercises: [{ ...cardio, position: 1, cardioCompleted: true }],
     },
   });
@@ -143,6 +146,36 @@ it("uses a newer save only for the same active workout", () => {
   ])
     expect(homeState(data, other)).toEqual({ kind: "active", record: active });
   expect(homeState(empty, saved)).toEqual({ kind: "first" });
+});
+
+it("uses the draft date during a slow save, including dates after the start day", () => {
+  vi.useFakeTimers({ now: new Date("2024-02-29T22:30:00Z") });
+  const record = { ...active, startedAt: "2024-02-28T15:00:00+03:00" };
+  const data = { ...empty, hasActiveWorkout: true, activeWorkout: record };
+  for (const date of ["2024-02-15", "2024-02-29", "2024-03-01"]) {
+    expect(homeState(data, undefined, { id: active.id, date })).toEqual({
+      kind: "active",
+      record: { ...record, date },
+    });
+  }
+  const draft = { id: active.id, date: "2024-02-15" };
+  for (const other of [
+    { ...draft, id: "10" },
+    { ...draft, date: "" },
+    { ...draft, date: "2024-03-02" },
+  ]) {
+    expect(homeState(data, undefined, other)).toEqual({ kind: "active", record });
+  }
+});
+
+it("restores the original start day as soon as the draft date is changed back", () => {
+  vi.useFakeTimers({ now: new Date("2024-03-01T22:30:00Z") });
+  const data = {
+    ...empty,
+    hasActiveWorkout: true,
+    activeWorkout: { ...active, date: "2024-02-15" },
+  };
+  expect(homeState(data, undefined, active)).toEqual({ kind: "active", record: active });
 });
 
 it("loads a fresh overview for the local day and preserves large identifiers", async () => {

@@ -3,6 +3,7 @@ package ru.fitlix.app.identity
 import android.os.SystemClock
 import ru.fitlix.app.home.Diary
 import ru.fitlix.app.workouts.DiaryService
+import ru.fitlix.app.workouts.RestTimer
 import ru.fitlix.app.workouts.WorkoutDraftStore
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.lifecycle.ViewModel
@@ -37,6 +38,7 @@ internal class AccountViewModel(
     private val account: Account,
     private val service: ((String) -> DiaryService)? = null,
     private val drafts: ((String) -> WorkoutDraftStore)? = null,
+    private val restTimer: (String) -> RestTimer = { RestTimer() },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) : ViewModel() {
     val diary get() = current.diary
@@ -48,7 +50,9 @@ internal class AccountViewModel(
             if (value.profile?.userId != mutable.value.profile?.userId) {
                 diary?.close()
                 val next = value.profile?.let { profile ->
-                    service?.invoke(profile.userId)?.let { Diary(it, viewModelScope, drafts?.invoke(profile.userId), ::sessionError) }
+                    service?.invoke(profile.userId)?.let {
+                        Diary(it, viewModelScope, drafts?.invoke(profile.userId), restTimer(profile.userId), ::sessionError)
+                    }
                 }
                 mutable.value = value.copy(diary = next)
             } else mutable.value = value

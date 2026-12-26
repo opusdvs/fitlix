@@ -22,8 +22,12 @@
   letter-spacing: var(--tracking-small);
 }
 
+.sets[data-active="true"] {
+  container-type: inline-size;
+}
+
 .sets[data-active="true"] :is(.heading, .row) {
-  grid-template-columns: 24px minmax(60px, 1fr) repeat(2, minmax(0, 1fr)) repeat(2, 44px);
+  grid-template-columns: 18px repeat(2, minmax(0, 1fr)) minmax(44px, 0.8fr) repeat(3, 44px);
   column-gap: var(--space-4);
 }
 
@@ -43,11 +47,28 @@
   letter-spacing: var(--tracking-small);
 }
 
+.hint .previous {
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-4) 0;
+  border-radius: var(--radius-field);
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .sets .remove,
+.sets .copy,
 .sets .add {
   min-height: 44px;
   font: var(--font-label);
   letter-spacing: var(--tracking-label);
+}
+
+.sets .copy {
+  padding: 0;
+  border-radius: var(--radius-field);
 }
 
 .sets .remove:enabled {
@@ -73,14 +94,37 @@
     font: var(--font-caption);
     letter-spacing: var(--tracking-caption);
   }
+}
 
+@container (width < 326px) {
   .sets[data-active="true"] :is(.heading, .row) {
-    grid-template-columns: 16px minmax(50px, 1fr) repeat(2, minmax(0, 1fr)) repeat(2, 44px);
+    grid-template-columns: 16px repeat(3, minmax(0, 1fr)) 44px;
+  }
+
+  .copy {
+    grid-column: 2 / 5;
   }
 }
 
-@media (min-width: 480px) {
+@container (width < 326px) or (width >= 500px) {
+  .copyHeading {
+    display: none;
+  }
+}
+
+@container (326px <= width < 500px) {
+  .row input[data-number] {
+    padding-inline: var(--space-2);
+  }
+
+  .copy span {
+    display: none;
+  }
+}
+
+@container (width >= 500px) {
   .sets[data-active="true"] :is(.heading, .row) {
+    grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 44px 128px 44px;
     column-gap: var(--space-8);
   }
 }
@@ -96,17 +140,17 @@
   gap: var(--space-4);
 }
 
-.hint > span {
+.sets[data-combined="true"] .hint > span {
   display: grid;
-  justify-content: center;
+  align-items: center;
 }
 
-.hint > span > :last-child {
+.hint > span > span:last-child {
   color: var(--color-text-primary);
 }
 
 @container (min-width: 100px) {
-  .hint > span {
+  .sets[data-combined="true"] .hint > span {
     grid-template-columns: 2.75rem minmax(0, 1fr);
     column-gap: var(--space-4);
     text-align: left;

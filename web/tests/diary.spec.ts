@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { testAccount, testOptions } from "./auth";
+import { collapseAndResumeBackdatedWorkout } from "./completion";
 import { addExercise } from "./picker";
 import { planTests } from "./plans";
 import { createPlan, planStartTests } from "./plan-start";
@@ -770,6 +771,116 @@ test.describe("today's plan on the diary", () => {
 });
 
 test.describe("workout planning", planTests);
+
+async function saveCopy(page: Page, sourceId: string) {
+  const saving = page.waitForResponse("**/api/v1/workouts/plans");
+  await page.getByRole("button", { name: "Сохранить план" }).click();
+  const response = await saving;
+  expect(response.request().postDataJSON().copyFrom).toBe(sourceId);
+  expect(response.status()).toBe(201);
+  const plan = await response.json();
+  expect(plan.id).not.toBe(sourceId);
+  return plan;
+}
+
+async function checkCopyAndCleanUp(page: Page, path: string, original: unknown, copyId: string) {
+  expect(await (await page.request.get(path)).json()).toEqual(original);
+  expect((await page.request.get("/api/v1/workouts/active")).status()).toBe(204);
+  await deleteCompletedWorkouts(page, [path, `/api/v1/workouts/${copyId}/plan`]);
+}
+
+test("copy a saved plan to today with its ordered goals and a separate identity", async ({
+  page,
+}) => {
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  const { path } = await createPlan(page, today, "Ноги и кардио");
+  const original = await (await page.request.get(path)).json();
+  await page.goto("/app/calendar");
+  const entry = page.getByRole("listitem").filter({ hasText: "Ноги и кардио" });
+  const copy = entry.getByRole("button", { name: "Копировать на дату" });
+  await expect(copy).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await copy.click();
+  const dialog = page.getByRole("dialog", { name: "Дата копии" });
+  await expect(dialog.getByRole("button", { name: "Предыдущий месяц" })).toBeDisabled();
+  const wrappedDays = await dialog.locator("button[aria-pressed]").evaluateAll((days) =>
+    days
+      .filter((day) => {
+        const range = document.createRange();
+        range.selectNodeContents(day);
+        return range.getClientRects().length > 1;
+      })
+      .map((day) => day.textContent),
+  );
+  expect(wrappedDays).toEqual([]);
+  await dialog.getByRole("link", { name: "Редактировать копию" }).click();
+  await expect(page.getByLabel(/^Повторения, подход 2/)).toHaveValue("10");
+  await expect(page.getByLabel(/^Дистанция, км/)).toHaveValue("3");
+  const plan = await saveCopy(page, original.id);
+  expect(plan).toMatchObject({
+    name: "Ноги и кардио",
+    date: today,
+    status: "planned",
+    exercises: [
+      {
+        exerciseId: "18",
+        sets: [
+          { weightGrams: 60000, reps: 12 },
+          { weightGrams: 70000, reps: 10 },
+          { weightGrams: 80000, reps: 8 },
+        ],
+      },
+      { exerciseId: "33", cardio: { durationMinutes: 20, distanceMeters: 3000 } },
+    ],
+  });
+  await expect(entry).toHaveCount(2);
+  await checkCopyAndCleanUp(page, path, original, plan.id);
+});
+
+test("copy a completed workout to a future day without changing its results or starting it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const record = await completedWorkout(page, "2024-12-16", "Утро в зале", "Заметка о результате");
+  const path = record.replace("/app/", "/api/v1/") + "/summary";
+  const source = await (await page.request.get(path)).json();
+  await page.goto(record);
+  const copy = page.getByRole("button", { name: "Копировать на дату" });
+  await expect(copy).toBeVisible();
+  await copy.click();
+  const dialog = page.getByRole("dialog", { name: "Дата копии" });
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await expect(page).toHaveURL(record);
+  await copy.click();
+  await dialog.getByRole("button", { name: "Следующий месяц" }).click();
+  await dialog.getByRole("button", { name: /, 15 .*будущая дата/ }).click();
+  const date = await page.evaluate(() => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 15)).toISOString().slice(0, 10);
+  });
+  await dialog.getByRole("link", { name: "Редактировать копию" }).click();
+  await expect(page.getByRole("heading", { name: "Утро в зале" })).toBeVisible();
+  const reps = page.getByLabel(/^Повторения, подход 1/);
+  await expect(reps).toHaveValue("");
+  await expect(page.getByLabel(/^Вес, кг, подход 1/)).toHaveValue("");
+  await expect(page.getByLabel(/^Время, мин/)).toHaveValue("");
+  await reps.fill("8");
+  const plan = await saveCopy(page, source.id);
+  expect(plan).toMatchObject({
+    name: "Утро в зале",
+    notes: "",
+    date,
+    status: "planned",
+    exercises: [
+      { exerciseId: "18", sets: [{ weightGrams: null, reps: 8 }] },
+      { exerciseId: "33", cardio: { durationMinutes: null, distanceMeters: null } },
+    ],
+  });
+  await expect(page).toHaveURL("/app/calendar");
+  await expect(page.getByRole("button", { name: /Утро в зале.*Запланировано/ })).toBeVisible();
+  await checkCopyAndCleanUp(page, path, source, plan.id);
+});
+
 test.describe("calendar plan starts", planStartTests);
 
 test("calendar keeps the selected past date through retry, reload and completion", async ({
@@ -803,6 +914,10 @@ test("calendar keeps the selected past date through retry, reload and completion
   expect(dates).toEqual(["2024-02-29", "2024-02-29"]);
   await page.reload();
   await expect(date).toHaveValue("2024-02-29");
+  await expect(main.getByText("Запись задним числом")).toBeVisible();
+  await expect(main.getByRole("group", { name: "Время с начала тренировки" })).toHaveCount(0);
+  await expect(main.locator("header time")).toHaveCount(0);
+  await collapseAndResumeBackdatedWorkout(page, "2024-02-29");
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await addExercise(page, "Бег");
   await page.getByLabel(/Время, мин, «Бег»/).fill("20");
@@ -810,24 +925,39 @@ test("calendar keeps the selected past date through retry, reload and completion
   await page.getByRole("button", { name: "Завершить тренировку", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("29 февраля 2024");
+  await expect(dialog).toContainText("Не указана");
+  await expect(dialog).toContainText("Время заполнения дневника не учитывается.");
   await dialog.getByRole("button", { name: "Завершить тренировку" }).click();
   await expect(page.getByRole("heading", { name: "Итоги тренировки" })).toBeVisible();
   await expect(page.locator("time")).toHaveAttribute("datetime", "2024-02-29");
+  async function expectOnlyRunDuration() {
+    await expect(main.getByText("Не указана", { exact: true })).toBeVisible();
+    await expect(main).not.toContainText("включая отдых");
+    await expect(main).toContainText("20 минут");
+  }
+  await expectOnlyRunDuration();
   await page.getByRole("link", { name: "Открыть календарь" }).click();
   await previous.click();
   await expect(selected).toHaveAccessibleName(/завершено 1 занятие/);
   await selected.click();
   await expect(main.getByRole("link", { name: /20 мин/ })).toBeVisible();
   await expect(main.getByRole("button", { name: /Добавить за/ })).toHaveCount(0);
+  await main.getByRole("link", { name: /20 мин/ }).click();
+  await expectOnlyRunDuration();
 });
+
+type PreviousResults = {
+  exerciseId?: string;
+  weightGrams?: number | null;
+  distanceMeters?: number | null;
+};
 
 async function completedWorkout(
   page: Page,
   date: string,
   name: string,
   notes: string,
-  exerciseId = "18",
-  weightGrams = 62750,
+  { exerciseId = "18", weightGrams = 62750, distanceMeters = 3000 }: PreviousResults = {},
 ) {
   const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
   const headers = { Origin: new URL(testOptions.baseURL!).origin, "X-CSRF-Token": csrfToken };
@@ -856,7 +986,7 @@ async function completedWorkout(
         {
           id: randomUUID(),
           exerciseId: "33",
-          cardio: { durationMinutes: 20, distanceMeters: 3000, completed: true },
+          cardio: { durationMinutes: 20, distanceMeters, completed: true },
         },
       ],
     },
@@ -952,8 +1082,11 @@ for (const width of [320, 390, 1440]) {
     await back.click();
     await expect(search).toHaveValue(name);
 
-    const older = await completedWorkout(page, "2024-12-15", "Зал", "", id);
-    const newer = await completedWorkout(page, "2024-12-18", "Утро", "", id, 65000);
+    const older = await completedWorkout(page, "2024-12-15", "Зал", "", { exerciseId: id });
+    const newer = await completedWorkout(page, "2024-12-18", "Утро", "", {
+      exerciseId: id,
+      weightGrams: 65000,
+    });
     const summaries = new Set<string>();
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
@@ -1088,7 +1221,7 @@ test.describe("completed workouts alongside a plan", () => {
         data: { version: 1, utcOffsetMinutes: 840 },
       });
       expect(start.status()).toBe(201);
-      const { id, version } = await start.json();
+      const { id } = await start.json();
       await page.goto("/app/workouts/new");
       const list = page.getByRole("list", { name: "Упражнения" });
       await expect(list.getByLabel(/^Вес, кг, подход 1/)).toHaveAccessibleDescription(
@@ -1102,7 +1235,37 @@ test.describe("completed workouts alongside a plan", () => {
       );
       for (const field of await list.getByRole("textbox").all())
         await expect(field).toHaveValue("");
+      const previous = list.getByRole("button", { name: /Подставить 62,75 × 12/ });
+      await expect(list.getByRole("button", { name: /Подставить .*подход/ })).toHaveCount(1);
+      await expect(previous).toBeEnabled();
+      await previous.press("Enter");
+      const weight = list.getByLabel(/^Вес, кг, подход 1/);
+      await expect(weight).toHaveValue("62,75");
+      expect(await weight.evaluate((input) => input.scrollWidth <= input.clientWidth)).toBe(true);
+      const reps = list.getByLabel(/^Повторения, подход 1/);
+      await expect(reps).toHaveValue("12");
+      await expect(list.getByLabel(/^Повторения, подход 2/)).toHaveValue("");
+      await expect(list.getByRole("checkbox", { checked: true })).toHaveCount(0);
+      await reps.fill("8");
+      await reps.blur();
+      await list.getByRole("button", { name: /Подставить .*20 мин · 3 км/ }).click();
+      await expect(list.getByLabel(/^Время, мин/)).toHaveValue("20");
+      const distance = list.getByLabel(/^Дистанция, км/);
+      await expect(distance).toHaveValue("3");
+      await expect(page.getByRole("button", { name: "Отметить бег выполненным" })).toBeVisible();
+      await distance.fill("3,2");
+      await distance.blur();
+      await expect(page.getByText("Изменения сохранены")).toBeVisible();
+      await page.reload();
+      await expect(weight).toHaveValue("62,75");
+      await expect(reps).toHaveValue("8");
+      await expect(list.getByLabel(/^Время, мин/)).toHaveValue("20");
+      await expect(distance).toHaveValue("3,2");
+      await expect(list.getByRole("button", { name: /Снять отметку выполнения/ })).toHaveCount(0);
+      await expect(previous).toBeVisible();
+      await expect(list.getByRole("checkbox", { checked: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const { version } = await (await page.request.get(activeWorkout)).json();
       const cancel = await page.request.put(`/api/v1/workouts/${id}/cancellation`, {
         headers,
         data: { version },
@@ -1205,9 +1368,50 @@ async function expectNoActiveWorkout(page: Page) {
   expect((await page.request.get(activeWorkout)).status()).toBe(204);
 }
 
-async function startRepeat(page: Page, width: number) {
+test("previous results share the normal autosave delay", async ({ page }) => {
+  await page.clock.install();
+  const { source } = await startRepeat(page, 390);
+  const requests = observeWorkoutRequests(page);
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.getByRole("button", { name: /Подставить 62,75 × 12/ }).click();
+  await page.clock.fastForward(350);
+  await page.getByRole("button", { name: /Подставить .*20 мин/ }).click();
+  await page.clock.fastForward(699);
+  await expect(page.getByText("Не сохранено", { exact: true })).toBeVisible();
+  expect(requests).toEqual([]);
+  await page.clock.fastForward(1);
+  await expect(page.getByText("Изменения сохранены")).toBeVisible();
+  expect(requests).toEqual([expect.stringMatching(/^PUT .*\/exercises$/)]);
+  await page.clock.resume();
+  await cancelRepeat(page, 390);
+  await deleteCompletedWorkouts(page, [source]);
+});
+
+test("previous results without weight or distance clear only those optional fields", async ({
+  page,
+}) => {
+  const { source } = await startRepeat(page, 320, { weightGrams: null, distanceMeters: null });
+  const list = page.getByRole("list", { name: "Упражнения" });
+  const weight = list.getByLabel(/^Вес, кг, подход 1/);
+  const distance = list.getByLabel(/^Дистанция, км/);
+  await weight.fill("70");
+  await distance.fill("4");
+  await list.getByRole("button", { name: /Подставить — × 12/ }).click();
+  await expect(weight).toHaveValue("");
+  await expect(list.getByLabel(/^Повторения, подход 1/)).toHaveValue("12");
+  await expect(distance).toHaveValue("4");
+  await list.getByRole("button", { name: /Подставить .*20 мин/ }).click();
+  await expect(list.getByLabel(/^Время, мин/)).toHaveValue("20");
+  await expect(distance).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Отметить бег выполненным" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await cancelRepeat(page, 320);
+  await deleteCompletedWorkouts(page, [source]);
+});
+
+async function startRepeat(page: Page, width: number, results?: PreviousResults) {
   await page.setViewportSize({ width, height: 844 });
-  const record = await completedWorkout(page, "2024-12-15", "Грудь и кардио", "");
+  const record = await completedWorkout(page, "2024-12-15", "Грудь и кардио", "", results);
   const source = record.replace("/app/", "/api/v1/") + "/summary";
   const original = await (await page.request.get(source)).json();
   await page.goto(record);
@@ -2817,10 +3021,13 @@ for (const width of [320, 1440]) {
     await search.fill("жим");
     await expect(rows.locator("strong")).toHaveText(["Жим ногами"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await rows.getByRole("button").click();
+    const technique = rows.getByRole("button", {
+      name: "Показать технику упражнения «Жим ногами»",
+    });
+    await technique.click();
     await expect(page.getByRole("dialog", { name: "Жим ногами" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(rows.getByRole("button")).toBeFocused();
+    await expect(technique).toBeFocused();
     await expect(search).toHaveValue("жим");
     await expect(group).toHaveValue("legs");
 

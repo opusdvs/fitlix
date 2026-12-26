@@ -7,6 +7,27 @@ import (
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
+func TestWorkoutDuration(t *testing.T) {
+	start := time.Date(2026, 12, 18, 18, 0, 0, 0, time.FixedZone("", 3*3600))
+	w := domain.ActiveWorkout{StartedAt: start, Details: domain.Details{Date: "2026-12-18"}}
+	for _, tc := range []struct {
+		finish time.Time
+		want   int64
+	}{
+		{time.Date(2026, 12, 18, 15, 45, 0, 0, time.UTC), 2700},
+		{start.Add(7*time.Hour + 999*time.Millisecond), 25200},
+		{start.Add(-time.Second), 0},
+	} {
+		if got := w.DurationSeconds(tc.finish); got == nil || *got != tc.want {
+			t.Errorf("finish %s: got %v, want %d seconds", tc.finish, got, tc.want)
+		}
+	}
+	w.Date = "2026-12-17"
+	if w.DurationSeconds(start.Add(45*time.Minute)) != nil {
+		t.Fatal("time spent entering a past workout is not its duration")
+	}
+}
+
 func TestLocalStart(t *testing.T) {
 	for _, tc := range []struct {
 		utc    string

@@ -14,6 +14,66 @@ class RecorderTest {
     private val bench = Exercise("1", "Жим", "strength", false, "chest")
     private val run = Exercise("2", "Бег", "cardio", false)
 
+    @Test fun onlyANewStrengthMarkStartsTheChosenRest() = runTest {
+        val workout = first.copy(exercises = listOf(
+            Block("a", bench, listOf(Lift("set", null, 10), Lift("empty", null, null))),
+            Block("b", run, emptyList(), Cardio(5, null)),
+        ))
+        val recorder = Recorder(workout, this, { data, _ -> data.copy(version = data.version + 1) }, {})
+        recorder.mark("a", "set", true, 1000)
+        assertNull(recorder.rest.timer.value)
+        recorder.rest.configure(RestSettings(seconds = 90, enabled = true))
+        recorder.mark("a", "set", false, 2000)
+        recorder.mark("a", "empty", true, 2000)
+        recorder.mark("b", "b", true, 2000)
+        assertNull(recorder.rest.timer.value)
+        recorder.mark("a", "set", true, 3000)
+        recorder.mark("a", "set", true, 5000)
+        advanceUntilIdle()
+        val timer = checkNotNull(recorder.rest.timer.value)
+        assertEquals(90, timer.remainingSeconds(3000))
+        assertEquals(88, timer.remainingSeconds(5100))
+        assertEquals(0, timer.remainingSeconds(93000))
+        recorder.mark("a", "set", false, 6000)
+        assertNull(recorder.rest.timer.value)
+    }
+
+    @Test fun onlyTheCurrentDeadlineCanSignalOnceAndSkippingNeverSignals() {
+        val rest = RestTimer(RestSettings(enabled = true))
+        rest.marked("workout", "a", "set", true, 0)
+        val original = checkNotNull(rest.timer.value)
+        rest.togglePause(18_000)
+        rest.extend(30_000)
+        assertFalse(rest.finish(checkNotNull(rest.timer.value), 95_000))
+        rest.togglePause(100_000)
+        val resumed = checkNotNull(rest.timer.value)
+        assertFalse(rest.finish(original, 110_000))
+        assertFalse(rest.finish(resumed, 171_999))
+        assertTrue(rest.finish(resumed, 172_000))
+        val finished = checkNotNull(rest.timer.value)
+        assertTrue(finished.finished)
+        assertFalse(rest.finish(resumed, 175_000))
+        assertFalse(rest.finish(finished, 180_000))
+        rest.marked("workout", "a", "next", true, 190_000)
+        val next = checkNotNull(rest.timer.value)
+        assertFalse(next.finished)
+        rest.stop()
+        assertFalse(rest.finish(next, 260_000))
+        assertNull(rest.timer.value)
+    }
+
+    @Test fun extendedRestStaysPausedAndDisablingAutostartStopsIt() {
+        val rest = RestTimer(RestSettings(enabled = true))
+        rest.marked("workout", "a", "set", true, 0)
+        rest.togglePause(18_000)
+        rest.extend(30_000)
+        assertEquals(72, rest.timer.value?.remainingSeconds(50_000))
+        rest.togglePause(50_000)
+        assertEquals(1, rest.timer.value?.remainingSeconds(121_999))
+        rest.configure(RestSettings())
+        assertNull(rest.timer.value)
+    }
+
     @Test fun diskFailureWarnsWithoutStoppingServerSaves() = runTest {
         val disk = object : WorkoutDraftStore {
             override suspend fun read(): DraftSnapshot? = null
@@ -176,6 +236,40 @@ class RecorderTest {
         advanceUntilIdle()
         assertEquals(listOf(1, 2), sent)
         assertFalse(recorder.pending)
+    }
+
+    @Test fun previousLiftFillsOnlyItsOwnLineAndCanBeEditedBeforeMarking() {
+        val warmup = Line("first", "70", "12", done = true)
+        val block = EditableBlock("bench", bench, listOf(warmup, Line("second"), Line("extra")))
+        val previous = Hint(blockId = block.id, sets = listOf(Lift("second", 80000, 10)))
+        val filled = block.applyPrevious("second", previous)
+        assertEquals(listOf(warmup, Line("second", "80", "10"), Line("extra")), filled.lines)
+        val edited = filled.replace(filled.lines[1].input(false, "8"))
+        assertEquals(Lift("second", 80000, 8), edited.result().sets[1])
+        assertEquals(10, previous.sets.single().reps)
+        assertEquals(block, block.applyPrevious("extra", previous))
+    }
+
+    @Test fun previousCardioFillsTimeAndOnlyTheRecordedDistance() {
+        val block = EditableBlock("run", run, listOf(Line("run", "", "4")))
+        val previous = Hint(blockId = "run", cardio = Cardio(20, 3200))
+        val filled = block.applyPrevious("run", previous)
+        assertEquals(Line("run", "20", "3,2"), filled.lines.single())
+        val edited = filled.replace(filled.lines.single().input(false, "3", cardio = true))
+        assertEquals(Cardio(20, 3000), edited.result().cardio)
+        val timeOnly = previous.copy(cardio = Cardio(15, null))
+        assertEquals(Line("run", "15", ""), edited.applyPrevious("run", timeOnly).lines.single())
+        assertEquals(block, block.applyPrevious("run", previous.copy(blockId = "other")))
+    }
+
+    @Test fun copiedLiftGetsItsOwnIdentityAndKeepsTheNextLiftInPlace() {
+        val source = Line("first", "62,5", "10", done = true)
+        val next = Line("next", "", "8")
+        val block = EditableBlock("bench", bench, listOf(source, next))
+        val result = block.copySet(source.id).result().sets
+        assertEquals(3, result.map { it.id }.distinct().size)
+        assertEquals(listOf(source.lift(), Lift(result[1].id, 62500, 10, false), next.lift()), result)
+        assertEquals(listOf(source, next), block.lines)
     }
 
     @Test fun mixedNumbersAndMarks() {

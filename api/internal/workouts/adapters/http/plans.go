@@ -11,14 +11,20 @@ import (
 
 func (h Handler) CreatePlan(w http.ResponseWriter, r *http.Request, ownerID int64) error {
 	var body map[string]json.RawMessage
-	var requestID string
+	var requestID, rawSource string
 	var offset int
 	var details domain.Details
 	if !httpapi.DecodeJSONLimit(w, r, &body, maxWorkoutBytes) ||
 		!field(body, "requestId", &requestID) || !field(body, "utcOffsetMinutes", &offset) ||
 		!field(body, "date", &details.Date) ||
+		(body["copyFrom"] != nil && (!field(body, "copyFrom", &rawSource) || rawSource == "")) ||
 		(body["name"] != nil && !field(body, "name", &details.Name)) ||
 		(body["notes"] != nil && !field(body, "notes", &details.Notes)) {
+		httpapi.WriteError(w, 400, "invalid_request")
+		return nil
+	}
+	copyFrom, valid := parseID(rawSource)
+	if rawSource != "" && !valid {
 		httpapi.WriteError(w, 400, "invalid_request")
 		return nil
 	}
@@ -27,7 +33,7 @@ func (h Handler) CreatePlan(w http.ResponseWriter, r *http.Request, ownerID int6
 		httpapi.WriteError(w, 400, "invalid_request")
 		return nil
 	}
-	plan, created, err := h.Workouts.CreatePlan(r.Context(), ownerID, requestID, offset, details, blocks)
+	plan, created, err := h.Workouts.CreatePlan(r.Context(), ownerID, copyFrom, requestID, offset, details, blocks)
 	switch {
 	case errors.Is(err, domain.ErrInvalidDetails), errors.Is(err, domain.ErrInvalidOffset), errors.Is(err, domain.ErrInvalidExercises):
 		httpapi.WriteError(w, 400, "invalid_request")
@@ -56,6 +62,31 @@ func (h Handler) Plan(w http.ResponseWriter, r *http.Request, ownerID int64) err
 		return err
 	}
 	return writePlan(w, plan, false)
+}
+
+func (h Handler) PlanCopy(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := pathID(r)
+	if !valid {
+		httpapi.WriteError(w, 400, "invalid_request")
+		return nil
+	}
+	source, err := h.Workouts.PlanCopy(r.Context(), ownerID, id)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		httpapi.WriteError(w, 404, "workout_not_found")
+	case errors.Is(err, domain.ErrInvalidExercises):
+		httpapi.WriteError(w, 409, "workout_exercise_changed")
+	case err != nil:
+		return err
+	default:
+		w.Header().Set("Content-Type", "application/json")
+		return json.NewEncoder(w).Encode(struct {
+			Name      string         `json:"name"`
+			Version   int32          `json:"version"`
+			Exercises []planExercise `json:"exercises"`
+		}{source.Name, source.Version, planExercises(source.Exercises)})
+	}
+	return nil
 }
 
 type planSetGoal struct {
@@ -114,15 +145,19 @@ func goalPayload(block domain.Block) planGoal {
 	return entry
 }
 
-func planPayload(plan domain.Plan) planResponse {
-	exercises := make([]planExercise, len(plan.Exercises))
-	for i, block := range plan.Exercises {
+func planExercises(blocks []domain.PlanExercise) []planExercise {
+	exercises := make([]planExercise, len(blocks))
+	for i, block := range blocks {
 		exercises[i] = planExercise{
 			planGoal: goalPayload(block.Block), Name: block.Exercise.Name,
 			IsPersonal: block.Exercise.IsPersonal, IsBodyweight: block.Exercise.IsBodyweight,
 		}
 	}
-	return planResponse{plan.ID, "planned", plan.Date, plan.Name, plan.Notes, plan.Version, exercises}
+	return exercises
+}
+
+func planPayload(plan domain.Plan) planResponse {
+	return planResponse{plan.ID, "planned", plan.Date, plan.Name, plan.Notes, plan.Version, planExercises(plan.Exercises)}
 }
 
 func (h Handler) UpdatePlan(w http.ResponseWriter, r *http.Request, ownerID int64) error {

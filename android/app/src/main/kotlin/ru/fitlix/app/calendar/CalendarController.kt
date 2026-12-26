@@ -149,6 +149,12 @@ internal class CalendarController(
         ui = ui.copy(form = PlanForm(Draft("", selected.toString(), "", emptyList())), error = null)
     }
 
+    fun openCopy(choice: CopyChoice, source: PlanCopy) {
+        read?.cancel()
+        preferredDay = choice.date.dayOfMonth
+        ui = CalendarState(choice.date, form = source.onDate(choice))
+    }
+
     fun editPlan() {
         val details = ui.details ?: return
         val move = ui.action == PlanAction.Move

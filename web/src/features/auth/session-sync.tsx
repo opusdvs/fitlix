@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { fetchSession } from "./fetch-session";
+import { fetchSession, serverClockOffset } from "./fetch-session";
 import { SessionError } from "./session-error";
 
 const loginChannel = "fitlix.login";
@@ -22,15 +22,19 @@ export function notifyLogin() {
   channel.close();
 }
 
-async function currentSessionKey() {
+async function currentSession() {
   const session = await fetchSession();
   if (!session || session === "unavailable") return session;
   const bytes = new TextEncoder().encode(session.csrfToken);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const key = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  return { key, serverTime: session.serverTime };
 }
 
 type SessionActions = {
+  clockOffset: number;
   sessionKey: string;
   sessionSignal: AbortSignal;
   reload: () => void;
@@ -38,6 +42,10 @@ type SessionActions = {
   checkSession: () => void;
 };
 const SessionContext = createContext<SessionActions | null>(null);
+
+export function useServerClockOffset() {
+  return useContext(SessionContext)?.clockOffset ?? 0;
+}
 
 export function useSession() {
   const session = useContext(SessionContext);
@@ -57,7 +65,8 @@ export function SessionPage({ sessionKey, children }: Props) {
   return matches ? children : null;
 }
 
-export function SessionSync({ sessionKey, children }: Props) {
+export function SessionSync({ sessionKey, serverTime, children }: Props & { serverTime?: number }) {
+  const [clockOffset, setClockOffset] = useState(() => serverClockOffset(serverTime, Date.now()));
   const [session] = useState(() => new AbortController());
   const logout = useRef<BroadcastChannel | null>(null);
   const diary = useRef<HTMLDivElement>(null);
@@ -86,10 +95,10 @@ export function SessionSync({ sessionKey, children }: Props) {
   const checkSession = useCallback(async () => {
     hide();
     const check = revision.current;
-    const key = await currentSessionKey().catch(() => "unavailable");
+    const current = await currentSession().catch(() => "unavailable" as const);
     if (!diary.current || check !== revision.current) return;
-    if (!key) return showLogin();
-    if (key === "unavailable") {
+    if (!current) return showLogin();
+    if (current === "unavailable") {
       // A modal dialog would prevent interaction with the retry button.
       diary.current
         .querySelectorAll<HTMLDialogElement>("dialog[open]")
@@ -97,7 +106,9 @@ export function SessionSync({ sessionKey, children }: Props) {
       setUnavailable(true);
       return;
     }
-    if (key !== sessionKey) return reload();
+    if (current.key !== sessionKey) return reload();
+    if (current.serverTime !== undefined)
+      setClockOffset(serverClockOffset(current.serverTime, Date.now()));
     setUnavailable(false);
     diary.current.hidden = false;
   }, [hide, reload, sessionKey, showLogin]);
@@ -148,7 +159,14 @@ export function SessionSync({ sessionKey, children }: Props) {
 
   return (
     <SessionContext
-      value={{ sessionKey, sessionSignal: session.signal, reload, endSession, checkSession }}
+      value={{
+        clockOffset,
+        sessionKey,
+        sessionSignal: session.signal,
+        reload,
+        endSession,
+        checkSession,
+      }}
     >
       {unavailable && <SessionError onRetry={checkSession} />}
       <div ref={diary}>{children}</div>

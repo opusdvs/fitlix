@@ -7,6 +7,7 @@ import ru.fitlix.app.exercises.Exercise
 internal data class Summary(
     val id: String, val name: String, val date: String, val notes: String,
     val exercises: List<ResultBlock>, val isFirstWorkout: Boolean, val version: Int = 1,
+    val startedAt: String? = null, val durationSeconds: Long? = null,
 )
 
 @Serializable

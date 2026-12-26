@@ -12,7 +12,11 @@ async function AuthenticatedDiary({ children }: { children: ReactNode }) {
   if (!session) redirect("/login");
   if (session === "unavailable") return <SessionUnavailable />;
   return (
-    <SessionSync key={session.sessionKey} sessionKey={session.sessionKey}>
+    <SessionSync
+      key={session.sessionKey}
+      sessionKey={session.sessionKey}
+      serverTime={session.serverTime}
+    >
       <WorkoutProvider
         userId={session.userId}
         csrfToken={session.csrfToken}

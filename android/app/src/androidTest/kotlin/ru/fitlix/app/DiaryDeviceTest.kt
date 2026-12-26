@@ -24,7 +24,7 @@ internal open class TestDiary : DiaryService {
     private var current: Workout? = null
     private var result: Summary? = null
     override suspend fun overview(date: LocalDate) = Overview(today, Week(0, 0, emptyList()), emptyList(),
-        current?.let { Entry(it.id, it.version, it.name, emptyList(), today) }, null)
+        current?.let { Entry(it.id, it.version, it.name, emptyList(), it.date, it.startedAt) }, null)
     override suspend fun active() = current
     override suspend fun start(planId: String?, version: Int?, offset: Int) =
         Workout("1", 1, "Зал", today, "", today+"T12:00:00Z", emptyList()).also { current = it }
@@ -41,18 +41,21 @@ internal open class TestDiary : DiaryService {
         val set = block.sets.single()
         check(set.completed)
         result = Summary("1", "Зал", today, "", listOf(ResultBlock(block.exercise.name, 1,
-            sets = listOf(ResultSet(1, set.weightGrams, checkNotNull(set.reps))))), true)
+            sets = listOf(ResultSet(1, set.weightGrams, checkNotNull(set.reps))))), true,
+            startedAt = workout.startedAt, durationSeconds = 2700)
         current = null
     }
     override suspend fun summary(id: String) = checkNotNull(result)
     override suspend fun cancel(workout: Workout) { current = null }
     override suspend fun month(month: YearMonth) = CalendarMonth(month.toString(), 0, 0, emptyList())
     override suspend fun plan(id: String): WorkoutPlan = error("unexpected")
+    override suspend fun planCopy(id: String): PlanCopy = error("unexpected")
     override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan = error("unexpected")
     override suspend fun deletePlan(id: String, version: Int): Unit = error("unexpected")
     override suspend fun editSummary(summary: Summary, offset: Int): Summary = error("unexpected")
     override suspend fun deleteSummary(id: String, version: Int): Unit = error("unexpected")
     override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory = error("unexpected")
+    override suspend fun setFavorite(id: String, isFavorite: Boolean): Unit = error("unexpected")
     override suspend fun archive(id: String): Unit = error("unexpected")
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
 }
@@ -66,6 +69,66 @@ class DiaryDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    @Test fun restStartsFromBothSetControlsOnlyWhenEnabled() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", null, 10))),
+            )), false)
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val owner = java.util.UUID.randomUUID().toString()
+        val diary = Diary(service, scope, rest = deviceRestTimer(context, owner)) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        val mark = compose.onNodeWithContentDescription("Готов, подход 1")
+        val timer = compose.onNodeWithText("После подхода 1")
+        mark.performClick()
+        timer.assertDoesNotExist()
+        mark.performClick()
+        compose.onNodeWithContentDescription("Таймер отдыха").performClick()
+        compose.onNodeWithText("01:00").assertIsSelected()
+        tap("01:30")
+        tap("Автозапуск после подхода")
+        tap("Сохранить")
+        tap("Отметить подход 1")
+        timer.assertIsDisplayed()
+        assertEquals(RestSettings(90, true), deviceRestTimer(context, owner).settings)
+        assertEquals(RestSettings(), deviceRestTimer(context, "other-$owner").settings)
+        mark.performClick()
+        timer.assertDoesNotExist()
+        mark.performClick()
+        timer.assertIsDisplayed()
+        tap("Пропустить")
+        timer.assertDoesNotExist()
+        mark.assertIsOn()
+    }
+
+    @Test fun endOfRestLeadsToTheNextSetWithoutMarkingIt() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("a", null, 10), Lift("b", 80000, 8))),
+            )), false)
+        }
+        val diary = Diary(service, scope, rest = RestTimer(RestSettings(enabled = true))) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        compose.runOnIdle {
+            diary.recorder!!.mark("block", "a", true, android.os.SystemClock.elapsedRealtime() - 60_000)
+        }
+        val signal = compose.onNodeWithText("Отдых окончен")
+        signal.assertIsDisplayed()
+        compose.onNodeWithText("00:00").assertIsDisplayed()
+        compose.onNodeWithText("80 кг × 8").assertIsDisplayed()
+        tap("К подходу 2")
+        signal.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
+        compose.onNodeWithContentDescription("Готов, подход 2").assertIsOff()
     }
 
     @Test fun systemBackAndReopeningKeepIncompleteWeightAndSetIdentity() {
@@ -101,6 +164,33 @@ class DiaryDeviceTest {
             assertEquals("set", diary.value.recorder!!.state.value.draft.blocks.single().lines.single().id)
             assertEquals(base.version, diary.value.recorder!!.state.value.confirmed.version)
         }
+    }
+
+    @Test fun copyingASetInsertsAnIndependentUnmarkedRowBelowIt() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", 80000, 10, true))),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        val copy = compose.onNodeWithContentDescription("Копировать подход 1 «Приседания»")
+        copy.performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Приседания, Кг, 2").assertTextEquals("80")
+        val reps = compose.onNodeWithContentDescription("Приседания, Повт., 2")
+        reps.assertTextEquals("10").performTextReplacement("8")
+        compose.onNodeWithContentDescription("Приседания, Повт., 1").assertTextEquals("10")
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
+        compose.onNodeWithContentDescription("Готов, подход 2").assertIsOff()
+        compose.onNodeWithText("1 / 2").assertExists()
+
+        copy.performScrollTo().performClick()
+        reps.assertTextEquals("10")
+        compose.onNodeWithContentDescription("Приседания, Повт., 3").assertTextEquals("8")
+        compose.onNodeWithText("1 / 3").assertExists()
     }
 
     @Test fun conflictCanBeDismissedAndResolvedWithoutOverwritingServer() {
@@ -214,8 +304,17 @@ class DiaryDeviceTest {
             assertFalse(state.draft.canFinish)
             assertFalse(state.draft.blocks.any { it.hasInput })
         }
-        compose.onNodeWithContentDescription("Приседания, Кг, 1").performScrollTo().performTextReplacement("62,5")
+        tap("15 декабря · 20 мин · 3,2 км")
+        compose.onNodeWithText("Отметить бег выполненным").assertExists()
+        compose.onNodeWithContentDescription("Бег, Время, мин, 1").assertTextEquals("20")
+        compose.onNodeWithContentDescription("Бег, Дистанция, км, 1").assertTextEquals("3,2")
+        tap("62,5 × 8")
+        compose.onNodeWithContentDescription("Приседания, Кг, 1").assertTextEquals("62,5")
+        compose.onNodeWithContentDescription("Приседания, Повт., 1").assertTextEquals("8")
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOff()
+        compose.onNodeWithContentDescription("Готов, подход 2").assertIsOff()
         compose.onNodeWithContentDescription("Приседания, Повт., 1").performScrollTo().performTextReplacement("10")
+        compose.onNodeWithText("62,5 × 8").assertExists()
         tap("Отметить подход 1")
         tap("Завершить тренировку")
         compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
@@ -280,10 +379,44 @@ class DiaryDeviceTest {
         }
     }
 
+    @Test fun backdatedWorkoutDoesNotShowTimeSpentEnteringResults() {
+        val past = LocalDate.now().minusDays(2).toString()
+        val service = object : TestDiary() {
+            override suspend fun summary(id: String) = super.summary(id).copy(
+                date = past, startedAt = null, durationSeconds = null,
+            )
+        }
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(date = past, exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", 62500, 8, completed = true))),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        val pastLabel = compose.onNodeWithText("Запись задним числом")
+        val clock = compose.onNodeWithText("включая отдых", substring = true)
+        pastLabel.assertExists()
+        clock.assertDoesNotExist()
+        tap("Продолжить тренировку")
+        pastLabel.assertExists()
+        clock.assertDoesNotExist()
+        tap("Завершить тренировку")
+        compose.onNode(hasText("Не указана") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNode(hasText("Время заполнения дневника не учитывается.") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Сохранено").assertExists()
+        compose.onNodeWithText("Не указана").assertExists()
+        clock.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Подход 1, 62,5 кг × 8").assertExists()
+    }
+
     @Test fun startRecordResumeAndFinish() {
         val diary = Diary(TestDiary(), scope) { fail() }
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
         tap("Начать тренировку")
+        val clock = compose.onNodeWithText("С 12:00, включая отдых")
+        clock.assertIsDisplayed()
         compose.onNodeWithText("Отменить тренировку").assertHasClickAction()
         tap("Открыть каталог")
         compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
@@ -293,10 +426,15 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Приседания, Повт., 1").performScrollTo().performTextReplacement("8")
         tap("Отметить подход 1")
         tap("Свернуть")
+        clock.assertExists()
         tap("Продолжить тренировку")
+        clock.assertExists()
         compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
         tap("Завершить тренировку")
+        compose.onNodeWithText("Длительность").assertExists()
         compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("45 мин").assertExists()
+        compose.onNodeWithText("12:00–12:45 · включая отдых").assertExists()
         compose.onNodeWithContentDescription("Подход 1, 62,5 кг × 8").performScrollTo().assertIsDisplayed()
     }
 
@@ -333,6 +471,35 @@ class DiaryDeviceTest {
         action("Название, дата и заметки")
         compose.onNodeWithText("Название тренировки").assertExists()
         compose.onNodeWithContentDescription("Болгарские выпады, + кг, 1").assertTextEquals("3")
+    }
+
+    @Test fun favoritesFilterSharesChangesBetweenCatalogAndPicker() {
+        val service = object : TestDiary() {
+            private var items = listOf(Exercise("1", "Приседания", "strength", false, "legs"),
+                Exercise("2", "Мой бег", "cardio", true))
+            override suspend fun catalog() = items
+            override suspend fun setFavorite(id: String, isFavorite: Boolean) {
+                items = items.map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Упражнения")
+        fun star(name: String) = compose.onNodeWithContentDescription("Избранное: $name")
+        star("Приседания").assertIsOff().performScrollTo().performClick()
+        star("Мой бег").assertIsOff().performScrollTo().performClick()
+        tap("Начать тренировку")
+        tap("Открыть каталог")
+        tap("Избранное")
+        star("Приседания").assertIsOn()
+        star("Мой бег").assertIsOn().performScrollTo().performClick()
+        star("Мой бег").assertDoesNotExist()
+        star("Приседания").performScrollTo().performClick()
+        compose.onNodeWithText("В избранном пока пусто").assertExists()
+        compose.onNodeWithText("Выбрано 0").assertExists()
+        tap("Показать все упражнения")
+        star("Приседания").assertIsOff()
+        star("Мой бег").assertIsOff()
     }
 
     @Test fun catalogFiltersAndPersonalExerciseDialogKeepTheSearch() {

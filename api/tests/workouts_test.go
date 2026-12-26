@@ -37,6 +37,7 @@ func workoutHandler(auth application.Auth, store workoutapp.Store) http.Handler 
 	mux.HandleFunc("POST /api/v1/workouts/{id}/plan/start", identity.RequireSession(handler.StartPlan))
 	mux.HandleFunc("POST /api/v1/workouts/{id}/repeat", identity.RequireSession(handler.Repeat))
 	mux.HandleFunc("GET /api/v1/workouts/{id}/plan", identity.RequireSession(handler.Plan))
+	mux.HandleFunc("GET /api/v1/workouts/{id}/plan-copy", identity.RequireSession(handler.PlanCopy))
 	mux.HandleFunc("PUT /api/v1/workouts/{id}/plan", identity.RequireSession(handler.UpdatePlan))
 	mux.HandleFunc("DELETE /api/v1/workouts/{id}/plan", identity.RequireSession(handler.DeletePlan))
 	mux.HandleFunc("GET /api/v1/workouts/overview", identity.RequireSession(handler.Overview))
@@ -591,7 +592,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		if err := json.Unmarshal(saved.Body.Bytes(), &plan); err != nil {
 			t.Fatal(err)
 		}
-		if err := catalogStore.Update(ctx, athlete, personal.ID, strength); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, personal.ID, strength); err != nil {
 			t.Fatal(err)
 		}
 		converted := checkContract(t, router, handler, planRequest("author", csrf, body), 200)
@@ -600,7 +601,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		}
 		second := strings.Replace(planWith(withSets(block)), "9d29ef50", "9d29ef51", 1)
 		checkContract(t, router, handler, planRequest("author", csrf, second), 201)
-		if err := catalogStore.Update(ctx, athlete, personal.ID, catalog.Draft{Name: "Разминка", Type: catalog.Cardio}); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, personal.ID, catalog.Draft{Name: "Разминка", Type: catalog.Cardio}); err != nil {
 			t.Fatal(err)
 		}
 		if err := catalogStore.Archive(ctx, athlete, personal.ID); err != nil {
@@ -618,17 +619,17 @@ func TestWorkoutsPostgres(t *testing.T) {
 			t.Fatal("lost original cardio or current label", got.Body)
 		}
 	})
-	if err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
 		t.Fatal(err)
 	}
 	withResults := save(`{"version":4,"exercises":[`+withSets(b, fullSet)+","+withSets(a, fullSet, blankSet)+","+c+`]}`, 200)
-	if err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Бег", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseExists) {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Бег", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseExists) {
 		t.Fatal("expected a name conflict", err)
 	}
 	if active("phone", 200) != withResults {
 		t.Fatal("failed conversion changed the workout")
 	}
-	if err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
 		t.Fatal(err)
 	}
 	converted := active("phone", 200)
@@ -637,14 +638,14 @@ func TestWorkoutsPostgres(t *testing.T) {
 		t.Fatal("conversion did not preserve unrelated results", converted)
 	}
 	// Archiving preserves the full workout, including repeated blocks, marks and version.
-	if err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, strength); err != nil {
 		t.Fatal(err)
 	}
 	beforeArchive := save(`{"version":6,"exercises":[`+withSets(b, completedSet)+","+withSets(a, fullSet, blankSet)+","+c+`]}`, 200)
 	if err := catalogStore.Archive(ctx, owner, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseNotFound) {
+	if _, err := catalogStore.Update(ctx, owner, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); !errors.Is(err, catalog.ErrExerciseNotFound) {
 		t.Fatal("archived exercise was editable", err)
 	}
 	if active("phone", 200) != beforeArchive {
@@ -701,7 +702,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		handler.ServeHTTP(response, request)
 		outcome <- response.Code
 	}()
-	err = catalogStore.Update(ctx, outsider, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio})
+	_, err = catalogStore.Update(ctx, outsider, item.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio})
 	status = <-outcome
 	current := active("outsider", 200)
 	if err != nil || (status != 200 && status != 400) || !strings.Contains(current, `"sets":[]`) || strings.Contains(current, fullSet) {
@@ -811,6 +812,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		confirmation := checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":3}`), 200).Body.String()
 		checkContract(t, router, handler, summaryRequest("other", id), 404)
 		got := get(id)
+		checkNoWorkoutDuration(t, got)
 		for _, want := range []string{`"isFirstWorkout":true`, `"name":"Ноги"`, `"date":"2024-02-29"`,
 			`"status":"completed"`, `"notes":"Зал\nЛёгкий бег"`,
 			`"durationMinutes":21`, `"distanceMeters":3025`, `"number":2,"weightGrams":null,"reps":10`, `"position":4`} {
@@ -822,7 +824,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 			strings.Index(got, `"position":2`) < strings.Index(got, `"position":1`) {
 			t.Fatal("unexpected exercise order or unmarked results", got)
 		}
-		if err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
 			t.Fatal(err)
 		}
 		if err := catalogStore.Archive(ctx, athlete, run.ID); err != nil {
@@ -897,8 +899,68 @@ func TestWorkoutsPostgres(t *testing.T) {
 			if replay.Body.String() != confirmation || get(id) != updated {
 				t.Fatal("completion retry changed the confirmation or the edited record")
 			}
+			checkNoWorkoutDuration(t, updated)
 			checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":5}`), 404)
 		})
+	})
+
+	t.Run("time spent logging yesterday's run is not workout duration", func(t *testing.T) {
+		athlete := user("backdated-run@example.com")
+		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
+		csrf := login(athlete, "past-phone")
+		login(athlete, "past-desktop")
+		// Still February 29 in UTC, already March 1 at the athlete's original offset.
+		start := time.Date(2024, 3, 1, 0, 15, 0, 0, time.FixedZone("", 345*60))
+		record, _, err := store.Start(ctx, athlete, domain.WorkoutStart{StartedAt: start, Date: "2024-02-29"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strconv.FormatInt(record.ID, 10)
+		body := `{"version":1,"exercises":[` + withCardio(cardio, `{"durationMinutes":20,"distanceMeters":null,"completed":true}`) + `]}`
+		checkContract(t, router, handler, exerciseListRequest("past-phone", csrf, id, body), 200)
+		if _, _, err := store.Complete(ctx, athlete, record.ID, 2, start.Add(45*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		result := checkContract(t, router, handler, summaryRequest("past-desktop", id), 200).Body.String()
+		checkNoWorkoutDuration(t, result)
+		if !strings.Contains(result, `"durationMinutes":20`) {
+			t.Fatal("missing recorded cardio duration", result)
+		}
+	})
+
+	t.Run("duration across devices", func(t *testing.T) {
+		athlete := user("workout-duration@example.com")
+		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
+		csrf := login(athlete, "duration-phone")
+		login(athlete, "duration-desktop")
+		start := time.Date(2026, 12, 18, 18, 0, 0, 0, time.FixedZone("", 3*3600))
+		record, _, err := store.Start(ctx, athlete, domain.WorkoutStart{StartedAt: start, Date: "2026-12-18"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strconv.FormatInt(record.ID, 10)
+		const stamp = `"startedAt":"2026-12-18T18:00:00+03:00"`
+		home := checkContract(t, router, handler, overviewRequest("duration-desktop", "date=2026-12-18"), 200)
+		if !strings.Contains(home.Body.String(), stamp) {
+			t.Fatal("missing start on home screen", home.Body)
+		}
+		body := `{"version":1,"exercises":[` + withSets(blockB, completedSet) + `]}`
+		checkContract(t, router, handler, exerciseListRequest("duration-phone", csrf, id, body), 200)
+		if _, _, err := store.Complete(ctx, athlete, record.ID, 2, start.Add(45*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		checkTime := func(token string) {
+			t.Helper()
+			result := checkContract(t, router, handler, summaryRequest(token, id), 200).Body.String()
+			if !strings.Contains(result, stamp) || !strings.Contains(result, `"durationSeconds":2700`) {
+				t.Fatal("expected 45 minutes", result)
+			}
+		}
+		checkTime("duration-phone")
+		edit := `{"version":3,"utcOffsetMinutes":180,"name":"Зал","date":"2024-02-29","notes":"","exercises":[{"position":1,"sets":[{"number":1,"weightGrams":null,"reps":10}]}]}`
+		checkContract(t, router, handler, editSummaryRequest("duration-phone", csrf, id, edit), 200)
+		checkContract(t, router, handler, completionRequest("duration-phone", csrf, id, `{"version":2}`), 200)
+		checkTime("duration-desktop")
 	})
 
 	t.Run("completion", func(t *testing.T) {
@@ -1024,13 +1086,13 @@ func TestWorkoutsPostgres(t *testing.T) {
 			t.Fatal("results survived block removal", got)
 		}
 		put("6", withCardio(first, done)+","+withCardio(second, corrected)+","+c, 200)
-		if err := catalogStore.Update(ctx, athlete, run.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, run.ID, catalog.Draft{Name: "Спринт", Type: catalog.Cardio}); err != nil {
 			t.Fatal(err)
 		}
 		if got := active("runner", 200); !strings.Contains(got, done) || !strings.Contains(got, corrected) {
 			t.Fatal("rename lost results", got)
 		}
-		if err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
+		if _, err := catalogStore.Update(ctx, athlete, run.ID, strength); err != nil {
 			t.Fatal(err)
 		}
 		if got := active("runner", 200); strings.Contains(got, `"cardio"`) || !strings.Contains(got, fullSet) || !strings.Contains(got, `"version":8`) {
@@ -1245,7 +1307,7 @@ func TestWorkoutCompletionContract(t *testing.T) {
 	}
 }
 
-func (s *workoutStore) Complete(_ context.Context, _ int64, id int64, version int32) (domain.Completion, *domain.ActiveWorkout, error) {
+func (s *workoutStore) Complete(_ context.Context, _ int64, id int64, version int32, _ time.Time) (domain.Completion, *domain.ActiveWorkout, error) {
 	if s.active.ID != id {
 		return domain.Completion{}, nil, domain.ErrNotFound
 	}
@@ -1307,6 +1369,13 @@ func TestWorkoutCancellationContract(t *testing.T) {
 	check(valid, 204)
 	check(valid, 404)
 	checkContract(t, router, handler, workoutRequest("valid", "", ""), 204)
+}
+
+func checkNoWorkoutDuration(t *testing.T, summary string) {
+	t.Helper()
+	if strings.Contains(summary, `"durationSeconds"`) || strings.Contains(summary, `"startedAt"`) {
+		t.Fatal("backdated workout includes time spent entering results", summary)
+	}
 }
 
 func summaryRequest(token, id string) *http.Request {

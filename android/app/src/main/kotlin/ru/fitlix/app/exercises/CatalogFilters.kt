@@ -21,6 +21,7 @@ import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CatalogFilters(filter: Filter, change: (Filter) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -52,18 +53,21 @@ internal fun CatalogFilters(filter: Filter, change: (Filter) -> Unit) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.weight(1f, fill = false).heightIn(min = 48.dp).toggleable(
-                value = filter.personal, role = Role.Checkbox,
-                onValueChange = { change(filter.copy(personal = it)) },
-            ), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(filter.personal) }
-                Text("Только мои", style = T.label, color = C.ink)
-            }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CatalogCheck("Только мои", filter.personal) { change(filter.copy(personal = it)) }
+            CatalogCheck("Избранное", filter.favoritesOnly) { change(filter.copy(favoritesOnly = it)) }
             if (filter != Filter()) FitlixButton("Сбросить", { change(Filter()) },
                 Modifier.height(48.dp), ButtonVariant.Secondary)
         }
+    }
+}
+
+@Composable
+private fun CatalogCheck(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(checked) }
+        Text(label, style = T.label, color = C.ink)
     }
 }
 

@@ -13,6 +13,83 @@ const workout = "/app/workouts/new";
 const picker = "/app/exercises?from=workout";
 const endpoint = "**/api/v1/exercises";
 
+test("keeps personal and shared favorites across views without changing the workout selection", async ({
+  page,
+}) => {
+  const personal = "Бег на стадионе";
+  const star = (name: string) =>
+    page.getByRole("button", { name: `Избранное: ${name}`, exact: true });
+  const favorites = page.getByRole("checkbox", { name: "Избранное" });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/app/exercises");
+  await favorites.check();
+  await expect(page.getByText("В избранном пока пусто")).toBeVisible();
+  await page.getByRole("button", { name: "Показать все упражнения" }).click();
+  await page.route("**/api/v1/exercises/*/favorite", (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await star("Бег").click();
+  await expect(page.getByText(/Не удалось сохранить отметку/)).toBeVisible();
+  await expect(star("Бег")).toHaveAttribute("aria-pressed", "false");
+  await star("Бег").click();
+  await expect(star("Бег")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Создать упражнение" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Название").fill(personal);
+  await dialog.getByRole("radio", { name: "Кардио" }).check();
+  await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+  await star(personal).click();
+  await expect(star(personal)).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(picker);
+  await favorites.check();
+  const names = page.getByRole("list", { name: "Кардио" }).locator("strong");
+  await expect(names).toHaveText(["Бег", personal]);
+  await page.getByRole("button", { name: `Выбрать упражнение «${personal}»` }).click();
+  await page.getByRole("checkbox", { name: "Только мои" }).check();
+  await expect(names).toHaveText([personal]);
+  await star(personal).click();
+  await expect(page.getByText("Ничего не найдено")).toBeVisible();
+  await expect(page.getByText("Выбрано 1")).toBeVisible();
+  await page.getByRole("button", { name: "Сбросить", exact: true }).click();
+  await expect(star(personal)).toHaveAttribute("aria-pressed", "false");
+  await page.goto("/app/exercises");
+  await favorites.check();
+  await expect(names).toHaveText(["Бег"]);
+  await star("Бег").click();
+  await expect(page.getByText("В избранном пока пусто")).toBeVisible();
+  await page.reload();
+  await expect(star("Бег")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("link", { name: "История упражнения «Бег»" })).toBeVisible();
+});
+
+test("a refreshed catalog picks up a newer favorite change from another device", async ({
+  page,
+  context,
+}) => {
+  const running = { name: "Избранное: Бег", exact: true };
+  await page.goto("/app/exercises");
+  const star = page.getByRole("button", running);
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+
+  const other = await context.newPage();
+  await other.goto("/app/exercises");
+  const otherStar = other.getByRole("button", running);
+  await expect(otherStar).toHaveAttribute("aria-pressed", "true");
+  await otherStar.click();
+  await expect(otherStar).toHaveAttribute("aria-pressed", "false");
+
+  const squat = page.getByRole("button", { name: "Избранное: Приседания", exact: true });
+  await squat.click();
+  await expect(squat).toHaveAttribute("aria-pressed", "true");
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await squat.click();
+  await expect(squat).toHaveAttribute("aria-pressed", "false");
+});
+
 for (const width of [320, 390, 1440]) {
   test(`adds a selection across filters in order with one confirmation at ${width}px`, async ({
     page,

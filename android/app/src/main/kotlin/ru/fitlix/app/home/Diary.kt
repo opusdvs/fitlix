@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.*
 import ru.fitlix.app.calendar.CalendarController
+import ru.fitlix.app.calendar.CopyChoice
 import ru.fitlix.app.exercises.*
 import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.workouts.*
@@ -39,6 +40,7 @@ private fun ApiFailure.startIssue(): StartIssue {
 internal data class DiaryState(
     val startIssue: StartIssue? = null,
     val repeat: RepeatRequest? = null,
+    val copying: CopyChoice? = null,
     val page: Page = Page.Home,
     val overview: Overview? = null,
     val recorder: Recorder? = null,
@@ -60,6 +62,7 @@ internal class Diary(
     private val service: DiaryService,
     parent: CoroutineScope,
     private val store: WorkoutDraftStore? = null,
+    private val rest: RestTimer = RestTimer(),
     private val authError: (Int) -> Unit,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
@@ -112,14 +115,16 @@ internal class Diary(
     private fun replace(workout: Workout?, saved: DraftSnapshot? = null) {
         editorScope?.cancel()
         val next = workout?.let {
+            if (rest.timer.value?.workoutId != it.id) rest.stop()
             val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
             editorScope = child
-            Recorder(it, child, service::update, authError, store, saved, service::active, ::closed)
+            Recorder(it, child, service::update, authError, store, saved, service::active, ::closed, rest)
         }
         ui = ui.copy(recorder = next, saved = null)
     }
 
     suspend fun clearDraft() {
+        rest.stop()
         try {
             store?.write(null)
         } catch (_: IOException) {
@@ -175,10 +180,38 @@ internal class Diary(
         showCalendar(date)
     }
 
-    private fun showCalendar(date: LocalDate) {
+    fun chooseCopy(choice: CopyChoice?) {
+        if (!ui.loading) ui = ui.copy(copying = choice)
+    }
+
+    fun copyPlan(choice: CopyChoice) {
+        if (calendar.editing || choice.target < LocalDate.now()) return
+        chooseCopy(null)
+        request({ copyPlan(choice) }) {
+            val source = try {
+                service.planCopy(choice.id)
+            } catch (e: ApiFailure) {
+                if (e.status != 409) throw e
+                ui = ui.copy(error = "Тип упражнения изменился. Создать копию нельзя.")
+                return@request
+            }
+            if (source.version != choice.version) {
+                ui = ui.copy(error = "Запись изменилась. Обновите её перед копированием.")
+                return@request
+            }
+            calendar.openCopy(choice, source)
+            enterCalendar()
+        }
+    }
+
+    private fun enterCalendar() {
         path.clear()
         ui = ui.copy(page = Page.Calendar, summary = null, catalog = Catalog(false))
+    }
+
+    private fun showCalendar(date: LocalDate) {
         calendar.open(date)
+        enterCalendar()
         refreshOverview()
     }
 
@@ -240,7 +273,7 @@ internal class Diary(
 
     fun refresh() {
         if (ui.page == Page.Calendar && !ui.loading) refreshOverview()
-        if (ui.loading || ui.error != null || ui.repeat != null || ui.startIssue != null) return
+        if (ui.loading || ui.error != null || ui.repeat != null || ui.copying != null || ui.startIssue != null) return
         when (ui.page) {
             Page.Home -> home()
             Page.Calendar -> calendar.refresh()
@@ -402,6 +435,7 @@ internal class Diary(
                 ui = ui.copy(startIssue = null)
                 refresh()
             }
+            ui.copying != null -> chooseCopy(null)
             ui.repeat != null -> {
                 retryAction = null
                 ui = ui.copy(repeat = null, canRetry = false)
@@ -464,13 +498,29 @@ internal class Diary(
     }
 
     private fun loadCatalog() = request(::loadCatalog) {
-        val items = service.catalog()
+        updateCatalog(service.catalog())
+    }
+
+    private fun updateCatalog(items: List<Exercise>) {
         val byId = items.associateBy { it.id }
         ui = ui.copy(catalog = catalog.copy(items = items, selected = catalog.selected.mapNotNull { byId[it.id] }))
     }
 
     fun filter(filter: Filter) {
         ui = ui.copy(catalog = catalog.copy(filter = filter))
+    }
+
+    fun setFavorite(id: String, isFavorite: Boolean) {
+        if (ui.page != Page.Catalog || catalog.items.orEmpty().none { it.id == id }) return
+        request({ setFavorite(id, isFavorite) }) {
+            try {
+                service.setFavorite(id, isFavorite)
+            } catch (e: ApiFailure) {
+                if (e.status == 404) retryAction = ::loadCatalog
+                throw e
+            }
+            updateCatalog(catalog.items.orEmpty().map { if (it.id == id) it.copy(isFavorite = isFavorite) else it })
+        }
     }
 
     fun select(item: Exercise) {
@@ -484,7 +534,9 @@ internal class Diary(
         if (catalog.picking && !ui.loading && catalog.selected.isNotEmpty()) append(catalog.selected)
     }
 
-    private fun append(items: List<Exercise>) {
+    private fun append(selection: List<Exercise>) {
+        // Favorites belong to the catalog, not to workout snapshots or saved drafts.
+        val items = selection.map { it.copy(isFavorite = false) }
         if (pickingPlan) calendar.add(items)
         else recorder?.let { record ->
             val repeating = record.state.value.confirmed.sourceWorkout != null

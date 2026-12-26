@@ -33,6 +33,7 @@ internal data class CalendarWorkout(
 internal interface CalendarService {
     suspend fun month(month: YearMonth): CalendarMonth
     suspend fun plan(id: String): WorkoutPlan
+    suspend fun planCopy(id: String): PlanCopy
     suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan
     suspend fun deletePlan(id: String, version: Int)
 }
@@ -48,6 +49,10 @@ internal class CalendarApi(
 
     override suspend fun plan(id: String) = session.request(owner) { client, auth ->
         client.call("GET", "workouts/$id/plan", auth = auth, expected = 200) { client.decode<WorkoutPlan>(it) }
+    }
+
+    override suspend fun planCopy(id: String) = session.request(owner) { client, auth ->
+        client.call("GET", "workouts/$id/plan-copy", auth = auth, expected = 200) { client.decode<PlanCopy>(it) }
     }
 
     override suspend fun savePlan(form: PlanForm, offset: Int): WorkoutPlan {
