@@ -71,6 +71,66 @@ class DiaryDeviceTest {
         node.performClick()
     }
 
+    @Test fun restStartsFromBothSetControlsOnlyWhenEnabled() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", null, 10))),
+            )), false)
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val owner = java.util.UUID.randomUUID().toString()
+        val diary = Diary(service, scope, rest = deviceRestTimer(context, owner)) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        val mark = compose.onNodeWithContentDescription("Готов, подход 1")
+        val timer = compose.onNodeWithText("После подхода 1")
+        mark.performClick()
+        timer.assertDoesNotExist()
+        mark.performClick()
+        compose.onNodeWithContentDescription("Таймер отдыха").performClick()
+        compose.onNodeWithText("01:00").assertIsSelected()
+        tap("01:30")
+        tap("Автозапуск после подхода")
+        tap("Сохранить")
+        tap("Отметить подход 1")
+        timer.assertIsDisplayed()
+        assertEquals(RestSettings(90, true), deviceRestTimer(context, owner).settings)
+        assertEquals(RestSettings(), deviceRestTimer(context, "other-$owner").settings)
+        mark.performClick()
+        timer.assertDoesNotExist()
+        mark.performClick()
+        timer.assertIsDisplayed()
+        tap("Пропустить")
+        timer.assertDoesNotExist()
+        mark.assertIsOn()
+    }
+
+    @Test fun endOfRestLeadsToTheNextSetWithoutMarkingIt() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("a", null, 10), Lift("b", 80000, 8))),
+            )), false)
+        }
+        val diary = Diary(service, scope, rest = RestTimer(RestSettings(enabled = true))) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        compose.runOnIdle {
+            diary.recorder!!.mark("block", "a", true, android.os.SystemClock.elapsedRealtime() - 60_000)
+        }
+        val signal = compose.onNodeWithText("Отдых окончен")
+        signal.assertIsDisplayed()
+        compose.onNodeWithText("00:00").assertIsDisplayed()
+        compose.onNodeWithText("80 кг × 8").assertIsDisplayed()
+        tap("К подходу 2")
+        signal.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
+        compose.onNodeWithContentDescription("Готов, подход 2").assertIsOff()
+    }
+
     @Test fun systemBackAndReopeningKeepIncompleteWeightAndSetIdentity() {
         val service = TestDiary()
         val base = runBlocking {

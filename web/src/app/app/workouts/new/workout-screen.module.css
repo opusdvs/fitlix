@@ -50,7 +50,8 @@
     background: var(--color-bg-canvas);
   }
 
-  .actions a:has(+ button) {
+  .actions a:has(+ button),
+  .actions[data-resting="true"] a {
     min-height: 44px;
     font: var(--font-label);
     letter-spacing: var(--tracking-label);
@@ -78,6 +79,15 @@
   }
 
   .actions {
+    flex-shrink: 0;
+  }
+
+  .actions[data-resting="true"] {
+    display: contents;
+  }
+
+  .actions[data-resting="true"] > section {
+    order: -1;
     flex-shrink: 0;
   }
 }

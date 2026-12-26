@@ -108,6 +108,7 @@ export function WorkoutList({
               )}
               recording={{
                 active: !!list.active,
+                markSet: list.markSet,
                 planGoals: list.active?.planGoals,
                 previousResults: list.active?.previousResults,
                 confirmedRepeatIds,
@@ -127,6 +128,7 @@ export function WorkoutList({
 
 type Recording = {
   active: boolean;
+  markSet: ReturnType<typeof useWorkoutList>["markSet"];
   planGoals?: ActiveWorkout["planGoals"];
   previousResults?: ActiveWorkout["previousResults"];
   confirmedRepeatIds?: Set<string>;
@@ -382,7 +384,11 @@ export function Blocks<T extends EditableBlock>({
                       previous={previous && "sets" in previous ? previous : undefined}
                       noHistoryId={noHistoryId}
                       extraWeightHintId={extraWeightHintId}
-                      isActive={!!recording?.active}
+                      mark={
+                        recording?.active
+                          ? (setId, done) => recording.markSet(id, setId, done)
+                          : undefined
+                      }
                       onSetFocus={(setId) => onResultFocus?.({ blockId: id, setId })}
                       onBlur={recording?.onBlur}
                       locked={locked}

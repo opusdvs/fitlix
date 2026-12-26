@@ -35,6 +35,7 @@ internal class Recorder(
     saved: DraftSnapshot? = null,
     private val active: (suspend () -> Workout?)? = null,
     private val onClosed: () -> Unit = {},
+    val rest: RestTimer = RestTimer(),
 ) {
     private val mutable = MutableStateFlow(saved?.restore(initial)?.copy(restored = true) ?: Recording(initial))
     val state = mutable.asStateFlow()
@@ -66,6 +67,15 @@ internal class Recorder(
         mutable.update { it.copy(draft = it.draft.change(), restored = false) }
         persist()
         if (state.value.failure == null && !state.value.conflict) schedule(if (immediate) 0 else 700)
+    }
+
+    fun mark(blockId: String, lineId: String, completed: Boolean, now: Long) {
+        if (!scope.isActive) return
+        val block = state.value.draft.blocks.find { it.id == blockId } ?: return
+        val line = block.lines.find { it.id == lineId } ?: return
+        if (line.done == completed || (completed && !line.ready(block.cardio))) return
+        edit(true) { change(blockId) { it.replace(line.copy(done = completed)) } }
+        if (!block.cardio) rest.marked(state.value.confirmed.id, blockId, lineId, completed, now)
     }
 
     fun retry() {

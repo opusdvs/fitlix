@@ -244,6 +244,16 @@ button.collapse {
   padding-inline: var(--space-12);
 }
 
+@media (width < 350px) {
+  .shell[data-workout="true"] .top {
+    gap: 0;
+  }
+
+  .collapse {
+    padding-inline: var(--space-4);
+  }
+}
+
 .bottom {
   position: sticky;
   bottom: 0;

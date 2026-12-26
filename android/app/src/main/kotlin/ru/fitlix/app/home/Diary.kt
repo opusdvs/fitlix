@@ -62,6 +62,7 @@ internal class Diary(
     private val service: DiaryService,
     parent: CoroutineScope,
     private val store: WorkoutDraftStore? = null,
+    private val rest: RestTimer = RestTimer(),
     private val authError: (Int) -> Unit,
 ) {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
@@ -114,14 +115,16 @@ internal class Diary(
     private fun replace(workout: Workout?, saved: DraftSnapshot? = null) {
         editorScope?.cancel()
         val next = workout?.let {
+            if (rest.timer.value?.workoutId != it.id) rest.stop()
             val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
             editorScope = child
-            Recorder(it, child, service::update, authError, store, saved, service::active, ::closed)
+            Recorder(it, child, service::update, authError, store, saved, service::active, ::closed, rest)
         }
         ui = ui.copy(recorder = next, saved = null)
     }
 
     suspend fun clearDraft() {
+        rest.stop()
         try {
             store?.write(null)
         } catch (_: IOException) {

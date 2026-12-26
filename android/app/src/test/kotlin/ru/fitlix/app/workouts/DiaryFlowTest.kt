@@ -13,6 +13,31 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun reopeningTheSameWorkoutPreservesTheRestDeadline() = runTest {
+        val bench = Exercise("1", "Жим", "strength", false, "chest")
+        val service = RecoveryService().apply {
+            remote = first.copy(exercises = listOf(Block("a", bench, listOf(Lift("set", null, 10)))))
+        }
+        val diary = Diary(service, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        val recorder = checkNotNull(diary.recorder)
+        recorder.rest.configure(RestSettings(enabled = true))
+        recorder.mark("a", "set", true, 1000)
+        testScheduler.runCurrent()
+        diary.home()
+        testScheduler.runCurrent()
+        diary.resume()
+        testScheduler.runCurrent()
+        assertEquals(61_000L, diary.recorder!!.rest.timer.value?.endsAt)
+        diary.home()
+        testScheduler.runCurrent()
+        service.remote = service.remote!!.copy(id = "another")
+        diary.resume()
+        testScheduler.runCurrent()
+        assertNull(diary.recorder!!.rest.timer.value)
+    }
+
     @Test fun confirmSelectionAppendsInOrderWithOneSaveAcrossFilters() = runTest {
         val squat = Exercise("1", "Приседания", "strength", false, "legs", true)
         val bench = Exercise("2", "Жим штанги лёжа", "strength", false, "chest")

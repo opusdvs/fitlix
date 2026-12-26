@@ -14,6 +14,66 @@ class RecorderTest {
     private val bench = Exercise("1", "Жим", "strength", false, "chest")
     private val run = Exercise("2", "Бег", "cardio", false)
 
+    @Test fun onlyANewStrengthMarkStartsTheChosenRest() = runTest {
+        val workout = first.copy(exercises = listOf(
+            Block("a", bench, listOf(Lift("set", null, 10), Lift("empty", null, null))),
+            Block("b", run, emptyList(), Cardio(5, null)),
+        ))
+        val recorder = Recorder(workout, this, { data, _ -> data.copy(version = data.version + 1) }, {})
+        recorder.mark("a", "set", true, 1000)
+        assertNull(recorder.rest.timer.value)
+        recorder.rest.configure(RestSettings(seconds = 90, enabled = true))
+        recorder.mark("a", "set", false, 2000)
+        recorder.mark("a", "empty", true, 2000)
+        recorder.mark("b", "b", true, 2000)
+        assertNull(recorder.rest.timer.value)
+        recorder.mark("a", "set", true, 3000)
+        recorder.mark("a", "set", true, 5000)
+        advanceUntilIdle()
+        val timer = checkNotNull(recorder.rest.timer.value)
+        assertEquals(90, timer.remainingSeconds(3000))
+        assertEquals(88, timer.remainingSeconds(5100))
+        assertEquals(0, timer.remainingSeconds(93000))
+        recorder.mark("a", "set", false, 6000)
+        assertNull(recorder.rest.timer.value)
+    }
+
+    @Test fun onlyTheCurrentDeadlineCanSignalOnceAndSkippingNeverSignals() {
+        val rest = RestTimer(RestSettings(enabled = true))
+        rest.marked("workout", "a", "set", true, 0)
+        val original = checkNotNull(rest.timer.value)
+        rest.togglePause(18_000)
+        rest.extend(30_000)
+        assertFalse(rest.finish(checkNotNull(rest.timer.value), 95_000))
+        rest.togglePause(100_000)
+        val resumed = checkNotNull(rest.timer.value)
+        assertFalse(rest.finish(original, 110_000))
+        assertFalse(rest.finish(resumed, 171_999))
+        assertTrue(rest.finish(resumed, 172_000))
+        val finished = checkNotNull(rest.timer.value)
+        assertTrue(finished.finished)
+        assertFalse(rest.finish(resumed, 175_000))
+        assertFalse(rest.finish(finished, 180_000))
+        rest.marked("workout", "a", "next", true, 190_000)
+        val next = checkNotNull(rest.timer.value)
+        assertFalse(next.finished)
+        rest.stop()
+        assertFalse(rest.finish(next, 260_000))
+        assertNull(rest.timer.value)
+    }
+
+    @Test fun extendedRestStaysPausedAndDisablingAutostartStopsIt() {
+        val rest = RestTimer(RestSettings(enabled = true))
+        rest.marked("workout", "a", "set", true, 0)
+        rest.togglePause(18_000)
+        rest.extend(30_000)
+        assertEquals(72, rest.timer.value?.remainingSeconds(50_000))
+        rest.togglePause(50_000)
+        assertEquals(1, rest.timer.value?.remainingSeconds(121_999))
+        rest.configure(RestSettings())
+        assertNull(rest.timer.value)
+    }
+
     @Test fun diskFailureWarnsWithoutStoppingServerSaves() = runTest {
         val disk = object : WorkoutDraftStore {
             override suspend fun read(): DraftSnapshot? = null

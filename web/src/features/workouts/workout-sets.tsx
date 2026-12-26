@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { components } from "../../shared/api/schema";
 import { Button, Checkbox } from "../../shared/ui";
-import { canComplete, filled, newSet, setCompleted, type SetDraft, type SetField } from "./sets";
+import { canComplete, filled, newSet, type SetDraft, type SetField } from "./sets";
 import { MetricInput } from "./metric-input";
 import { displayValue } from "./metrics";
 import { previousDate } from "./details";
@@ -23,7 +23,7 @@ type Props = {
   previous?: Extract<components["schemas"]["PreviousWorkoutResult"], { sets: unknown }>;
   noHistoryId?: string;
   extraWeightHintId?: string;
-  isActive: boolean;
+  mark?: (setId: string, completed: boolean) => void;
   locked: boolean;
   onSetFocus: (id: string) => void;
   onBlur?: () => void;
@@ -38,13 +38,14 @@ export function WorkoutSets({
   previous,
   noHistoryId,
   extraWeightHintId,
-  isActive,
+  mark,
   locked,
   onSetFocus,
   onBlur,
   edit,
   remove,
 }: Props) {
+  const isActive = !!mark;
   const group = useRef<HTMLDivElement>(null);
   const addedSet = useRef<string | null>(null);
   const headingId = useId();
@@ -182,10 +183,7 @@ export function WorkoutSets({
                 aria-label={`Выполнен ${name}`}
                 checked={set.completed}
                 disabled={locked || (!set.completed && !canComplete(set))}
-                onChange={(event) => {
-                  const completed = event.target.checked;
-                  edit((current) => setCompleted(current, set.id, completed));
-                }}
+                onChange={(event) => mark(set.id, event.target.checked)}
               />
             )}
             {isActive && (
