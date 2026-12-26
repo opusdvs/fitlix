@@ -25,16 +25,19 @@ func (s Store) Summary(ctx context.Context, ownerID, id int64) (result domain.Su
 
 func (s Store) readSummary(ctx context.Context, tx pgx.Tx, ownerID, id int64, lock bool, result *domain.Summary) error {
 	query := `
-		SELECT id, name, notes, version, workout_date, source_workout_date, NOT EXISTS (
+		SELECT id, name, notes, version, workout_date, source_workout_date,
+		       started_at, utc_offset_minutes, duration_seconds, NOT EXISTS (
 			SELECT FROM workouts.workouts WHERE owner_id=$1 AND status='completed' AND id<$2
 		)
 		FROM workouts.workouts WHERE owner_id=$1 AND status='completed' AND id=$2`
 	if lock {
 		query += " FOR UPDATE"
 	}
-	var date time.Time
+	var date, startedAt time.Time
+	var offset int
 	var sourceDate *time.Time
-	err := tx.QueryRow(ctx, query, ownerID, id).Scan(&result.ID, &result.Name, &result.Notes, &result.Version, &date, &sourceDate, &result.IsFirstWorkout)
+	err := tx.QueryRow(ctx, query, ownerID, id).Scan(&result.ID, &result.Name, &result.Notes, &result.Version,
+		&date, &sourceDate, &startedAt, &offset, &result.DurationSeconds, &result.IsFirstWorkout)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrNotFound
 	}
@@ -42,6 +45,9 @@ func (s Store) readSummary(ctx context.Context, tx pgx.Tx, ownerID, id int64, lo
 		return err
 	}
 	result.Date = date.Format(time.DateOnly)
+	if result.DurationSeconds != nil {
+		result.StartedAt = new(startedAt.In(time.FixedZone("", offset*60)))
+	}
 	var copied map[string]*domain.Performance
 	if !lock {
 		// Editing reads only the stored results. Comparisons are for viewing.

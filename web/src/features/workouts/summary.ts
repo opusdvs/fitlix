@@ -1,6 +1,6 @@
 import type { components, paths } from "../../shared/api/schema";
 import { validMetric } from "./metrics";
-import { validDate } from "./validation";
+import { validDate, validStartedAt } from "./validation";
 
 export const summaryPath = "/api/v1/workouts/{id}/summary" satisfies keyof paths;
 export type WorkoutSummary = components["schemas"]["WorkoutSummary"];
@@ -115,6 +115,17 @@ function isResult(value: unknown): value is SummaryExercise {
   );
 }
 
+function validTiming(value: object) {
+  if (!("durationSeconds" in value)) return !("startedAt" in value);
+  return (
+    typeof value.durationSeconds === "number" &&
+    Number.isSafeInteger(value.durationSeconds) &&
+    value.durationSeconds >= 0 &&
+    "startedAt" in value &&
+    validStartedAt(value.startedAt)
+  );
+}
+
 export function isSummary(value: unknown, id: string): value is WorkoutSummary {
   return (
     !!value &&
@@ -133,6 +144,7 @@ export function isSummary(value: unknown, id: string): value is WorkoutSummary {
     "date" in value &&
     typeof value.date === "string" &&
     validDate(value.date) &&
+    validTiming(value) &&
     "isFirstWorkout" in value &&
     typeof value.isFirstWorkout === "boolean" &&
     "exercises" in value &&

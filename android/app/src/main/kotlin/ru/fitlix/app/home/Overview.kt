@@ -24,6 +24,7 @@ internal data class Entry(
     val name: String,
     val exercises: List<Preview>,
     val date: String? = null,
+    val startedAt: String? = null,
 )
 
 @Serializable

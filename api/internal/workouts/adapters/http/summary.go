@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
@@ -96,14 +97,16 @@ func (h Handler) Summary(w http.ResponseWriter, r *http.Request, ownerID int64) 
 }
 
 type summaryResponse struct {
-	ID             int64             `json:"id,string"`
-	Status         string            `json:"status"`
-	Date           string            `json:"date"`
-	Name           string            `json:"name"`
-	Notes          string            `json:"notes"`
-	IsFirstWorkout bool              `json:"isFirstWorkout"`
-	Exercises      []summaryExercise `json:"exercises"`
-	Version        int32             `json:"version"`
+	StartedAt       *time.Time        `json:"startedAt,omitempty"`
+	DurationSeconds *int64            `json:"durationSeconds,omitempty"`
+	ID              int64             `json:"id,string"`
+	Status          string            `json:"status"`
+	Date            string            `json:"date"`
+	Name            string            `json:"name"`
+	Notes           string            `json:"notes"`
+	IsFirstWorkout  bool              `json:"isFirstWorkout"`
+	Exercises       []summaryExercise `json:"exercises"`
+	Version         int32             `json:"version"`
 }
 
 func summaryPayload(result domain.Summary) summaryResponse {
@@ -119,7 +122,11 @@ func summaryPayload(result domain.Summary) summaryResponse {
 		}
 		exercises[i] = item
 	}
-	return summaryResponse{result.ID, "completed", result.Date, result.Name, result.Notes, result.IsFirstWorkout, exercises, result.Version}
+	return summaryResponse{
+		ID: result.ID, Status: "completed", Date: result.Date, Name: result.Name, Notes: result.Notes,
+		IsFirstWorkout: result.IsFirstWorkout, Exercises: exercises, Version: result.Version,
+		StartedAt: result.StartedAt, DurationSeconds: result.DurationSeconds,
+	}
 }
 
 func (h Handler) UpdateSummary(w http.ResponseWriter, r *http.Request, ownerID int64) error {

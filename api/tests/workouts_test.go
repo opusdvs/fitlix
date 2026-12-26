@@ -812,6 +812,9 @@ func TestWorkoutsPostgres(t *testing.T) {
 		confirmation := checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":3}`), 200).Body.String()
 		checkContract(t, router, handler, summaryRequest("other", id), 404)
 		got := get(id)
+		if strings.Contains(got, `"durationSeconds"`) || strings.Contains(got, `"startedAt"`) {
+			t.Fatal("backdated workout includes time spent entering results", got)
+		}
 		for _, want := range []string{`"isFirstWorkout":true`, `"name":"Ноги"`, `"date":"2024-02-29"`,
 			`"status":"completed"`, `"notes":"Зал\nЛёгкий бег"`,
 			`"durationMinutes":21`, `"distanceMeters":3025`, `"number":2,"weightGrams":null,"reps":10`, `"position":4`} {
@@ -900,6 +903,41 @@ func TestWorkoutsPostgres(t *testing.T) {
 			}
 			checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":5}`), 404)
 		})
+	})
+
+	t.Run("duration across devices", func(t *testing.T) {
+		athlete := user("workout-duration@example.com")
+		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
+		csrf := login(athlete, "duration-phone")
+		login(athlete, "duration-desktop")
+		start := time.Date(2026, 12, 18, 18, 0, 0, 0, time.FixedZone("", 3*3600))
+		record, _, err := store.Start(ctx, athlete, domain.WorkoutStart{StartedAt: start, Date: "2026-12-18"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strconv.FormatInt(record.ID, 10)
+		const stamp = `"startedAt":"2026-12-18T18:00:00+03:00"`
+		home := checkContract(t, router, handler, overviewRequest("duration-desktop", "date=2026-12-18"), 200)
+		if !strings.Contains(home.Body.String(), stamp) {
+			t.Fatal("missing start on home screen", home.Body)
+		}
+		body := `{"version":1,"exercises":[` + withSets(blockB, completedSet) + `]}`
+		checkContract(t, router, handler, exerciseListRequest("duration-phone", csrf, id, body), 200)
+		if _, _, err := store.Complete(ctx, athlete, record.ID, 2, start.Add(45*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		checkTime := func(token string) {
+			t.Helper()
+			result := checkContract(t, router, handler, summaryRequest(token, id), 200).Body.String()
+			if !strings.Contains(result, stamp) || !strings.Contains(result, `"durationSeconds":2700`) {
+				t.Fatal("expected 45 minutes", result)
+			}
+		}
+		checkTime("duration-phone")
+		edit := `{"version":3,"utcOffsetMinutes":180,"name":"Зал","date":"2024-02-29","notes":"","exercises":[{"position":1,"sets":[{"number":1,"weightGrams":null,"reps":10}]}]}`
+		checkContract(t, router, handler, editSummaryRequest("duration-phone", csrf, id, edit), 200)
+		checkContract(t, router, handler, completionRequest("duration-phone", csrf, id, `{"version":2}`), 200)
+		checkTime("duration-desktop")
 	})
 
 	t.Run("completion", func(t *testing.T) {
@@ -1246,7 +1284,7 @@ func TestWorkoutCompletionContract(t *testing.T) {
 	}
 }
 
-func (s *workoutStore) Complete(_ context.Context, _ int64, id int64, version int32) (domain.Completion, *domain.ActiveWorkout, error) {
+func (s *workoutStore) Complete(_ context.Context, _ int64, id int64, version int32, _ time.Time) (domain.Completion, *domain.ActiveWorkout, error) {
 	if s.active.ID != id {
 		return domain.Completion{}, nil, domain.ErrNotFound
 	}

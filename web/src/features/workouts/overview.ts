@@ -5,7 +5,7 @@ import { describeCardioGoal } from "./cardio";
 import { displayValue, validMetric } from "./metrics";
 import { setLabels } from "./sets";
 import { validSummarySets } from "./summary";
-import { validDate, workoutNameError } from "./validation";
+import { validDate, validStartedAt, workoutNameError } from "./validation";
 
 const endpoint = "/api/v1/workouts/overview" satisfies keyof paths;
 export type WorkoutOverview =
@@ -38,11 +38,12 @@ export function completedMetrics(exercise: OverviewCompleted["exercises"][number
 function activeRecord(record: OverviewActive, confirmed?: ActiveWorkout): OverviewActive {
   // A save can finish after the editor has been collapsed and the overview loaded.
   if (confirmed?.id !== record.id || confirmed.version <= record.version) return record;
-  const { id, name, date, version, exercises } = confirmed;
+  const { id, name, date, startedAt, version, exercises } = confirmed;
   return {
     id,
     name,
     date,
+    startedAt,
     version,
     exercises: exercises.map(({ exercise, sets, cardio }, index) => ({
       position: index + 1,
@@ -103,6 +104,7 @@ function validActive({ activeWorkout: record, hasActiveWorkout }: Partial<Workou
     hasActiveWorkout === true &&
     !!record &&
     validRecord(record) &&
+    validStartedAt(record.startedAt) &&
     typeof record.date === "string" &&
     validDate(record.date) &&
     record.exercises.every(

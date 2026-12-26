@@ -76,6 +76,7 @@ internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     Text(summary.date.displayDate("d MMMM yyyy"), Modifier.weight(1f), color = C.secondary, style = T.label)
                     FitlixBadge("Завершена", tone = BadgeTone.Success)
                 }
+                WorkoutDuration(summary)
                 summary.exercises.forEach { block ->
                     DiaryCard(gap = 8.dp) {
                         ResultTitle(block.name, resultKind(block.cardio != null, block.isBodyweight),

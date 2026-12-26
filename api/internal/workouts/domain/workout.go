@@ -125,6 +125,15 @@ type Completion struct {
 	Version int32
 }
 
+// Compare the recorded day with the start in its original offset, even after midnight.
+func (w ActiveWorkout) DurationSeconds(finishedAt time.Time) *int64 {
+	if w.Date != w.StartedAt.Format(time.DateOnly) {
+		return nil
+	}
+	seconds := max(int64(0), int64(finishedAt.Sub(w.StartedAt)/time.Second))
+	return &seconds
+}
+
 func (w ActiveWorkout) Complete(version int32) (Completion, *ActiveWorkout, error) {
 	if w.Version != version {
 		return Completion{}, &w, ErrConflict

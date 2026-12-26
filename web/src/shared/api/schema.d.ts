@@ -610,6 +610,7 @@ export interface components {
         };
         /** @description Подтверждённая активная тренировка владельца или null. */
         OverviewActive: {
+            startedAt: components["schemas"]["WorkoutStartedAt"];
             id: string;
             version: components["schemas"]["WorkoutVersion"];
             date: components["schemas"]["WorkoutDate"];
@@ -820,7 +821,18 @@ export interface components {
             date: components["schemas"]["WorkoutDate"];
             version: components["schemas"]["WorkoutVersion"];
         };
+        /**
+         * Format: date-time
+         * @description Время начала по часам сервера с исходным смещением пользователя от UTC.
+         */
+        WorkoutStartedAt: string;
         WorkoutSummary: {
+            startedAt?: components["schemas"]["WorkoutStartedAt"];
+            /**
+             * Format: int64
+             * @description Полные секунды от старта до завершения, включая отдых. Вместе со startedAt отсутствует у записей задним числом и старых тренировок без замера. Правка итогов не меняет замер.
+             */
+            durationSeconds?: number;
             version: components["schemas"]["WorkoutVersion"];
             id: string;
             /** @enum {string} */
@@ -950,11 +962,7 @@ export interface components {
             };
             /** @description Исходные цели в порядке плана. Сопоставляйте упражнения и подходы по UUID блоков и подходов. Для пустого плана массив пуст, при старте без плана поле отсутствует. */
             readonly planGoals?: components["schemas"]["PlanExerciseInput"][];
-            /**
-             * Format: date-time
-             * @description Время начала по часам сервера с исходным смещением пользователя от UTC
-             */
-            startedAt: string;
+            startedAt: components["schemas"]["WorkoutStartedAt"];
         };
         ExerciseId: string;
         ExerciseName: string;

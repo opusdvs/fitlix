@@ -23,7 +23,7 @@ type Store interface {
 	Summary(ctx context.Context, ownerID, id int64) (domain.Summary, error)
 	DeleteSummary(ctx context.Context, ownerID, id int64, version int32) (bool, error)
 	// Complete returns the active snapshot on a version conflict.
-	Complete(ctx context.Context, ownerID, id int64, version int32) (domain.Completion, *domain.ActiveWorkout, error)
+	Complete(ctx context.Context, ownerID, id int64, version int32, finishedAt time.Time) (domain.Completion, *domain.ActiveWorkout, error)
 	// Cancel deletes only the matching active version, returning the current workout on conflict.
 	Cancel(ctx context.Context, ownerID, id int64, version int32) (domain.ActiveWorkout, error)
 	// Active reports whether the owner has a workout in progress.
@@ -123,7 +123,7 @@ func (w Workouts) Complete(ctx context.Context, ownerID, id int64, version int32
 	if version < 1 {
 		return domain.Completion{}, nil, domain.ErrInvalidDetails
 	}
-	return w.Store.Complete(ctx, ownerID, id, version)
+	return w.Store.Complete(ctx, ownerID, id, version, time.Now())
 }
 
 func (w Workouts) Cancel(ctx context.Context, ownerID, id int64, version int32) (domain.ActiveWorkout, error) {

@@ -157,6 +157,7 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
         }
         "finish" -> DiaryDialog("Завершить тренировку?", { confirm = null }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkoutClock(state.confirmed.startedAt, draft.date, preview = true)
                 Text("Сохраним за ${draft.date.displayDate("d MMMM yyyy")} только отмеченные результаты.", color = C.secondary, style = T.body)
                 draft.blocks.forEachIndexed { index, block ->
                     val done = block.lines.filter { it.done }
@@ -180,7 +181,6 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, det
     val sets = state.draft.blocks.filterNot { it.cardio }.flatMap { it.lines }
     val completed = sets.count { it.done }
     val source = state.confirmed.sourceWorkout
-    val start = OffsetDateTime.parse(state.confirmed.startedAt)
     Column(Modifier.fillMaxWidth().background(C.hero).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,8 +204,7 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, det
                     state.confirmed.sourcePlan != null -> "ПО ПЛАНУ  /  "
                     else -> ""
                 }
-                val time = start.toLocalTime().withNano(0).withSecond(0)
-                Text(mode + state.draft.date.displayDate("d MMMM yyyy").uppercase() + " · " + time, style = T.meta, color = C.highlight)
+                Text(mode + state.draft.date.displayDate("d MMMM yyyy").uppercase(), style = T.meta, color = C.highlight)
                 Text(state.draft.name.ifBlank { "Активная тренировка" }, style = T.title, color = C.surface)
                 if (source != null) Text("По записи от ${source.date.displayDate()}", style = T.caption, color = C.meta)
                 val status = when {
@@ -227,6 +226,7 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, det
                 }
             }
         }
+        WorkoutClock(state.confirmed.startedAt, state.draft.date)
     }
 }
 

@@ -88,6 +88,7 @@ grep -q '^applied 00025_previous_results.sql' <<< "$status"
 grep -q '^applied 00026_summary_comparison.sql' <<< "$status"
 grep -q '^applied 00027_leg_exercises.sql' <<< "$status"
 grep -q '^applied 00028_exercise_favorites.sql' <<< "$status"
+grep -q '^applied 00029_workout_duration.sql' <<< "$status"
 [[ $(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]

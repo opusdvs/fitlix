@@ -55,7 +55,9 @@ export function WorkoutDialog({
         className={styles.secondary}
         variant="secondary"
         disabled={locked}
-        onClick={() => {
+        onClick={(event) => {
+          // A second click on the trigger can land here as the dialog opens.
+          if (event.detail > 1) return;
           onContinue?.();
           dialog.current?.close();
         }}

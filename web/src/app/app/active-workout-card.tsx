@@ -1,5 +1,6 @@
 import { activeProgress, type OverviewActive } from "../../features/workouts/overview";
 import { exerciseLabels } from "../../features/workouts/summary";
+import { WorkoutClock } from "../../features/workouts/workout-clock";
 import { ButtonLink } from "../../shared/ui";
 import { OverviewCard } from "./overview-card";
 import { workout, workoutTitle } from "./sections";
@@ -17,7 +18,12 @@ export function ActiveWorkoutCard({ record }: { record: OverviewActive }) {
     <OverviewCard
       title="Тренировка идёт"
       date={record.date}
-      heading={<h3>{workoutTitle(record.name)}</h3>}
+      heading={
+        <>
+          <h3>{workoutTitle(record.name)}</h3>
+          <WorkoutClock startedAt={record.startedAt} date={record.date} />
+        </>
+      }
       exercises={record.exercises}
       labels={exerciseLabels(record.exercises)}
       formatMetric={activeProgress}

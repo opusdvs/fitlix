@@ -150,16 +150,6 @@ button.confirm:enabled {
   gap: var(--space-16);
 }
 
-.results strong,
-.results time {
-  font: var(--font-button);
-  letter-spacing: var(--tracking-button);
-}
-
-.results time {
-  color: var(--color-text-secondary);
-}
-
 .card,
 .hint {
   padding: var(--space-16);
@@ -214,6 +204,7 @@ aside.card {
 }
 
 .comparison th time {
+  color: var(--color-text-secondary);
   font: inherit;
   letter-spacing: inherit;
 }

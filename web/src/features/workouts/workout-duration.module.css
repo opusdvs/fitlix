@@ -1,0 +1,96 @@
+.clock,
+.past {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid color-mix(in srgb, var(--color-text-meta) 25%, transparent);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.clock strong {
+  color: var(--color-brand-highlight);
+  font: 600 1.5rem / 2rem var(--font-mono);
+  letter-spacing: -0.045rem;
+}
+
+.clock strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: var(--space-8);
+  vertical-align: middle;
+  background: currentColor;
+}
+
+.past {
+  display: grid;
+  color: var(--color-text-meta);
+}
+
+.past strong {
+  color: var(--color-brand-highlight);
+  font: var(--font-label);
+}
+
+.result,
+.preview {
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-hero);
+  color: var(--color-text-hero);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  overflow-wrap: anywhere;
+}
+
+.result time,
+.interval {
+  color: var(--color-text-meta);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.result > :not(.row) {
+  margin-bottom: var(--space-8);
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text-meta) 25%, transparent);
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.row strong {
+  font: var(--font-title);
+  letter-spacing: var(--tracking-title);
+  color: var(--color-brand-highlight);
+}
+
+.preview {
+  padding: var(--space-12);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-soft);
+  color: var(--color-text-primary);
+}
+
+.preview .interval {
+  color: var(--color-text-secondary);
+}
+
+.preview strong {
+  font: var(--font-section);
+  color: var(--color-brand-ink);
+}

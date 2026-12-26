@@ -149,7 +149,7 @@ func (s Store) Cancel(ctx context.Context, ownerID, id int64, version int32) (co
 	return
 }
 
-func (s Store) Complete(ctx context.Context, ownerID, id int64, version int32) (result domain.Completion, conflict *domain.ActiveWorkout, err error) {
+func (s Store) Complete(ctx context.Context, ownerID, id int64, version int32, finishedAt time.Time) (result domain.Completion, conflict *domain.ActiveWorkout, err error) {
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		workout, found, err := lockActive(ctx, tx, ownerID, id)
 		if err != nil {
@@ -176,7 +176,9 @@ func (s Store) Complete(ctx context.Context, ownerID, id int64, version int32) (
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "UPDATE workouts.workouts SET status='completed', version=$2 WHERE id=$1", id, result.Version)
+		_, err = tx.Exec(ctx, `
+			UPDATE workouts.workouts SET status='completed', version=$2, duration_seconds=$3
+			WHERE id=$1`, id, result.Version, workout.DurationSeconds(finishedAt))
 		return err
 	})
 	return

@@ -3,6 +3,7 @@ import { validCardio, type CardioDraft } from "./cardio";
 import { validMetric, type Metric } from "./metrics";
 import {
   validDate,
+  validStartedAt,
   hasUniqueIds,
   validPlanGoals,
   validPreviousResults,
@@ -161,10 +162,7 @@ function isWorkout(value: unknown, draft: boolean) {
         value.planGoals !== undefined)) &&
     (!("planGoals" in value) || value.planGoals === undefined || validPlanGoals(value.planGoals)) &&
     "startedAt" in value &&
-    typeof value.startedAt === "string" &&
-    validDate(value.startedAt.slice(0, 10)) &&
-    /^.{10}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value.startedAt) &&
-    Number.isFinite(Date.parse(value.startedAt))
+    validStartedAt(value.startedAt)
   );
 }
 

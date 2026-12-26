@@ -6,6 +6,7 @@ import type { ActiveWorkout } from "./api";
 import type { completionSummary } from "./completion";
 import { formatWorkoutDate } from "./details";
 import { useWorkout } from "./workout";
+import { WorkoutClock } from "./workout-clock";
 import { WorkoutDialog } from "./workout-dialog";
 import dialogStyles from "./workout-dialog.module.css";
 import styles from "./workout-completion.module.css";
@@ -94,6 +95,7 @@ function CompletionDialog({
         Результаты за <time dateTime={workout.date}>{formatWorkoutDate(workout.date)}</time>{" "}
         сохранятся в дневнике.
       </p>
+      <WorkoutClock startedAt={workout.startedAt} date={workout.date} preview />
       <ul className={styles.results} aria-label="Выполненные упражнения">
         {results.map(({ id, name, result }) => (
           <li key={id}>

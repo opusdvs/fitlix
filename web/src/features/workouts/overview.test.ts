@@ -34,6 +34,7 @@ const active = {
   name: "Грудь и кардио",
   version: 3,
   date: "2024-02-28",
+  startedAt: "2024-02-28T15:00:00Z",
   exercises: [strength, cardio],
 };
 const completed = { id, version: 4, name: "", date: "2020-02-29", exercises: [run] };
@@ -133,6 +134,7 @@ it("uses a newer save only for the same active workout", () => {
       name: "Вечер",
       version: 4,
       date,
+      startedAt: saved.startedAt,
       exercises: [{ ...cardio, position: 1, cardioCompleted: true }],
     },
   });

@@ -49,9 +49,17 @@ it("shows the week without claiming the dates are empty", () => {
 });
 
 it("keeps a workout accessible even before the first exercise", () => {
-  const record = { id: "1", version: 1, date: "2024-12-15", name: "", exercises: [] };
+  const record = {
+    id: "1",
+    version: 1,
+    date: "2024-12-15",
+    startedAt: "2024-12-15T18:00:00+03:00",
+    name: "",
+    exercises: [],
+  };
   const html = renderToStaticMarkup(<ActiveWorkoutCard record={record} />);
   expect(html).toContain("Тренировка идёт");
+  expect(html).toContain("С 18:00, включая отдых");
   expect(html).toContain("15 дек");
   expect(html).toContain("Активная тренировка");
   expect(html).toContain("Упражнения пока не добавлены");

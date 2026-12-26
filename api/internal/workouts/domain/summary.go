@@ -12,9 +12,11 @@ func (d Details) ValidateSummaryEdit(now time.Time, offset int) error {
 
 type Summary struct {
 	Details
-	ID             int64
-	IsFirstWorkout bool
-	Exercises      []ExerciseResult
+	StartedAt       *time.Time
+	DurationSeconds *int64
+	ID              int64
+	IsFirstWorkout  bool
+	Exercises       []ExerciseResult
 }
 
 type ExerciseResult struct {

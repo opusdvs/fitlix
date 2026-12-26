@@ -46,6 +46,7 @@ type overviewProgress struct {
 }
 
 type overviewActive struct {
+	StartedAt time.Time          `json:"startedAt"`
 	ID        int64              `json:"id,string"`
 	Version   int32              `json:"version"`
 	Date      string             `json:"date"`
@@ -97,7 +98,7 @@ func (h Handler) Overview(w http.ResponseWriter, r *http.Request, ownerID int64)
 		for i, exercise := range record.Exercises {
 			exercises[i] = overviewProgress(exercise)
 		}
-		active = &overviewActive{record.ID, record.Version, record.Date, record.Name, exercises}
+		active = &overviewActive{record.StartedAt, record.ID, record.Version, record.Date, record.Name, exercises}
 	}
 	var last *overviewCompleted
 	var lastID *int64

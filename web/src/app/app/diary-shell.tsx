@@ -10,6 +10,7 @@ import { Avatar } from "../../features/profile/avatar";
 import { readActiveWorkout, type ActiveWorkout } from "../../features/workouts/api";
 import { formatWorkoutDate } from "../../features/workouts/details";
 import { useWorkout } from "../../features/workouts/workout";
+import { WorkoutClock } from "../../features/workouts/workout-clock";
 import { WorkoutProgress } from "../../features/workouts/workout-progress";
 import { Button, ButtonLink } from "../../shared/ui";
 import { StartWorkoutButton, StartWorkoutError } from "./start-workout";
@@ -65,8 +66,13 @@ export function WorkoutHeader({
           <span>
             {active.sourceWorkout && <span className={styles.planLabel}>Повтор</span>}
             {active.planGoals && <span className={styles.planLabel}>По плану</span>}
-            {date && date + " · "}
-            <time dateTime={active.startedAt}>{active.startedAt.slice(11, 16)}</time>
+            {date}
+            {active.date !== active.startedAt.slice(0, 10) && (
+              <>
+                {" "}
+                · Запись с <time dateTime={active.startedAt}>{active.startedAt.slice(11, 16)}</time>
+              </>
+            )}
           </span>
         ) : (
           <span>{today ? shortDate(today) : ""}</span>
@@ -87,6 +93,7 @@ export function WorkoutHeader({
         </div>
       </div>
       {active && <WorkoutProgress exercises={active.exercises} />}
+      {active && <WorkoutClock startedAt={active.startedAt} date={active.date} header />}
     </header>
   );
 }

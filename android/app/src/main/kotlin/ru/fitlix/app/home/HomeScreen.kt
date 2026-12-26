@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.ui.components.*
+import ru.fitlix.app.workouts.WorkoutClock
 import ru.fitlix.app.workouts.formatAmount
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -78,9 +79,13 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
         WeekCard(data, diary::openCalendar)
         when {
             running -> DiaryCard(hero = true) {
-                val draft = ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft ?: ui.saved?.draft
-                CardHeading("ТРЕНИРОВКА ИДЁТ", draft?.date ?: active?.date)
+                val recording = ui.recorder?.state?.collectAsStateWithLifecycle()?.value
+                val draft = recording?.draft ?: ui.saved?.draft
+                val start = recording?.confirmed?.startedAt ?: ui.saved?.confirmed?.startedAt ?: active?.startedAt
+                val date = draft?.date ?: active?.date
+                CardHeading("ТРЕНИРОВКА ИДЁТ", date)
                 Text((draft?.name ?: active?.name).orEmpty().ifBlank { "Активная тренировка" }, style = T.title)
+                if (start != null && date != null) WorkoutClock(start, date)
                 if (draft == null) active?.let { PreviewList(it) }
                 else {
                     Text("Есть несохранённые изменения", style = T.label, color = C.meta)

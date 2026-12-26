@@ -3,6 +3,7 @@ import { requireSession } from "../../../../features/auth/session";
 import { SessionPage } from "../../../../features/auth/session-sync";
 import { formatWorkoutDate } from "../../../../features/workouts/details";
 import { fetchWorkoutSummary } from "../../../../features/workouts/fetch-summary";
+import { WorkoutDuration } from "../../../../features/workouts/workout-duration";
 import { Badge, ButtonLink } from "../../../../shared/ui";
 import { RepeatWorkoutButton } from "../../repeat-workout";
 import { completedWorkout, editCompleted } from "../../sections";
@@ -39,6 +40,7 @@ export default async function CompletedWorkoutPage({
               Завершена
             </Badge>
           </div>
+          <WorkoutDuration startedAt={result.startedAt} seconds={result.durationSeconds} />
           <WorkoutResults exercises={result.exercises} />
         </div>
         <div className={styles.management}>

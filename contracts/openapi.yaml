@@ -1419,8 +1419,10 @@ components:
       nullable: true
       additionalProperties: false
       description: Подтверждённая активная тренировка владельца или null.
-      required: [id, version, date, name, exercises]
+      required: [id, version, date, startedAt, name, exercises]
       properties:
+        startedAt:
+          $ref: '#/components/schemas/WorkoutStartedAt'
         id:
           type: string
           pattern: '^[1-9][0-9]*$'
@@ -1871,11 +1873,22 @@ components:
           $ref: '#/components/schemas/WorkoutDate'
         version:
           $ref: '#/components/schemas/WorkoutVersion'
+    WorkoutStartedAt:
+      type: string
+      format: date-time
+      description: Время начала по часам сервера с исходным смещением пользователя от UTC.
     WorkoutSummary:
       type: object
       additionalProperties: false
       required: [id, status, date, name, notes, version, isFirstWorkout, exercises]
       properties:
+        startedAt:
+          $ref: '#/components/schemas/WorkoutStartedAt'
+        durationSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Полные секунды от старта до завершения, включая отдых. Вместе со startedAt отсутствует у записей задним числом и старых тренировок без замера. Правка итогов не меняет замер.
         version:
           $ref: '#/components/schemas/WorkoutVersion'
         id:
@@ -2175,9 +2188,7 @@ components:
           items:
             $ref: '#/components/schemas/PlanExerciseInput'
         startedAt:
-          type: string
-          format: date-time
-          description: Время начала по часам сервера с исходным смещением пользователя от UTC
+          $ref: '#/components/schemas/WorkoutStartedAt'
     ExerciseId:
       type: string
       pattern: '^[1-9][0-9]*$'

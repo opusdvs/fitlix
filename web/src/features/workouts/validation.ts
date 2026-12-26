@@ -27,6 +27,15 @@ export function validDate(value: string) {
   );
 }
 
+export function validStartedAt(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    validDate(value.slice(0, 10)) &&
+    /^.{10}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
+
 type Previous = components["schemas"]["PreviousWorkoutResult"];
 
 function validReferenceMetrics(exercise: components["schemas"]["PlanExerciseInput"] | Previous) {

@@ -24,7 +24,7 @@ internal open class TestDiary : DiaryService {
     private var current: Workout? = null
     private var result: Summary? = null
     override suspend fun overview(date: LocalDate) = Overview(today, Week(0, 0, emptyList()), emptyList(),
-        current?.let { Entry(it.id, it.version, it.name, emptyList(), today) }, null)
+        current?.let { Entry(it.id, it.version, it.name, emptyList(), it.date, it.startedAt) }, null)
     override suspend fun active() = current
     override suspend fun start(planId: String?, version: Int?, offset: Int) =
         Workout("1", 1, "Зал", today, "", today+"T12:00:00Z", emptyList()).also { current = it }
@@ -41,7 +41,8 @@ internal open class TestDiary : DiaryService {
         val set = block.sets.single()
         check(set.completed)
         result = Summary("1", "Зал", today, "", listOf(ResultBlock(block.exercise.name, 1,
-            sets = listOf(ResultSet(1, set.weightGrams, checkNotNull(set.reps))))), true)
+            sets = listOf(ResultSet(1, set.weightGrams, checkNotNull(set.reps))))), true,
+            startedAt = workout.startedAt, durationSeconds = 2700)
         current = null
     }
     override suspend fun summary(id: String) = checkNotNull(result)
@@ -322,6 +323,8 @@ class DiaryDeviceTest {
         val diary = Diary(TestDiary(), scope) { fail() }
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
         tap("Начать тренировку")
+        val clock = compose.onNodeWithText("С 12:00, включая отдых")
+        clock.assertIsDisplayed()
         compose.onNodeWithText("Отменить тренировку").assertHasClickAction()
         tap("Открыть каталог")
         compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
@@ -331,10 +334,15 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Приседания, Повт., 1").performScrollTo().performTextReplacement("8")
         tap("Отметить подход 1")
         tap("Свернуть")
+        clock.assertExists()
         tap("Продолжить тренировку")
+        clock.assertExists()
         compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
         tap("Завершить тренировку")
+        compose.onNodeWithText("Длительность").assertExists()
         compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("45 мин").assertExists()
+        compose.onNodeWithText("12:00–12:45 · включая отдых").assertExists()
         compose.onNodeWithContentDescription("Подход 1, 62,5 кг × 8").performScrollTo().assertIsDisplayed()
     }
 
