@@ -319,6 +319,38 @@ class DiaryDeviceTest {
         }
     }
 
+    @Test fun backdatedWorkoutDoesNotShowTimeSpentEnteringResults() {
+        val past = LocalDate.now().minusDays(2).toString()
+        val service = object : TestDiary() {
+            override suspend fun summary(id: String) = super.summary(id).copy(
+                date = past, startedAt = null, durationSeconds = null,
+            )
+        }
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(date = past, exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", 62500, 8, completed = true))),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        val pastLabel = compose.onNodeWithText("Запись задним числом")
+        val clock = compose.onNodeWithText("включая отдых", substring = true)
+        pastLabel.assertExists()
+        clock.assertDoesNotExist()
+        tap("Продолжить тренировку")
+        pastLabel.assertExists()
+        clock.assertDoesNotExist()
+        tap("Завершить тренировку")
+        compose.onNode(hasText("Не указана") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNode(hasText("Время заполнения дневника не учитывается.") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Сохранено").assertExists()
+        compose.onNodeWithText("Не указана").assertExists()
+        clock.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Подход 1, 62,5 кг × 8").assertExists()
+    }
+
     @Test fun startRecordResumeAndFinish() {
         val diary = Diary(TestDiary(), scope) { fail() }
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }

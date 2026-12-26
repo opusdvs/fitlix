@@ -901,8 +901,35 @@ func TestWorkoutsPostgres(t *testing.T) {
 			if replay.Body.String() != confirmation || get(id) != updated {
 				t.Fatal("completion retry changed the confirmation or the edited record")
 			}
+			if strings.Contains(updated, `"durationSeconds"`) || strings.Contains(updated, `"startedAt"`) {
+				t.Fatal("editing a backdated record added a workout duration", updated)
+			}
 			checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":5}`), 404)
 		})
+	})
+
+	t.Run("time spent logging yesterday's run is not workout duration", func(t *testing.T) {
+		athlete := user("backdated-run@example.com")
+		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
+		csrf := login(athlete, "past-phone")
+		login(athlete, "past-desktop")
+		// Still February 29 in UTC, already March 1 at the athlete's original offset.
+		start := time.Date(2024, 3, 1, 0, 15, 0, 0, time.FixedZone("", 345*60))
+		record, _, err := store.Start(ctx, athlete, domain.WorkoutStart{StartedAt: start, Date: "2024-02-29"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strconv.FormatInt(record.ID, 10)
+		body := `{"version":1,"exercises":[` + withCardio(cardio, `{"durationMinutes":20,"distanceMeters":null,"completed":true}`) + `]}`
+		checkContract(t, router, handler, exerciseListRequest("past-phone", csrf, id, body), 200)
+		if _, _, err := store.Complete(ctx, athlete, record.ID, 2, start.Add(45*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		result := checkContract(t, router, handler, summaryRequest("past-desktop", id), 200).Body.String()
+		if !strings.Contains(result, `"durationMinutes":20`) || strings.Contains(result, `"durationSeconds"`) ||
+			strings.Contains(result, `"startedAt"`) {
+			t.Fatal("expected only the explicitly recorded cardio duration", result)
+		}
 	})
 
 	t.Run("duration across devices", func(t *testing.T) {

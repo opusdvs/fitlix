@@ -61,9 +61,23 @@ type HomeState =
   | { kind: "active"; record: OverviewActive }
   | { kind: "completed"; record: OverviewCompleted };
 
-export function homeState(overview: WorkoutOverview, confirmed?: ActiveWorkout): HomeState {
-  if (overview.activeWorkout)
-    return { kind: "active", record: activeRecord(overview.activeWorkout, confirmed) };
+export function homeState(
+  overview: WorkoutOverview,
+  confirmed?: ActiveWorkout,
+  draft?: Pick<ActiveWorkout, "id" | "date"> | null,
+): HomeState {
+  if (overview.activeWorkout) {
+    const record = activeRecord(overview.activeWorkout, confirmed);
+    // Hide the clock as soon as the user backdates the workout, even during a slow save.
+    if (
+      draft?.id === record.id &&
+      draft.date !== confirmed?.date &&
+      draft.date < record.startedAt.slice(0, 10) &&
+      validDate(draft.date)
+    )
+      return { kind: "active", record: { ...record, date: draft.date } };
+    return { kind: "active", record };
+  }
   if (overview.plannedCount > 0) return { kind: "planned" };
   if (overview.lastCompleted) return { kind: "completed", record: overview.lastCompleted };
   return { kind: "first" };

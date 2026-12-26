@@ -1,3 +1,5 @@
+export const backdatedNote = "Время заполнения дневника не учитывается.";
+
 export function elapsedSeconds(startedAt: string, now: number) {
   return Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
 }

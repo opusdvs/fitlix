@@ -131,8 +131,9 @@ it("renders an edited workout independently of the original start date", async (
   expect(html).toMatch(/<fieldset[^>]*disabled/);
   expect(html).toContain("29 февраля 2024");
   expect(html).toContain('value="2024-02-29"');
-  expect(html).toContain("00:15");
+  expect(html).not.toContain("00:15");
   expect(html).toContain("Запись задним числом");
+  expect(html).toContain("Время заполнения дневника не учитывается.");
   expect(html).not.toContain("Время с начала тренировки");
   expect(html).toContain("Дома\n30 минут");
 });

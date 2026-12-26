@@ -147,6 +147,21 @@ it("uses a newer save only for the same active workout", () => {
   expect(homeState(empty, saved)).toEqual({ kind: "first" });
 });
 
+it("keeps the active workout backdated while its date is being saved", () => {
+  const data = { ...empty, hasActiveWorkout: true, activeWorkout: active };
+  const draft = { id: active.id, date: "2024-02-15" };
+  expect(homeState(data, undefined, draft)).toEqual({
+    kind: "active",
+    record: { ...active, date: draft.date },
+  });
+  for (const other of [
+    { ...draft, id: "10" },
+    { ...draft, date: "" },
+  ]) {
+    expect(homeState(data, undefined, other)).toEqual({ kind: "active", record: active });
+  }
+});
+
 it("loads a fresh overview for the local day and preserves large identifiers", async () => {
   const data = { ...empty, lastCompletedId: id, lastCompleted: completed };
   const fetcher = vi.fn().mockResolvedValue(Response.json(data));

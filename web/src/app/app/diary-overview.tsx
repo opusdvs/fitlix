@@ -27,7 +27,7 @@ function DiaryAction({
   onRefresh: () => void;
 }) {
   const { editor } = useWorkout();
-  const state = homeState(overview, editor.confirmed);
+  const state = homeState(overview, editor.confirmed, editor.dirty ? editor.active(null) : null);
   switch (state.kind) {
     case "active":
       return <ActiveWorkoutCard record={state.record} />;

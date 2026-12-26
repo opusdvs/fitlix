@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { useServerClockOffset } from "../auth/session-sync";
-import { elapsedClock, elapsedSeconds } from "./duration";
+import { backdatedNote, elapsedClock, elapsedSeconds } from "./duration";
 import { WorkoutDuration } from "./workout-duration";
 import styles from "./workout-duration.module.css";
 
@@ -22,28 +22,22 @@ type Props = { startedAt: string; date: string; preview?: boolean; header?: bool
 export function WorkoutClock({ startedAt, date, preview, header }: Props) {
   const offset = useServerClockOffset();
   const timed = date === startedAt.slice(0, 10);
-  const start = startedAt.slice(11, 16);
   const seconds = useSyncExternalStore(
     timed ? subscribe : noSubscription,
     () => (timed ? elapsedSeconds(startedAt, Date.now() + offset) : undefined),
     () => undefined,
   );
-  if (preview) return <WorkoutDuration startedAt={startedAt} seconds={seconds} preview />;
-  if (!timed)
+  if (!timed) {
+    if (preview) return <WorkoutDuration preview />;
     return (
       <div className={styles.past}>
-        <strong>
-          Запись задним числом
-          {header && (
-            <>
-              {" "}
-              · Ввод с <time dateTime={startedAt}>{start}</time>
-            </>
-          )}
-        </strong>
-        Время заполнения дневника не учитывается.
+        <strong>Запись задним числом</strong>
+        {backdatedNote}
       </div>
     );
+  }
+  if (preview) return <WorkoutDuration startedAt={startedAt} seconds={seconds} preview />;
+  const start = startedAt.slice(11, 16);
   return (
     <div className={styles.clock} role="group" aria-label="Время с начала тренировки">
       <strong>{seconds === undefined ? "--:--:--" : elapsedClock(seconds)}</strong>

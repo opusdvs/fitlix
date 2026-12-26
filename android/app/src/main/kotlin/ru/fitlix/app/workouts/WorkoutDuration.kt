@@ -23,6 +23,7 @@ import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private const val backdatedNote = "Время заполнения дневника не учитывается."
 
 internal fun elapsedSeconds(start: OffsetDateTime, nowMillis: Long) =
     ((nowMillis - start.toInstant().toEpochMilli()) / 1000).coerceAtLeast(0)
@@ -49,7 +50,7 @@ internal fun WorkoutClock(startedAt: String, date: String, preview: Boolean = fa
         if (preview) DurationRow(null, null, preview = true)
         else Column {
             Text("Запись задним числом", style = T.label, color = C.highlight)
-            Text("Время заполнения дневника не учитывается.", style = T.small, color = C.meta)
+            Text(backdatedNote, style = T.small, color = C.meta)
         }
         return
     }
@@ -93,6 +94,7 @@ private fun DurationRow(start: OffsetDateTime?, seconds: Long?, preview: Boolean
             Text("Длительность", style = T.label)
             if (start != null && seconds != null) Text("${workoutInterval(start, seconds)} · включая отдых",
                 style = T.small, color = if (preview) C.secondary else C.meta)
+            else if (preview) Text(backdatedNote, style = T.small, color = C.secondary)
         }
         Text(durationLabel(seconds), style = if (preview) T.section else T.title,
             color = if (preview) C.ink else C.highlight)

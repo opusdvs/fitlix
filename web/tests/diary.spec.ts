@@ -913,6 +913,14 @@ test("calendar keeps the selected past date through retry, reload and completion
   expect(dates).toEqual(["2024-02-29", "2024-02-29"]);
   await page.reload();
   await expect(date).toHaveValue("2024-02-29");
+  await expect(main.getByText("Запись задним числом")).toBeVisible();
+  await expect(main.getByRole("group", { name: "Время с начала тренировки" })).toHaveCount(0);
+  await expect(main.locator("header time")).toHaveCount(0);
+  await main.getByRole("link", { name: "Свернуть" }).click();
+  const card = main.getByRole("region", { name: "Тренировка идёт" });
+  await expect(card).toContainText("Запись задним числом");
+  await expect(card).not.toContainText("включая отдых");
+  await card.getByRole("link", { name: "Продолжить тренировку" }).click();
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await addExercise(page, "Бег");
   await page.getByLabel(/Время, мин, «Бег»/).fill("20");
@@ -920,15 +928,24 @@ test("calendar keeps the selected past date through retry, reload and completion
   await page.getByRole("button", { name: "Завершить тренировку", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("29 февраля 2024");
+  await expect(dialog).toContainText("Не указана");
+  await expect(dialog).toContainText("Время заполнения дневника не учитывается.");
   await dialog.getByRole("button", { name: "Завершить тренировку" }).click();
   await expect(page.getByRole("heading", { name: "Итоги тренировки" })).toBeVisible();
   await expect(page.locator("time")).toHaveAttribute("datetime", "2024-02-29");
+  await expect(main.getByText("Не указана", { exact: true })).toBeVisible();
+  await expect(main).not.toContainText("включая отдых");
+  await expect(main).toContainText("20 минут");
   await page.getByRole("link", { name: "Открыть календарь" }).click();
   await previous.click();
   await expect(selected).toHaveAccessibleName(/завершено 1 занятие/);
   await selected.click();
   await expect(main.getByRole("link", { name: /20 мин/ })).toBeVisible();
   await expect(main.getByRole("button", { name: /Добавить за/ })).toHaveCount(0);
+  await main.getByRole("link", { name: /20 мин/ }).click();
+  await expect(main.getByText("Не указана", { exact: true })).toBeVisible();
+  await expect(main).not.toContainText("включая отдых");
+  await expect(main).toContainText("20 минут");
 });
 
 type PreviousResults = {

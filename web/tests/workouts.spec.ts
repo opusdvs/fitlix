@@ -328,7 +328,16 @@ test("autosaves the latest details in order and reopens the edited local date", 
   await notes.blur();
   await expect(page.getByText("Сохраняем изменения…")).toBeVisible();
   expect(writes).toHaveLength(1);
-  pause.resolve();
+  try {
+    await page.getByRole("link", { name: "Свернуть" }).click();
+    const card = page.getByRole("region", { name: "Тренировка идёт" });
+    await expect(card).toContainText("Запись задним числом");
+    await expect(card.getByRole("time")).toHaveAttribute("datetime", "2024-02-29");
+    await expect(card).not.toContainText("включая отдых");
+    await card.getByRole("link", { name: "Продолжить тренировку" }).click();
+  } finally {
+    pause.resolve();
+  }
   await expect(page.getByText("Изменения сохранены")).toBeVisible();
   expect(writes).toEqual([
     { name: "Спина", date: original.date, notes: "", version: 1 },
@@ -338,10 +347,15 @@ test("autosaves the latest details in order and reopens the edited local date", 
   await expect(name).toHaveValue("Спина");
   await expect(notes).toHaveValue("До обеда\nБез боли");
   await expect(page.locator("header")).toContainText("29 февраля 2024");
-  await expect(page.locator("header time")).toHaveAttribute("datetime", original.startedAt);
+  await expect(page.locator("header")).toContainText("Запись задним числом");
+  await expect(page.locator("header time")).toHaveCount(0);
+  expect((await (await page.request.get(endpoint + "/active")).json()).startedAt).toBe(
+    original.startedAt,
+  );
   await date.fill("2999-01-01");
   await expect(date).toHaveAttribute("aria-invalid", "true");
   await date.fill(original.date);
+  await expect(page.locator("header time")).toHaveAttribute("datetime", original.startedAt);
   await name.clear();
   await notes.clear();
   await expect(page.getByText("Изменения сохранены")).toBeVisible();
