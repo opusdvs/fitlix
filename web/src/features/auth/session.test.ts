@@ -2,6 +2,7 @@ import { hash } from "node:crypto";
 import { cookies } from "next/headers";
 import { afterEach, expect, it, vi } from "vitest";
 import { readSession, requireSession } from "./session";
+import { serverClockOffset } from "./fetch-session";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -28,6 +29,19 @@ const session = {
   name: "Иван",
   csrfToken: "a".repeat(43),
 };
+
+it("uses the HTTP date to compensate for a fast device clock", async () => {
+  givenSession("ABCDE2");
+  const date = "Fri, 18 Dec 2026 15:45:00 GMT";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(Response.json(session, { headers: { Date: date } })),
+  );
+  const { serverTime } = await requireSession();
+  expect(serverClockOffset(serverTime, Date.parse(date) + 300_000)).toBe(-300_000);
+  expect(serverClockOffset(serverTime, Date.parse(date) + 900)).toBe(0);
+  expect(serverClockOffset(undefined, Date.now())).toBe(0);
+});
 
 it("forwards just the session cookie to the internal API without shared caching", async () => {
   givenSession("ABCDE2");

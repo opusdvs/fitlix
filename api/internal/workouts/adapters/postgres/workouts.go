@@ -27,6 +27,11 @@ func (s Store) DeleteForUser(ctx context.Context, tx pgx.Tx, userID int64) error
 
 const fields = "id, workout_date, started_at, utc_offset_minutes, name, notes, version, source_workout_id, source_workout_version, source_workout_date"
 
+// PostgreSQL stores the instant, not the original UTC offset.
+func localStartTime(start time.Time, offsetMinutes int) time.Time {
+	return start.In(time.FixedZone("", offsetMinutes*60))
+}
+
 func readActive(row pgx.Row) (domain.ActiveWorkout, bool, error) {
 	var workout domain.ActiveWorkout
 	var date time.Time
@@ -46,8 +51,7 @@ func readActive(row pgx.Row) (domain.ActiveWorkout, bool, error) {
 	if sourceID != nil {
 		workout.SourceWorkout = &domain.SourceWorkout{ID: *sourceID, Version: *sourceVersion, Date: sourceDate.Format(time.DateOnly)}
 	}
-	// PostgreSQL stores the instant, not the original UTC offset.
-	workout.StartedAt = workout.StartedAt.In(time.FixedZone("", offset*60))
+	workout.StartedAt = localStartTime(workout.StartedAt, offset)
 	return workout, true, nil
 }
 

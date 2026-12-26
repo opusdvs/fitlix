@@ -3,11 +3,22 @@ package ru.fitlix.app.workouts
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
+import ru.fitlix.app.ServerClock
 import java.time.Instant
 import java.time.OffsetDateTime
 
 class WorkoutDurationTest {
     private val start = OffsetDateTime.parse("2026-02-01T18:00:00+03:00")
+
+    @Test fun clockCorrectsFiveMinutesOfSkewAndIgnoresSubsecondNoise() {
+        val now = start.plusMinutes(45).toInstant().toEpochMilli()
+        val clock = ServerClock()
+        val fast = now + 300_000
+        clock.sync(now, fast)
+        assertEquals(2700L, elapsedSeconds(start, clock.now(fast)))
+        clock.sync(now, now + 900)
+        assertEquals(now + 900, clock.now(now + 900))
+    }
 
     @Test fun elapsedIncludesRestAndTimeAwayFromScreen() {
         val now = Instant.parse("2026-02-01T15:45:00Z").toEpochMilli()

@@ -188,7 +188,7 @@ func overviewProgress(ctx context.Context, tx pgx.Tx, ownerID int64, active *dom
 		}
 	}
 	active.Date = date.Format(time.DateOnly)
-	active.StartedAt = active.StartedAt.In(time.FixedZone("", offset*60))
+	active.StartedAt = localStartTime(active.StartedAt, offset)
 	return ids, rows.Err()
 }
 

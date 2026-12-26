@@ -122,11 +122,15 @@ func summaryPayload(result domain.Summary) summaryResponse {
 		}
 		exercises[i] = item
 	}
-	return summaryResponse{
+	response := summaryResponse{
 		ID: result.ID, Status: "completed", Date: result.Date, Name: result.Name, Notes: result.Notes,
 		IsFirstWorkout: result.IsFirstWorkout, Exercises: exercises, Version: result.Version,
-		StartedAt: result.StartedAt, DurationSeconds: result.DurationSeconds,
 	}
+	if result.Timing != nil {
+		response.StartedAt = &result.Timing.StartedAt
+		response.DurationSeconds = &result.Timing.DurationSeconds
+	}
+	return response
 }
 
 func (h Handler) UpdateSummary(w http.ResponseWriter, r *http.Request, ownerID int64) error {

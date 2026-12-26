@@ -35,9 +35,10 @@ func (s Store) readSummary(ctx context.Context, tx pgx.Tx, ownerID, id int64, lo
 	}
 	var date, startedAt time.Time
 	var offset int
+	var duration *int64
 	var sourceDate *time.Time
 	err := tx.QueryRow(ctx, query, ownerID, id).Scan(&result.ID, &result.Name, &result.Notes, &result.Version,
-		&date, &sourceDate, &startedAt, &offset, &result.DurationSeconds, &result.IsFirstWorkout)
+		&date, &sourceDate, &startedAt, &offset, &duration, &result.IsFirstWorkout)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrNotFound
 	}
@@ -45,8 +46,8 @@ func (s Store) readSummary(ctx context.Context, tx pgx.Tx, ownerID, id int64, lo
 		return err
 	}
 	result.Date = date.Format(time.DateOnly)
-	if result.DurationSeconds != nil {
-		result.StartedAt = new(startedAt.In(time.FixedZone("", offset*60)))
+	if duration != nil {
+		result.Timing = &domain.WorkoutTiming{StartedAt: localStartTime(startedAt, offset), DurationSeconds: *duration}
 	}
 	var copied map[string]*domain.Performance
 	if !lock {

@@ -4,10 +4,16 @@ import { isProfile } from "../profile/api";
 const endpoint = "/api/v1/auth/session" satisfies keyof paths;
 type Session = paths[typeof endpoint]["get"]["responses"][200]["content"]["application/json"];
 
+export function serverClockOffset(serverTime: number | undefined, now: number) {
+  // HTTP dates have second precision. Ignore truncation and ordinary transit time.
+  const difference = serverTime === undefined ? 0 : serverTime - now;
+  return Math.abs(difference) > 2000 ? difference : 0;
+}
+
 export async function fetchSession(
   origin = "",
   headers?: HeadersInit,
-): Promise<Session | null | "unavailable"> {
+): Promise<(Session & { serverTime?: number }) | null | "unavailable"> {
   try {
     const response = await fetch(origin + endpoint, {
       headers,
@@ -28,7 +34,14 @@ export async function fetchSession(
         /^[A-Za-z0-9_-]{43}$/.test(session.csrfToken)
       ) {
         const { userId, name, email, csrfToken } = session;
-        return { userId, name, email, csrfToken };
+        const serverTime = Date.parse(response.headers.get("Date") ?? "");
+        return {
+          userId,
+          name,
+          email,
+          csrfToken,
+          serverTime: Number.isFinite(serverTime) ? serverTime : undefined,
+        };
       }
     }
   } catch {

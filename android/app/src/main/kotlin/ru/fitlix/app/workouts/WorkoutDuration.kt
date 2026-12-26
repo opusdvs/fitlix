@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import ru.fitlix.app.DiaryCard
+import ru.fitlix.app.serverClock
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -55,12 +56,12 @@ internal fun WorkoutClock(startedAt: String, date: String, preview: Boolean = fa
     val clock = remember(start) {
         flow {
             while (true) {
-                emit(elapsedSeconds(start, System.currentTimeMillis()))
+                emit(elapsedSeconds(start, serverClock.now()))
                 delay(1000)
             }
         }
     }
-    val seconds by clock.collectAsStateWithLifecycle(initialValue = elapsedSeconds(start, System.currentTimeMillis()))
+    val seconds by clock.collectAsStateWithLifecycle(initialValue = elapsedSeconds(start, serverClock.now()))
     if (preview) {
         DurationRow(start, seconds, preview = true)
         return

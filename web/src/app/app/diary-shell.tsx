@@ -67,12 +67,6 @@ export function WorkoutHeader({
             {active.sourceWorkout && <span className={styles.planLabel}>Повтор</span>}
             {active.planGoals && <span className={styles.planLabel}>По плану</span>}
             {date}
-            {active.date !== active.startedAt.slice(0, 10) && (
-              <>
-                {" "}
-                · Запись с <time dateTime={active.startedAt}>{active.startedAt.slice(11, 16)}</time>
-              </>
-            )}
           </span>
         ) : (
           <span>{today ? shortDate(today) : ""}</span>

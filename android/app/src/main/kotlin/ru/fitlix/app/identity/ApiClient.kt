@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import ru.fitlix.app.serverClock
 
 internal class ApiClient(private val origin: String) {
     private val client = OkHttpClient.Builder()
@@ -47,6 +48,7 @@ internal class ApiClient(private val origin: String) {
                 val retryAfter = response.header("Retry-After")?.toIntOrNull()?.takeIf { it > 0 }
                 throw ApiFailure(response.code, retryAfter ?: 60, if (response.code == 409) response.body?.string() else null)
             }
+            response.headers.getDate("Date")?.let { serverClock.sync(it.time, response.receivedResponseAtMillis) }
             read(response)
         }
     }
