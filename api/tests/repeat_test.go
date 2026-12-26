@@ -124,6 +124,24 @@ func TestRepeatPostgres(t *testing.T) {
 	if err := cat.Archive(ctx, owner, run.ID); err != nil {
 		t.Fatal(err)
 	}
+	// An archived exercise can only come from the same block in an owned source.
+	body := planWith(withCardio(personal, cardioGoal))
+	check(planRequest(token, csrf, body), 400)
+	from := func(source, input string) string {
+		return strings.Replace(input, "{", `{"copyFrom":"`+source+`",`, 1)
+	}
+	check(planRequest("other-repeat", foreign, from(id, body)), 400)
+	check(planRequest(token, csrf, from(id, strings.Replace(body, "10000000-", "10000001-", 1))), 400)
+	savedCopy := check(planRequest(token, csrf, from(id, body)), 201)
+	var savedPlan struct{ ID string }
+	if json.Unmarshal([]byte(savedCopy), &savedPlan) != nil || savedPlan.ID == "" || savedPlan.ID == id ||
+		!strings.Contains(savedCopy, cardioGoal) {
+		t.Fatal("missing copied personal goal", savedCopy)
+	}
+	if check(planRequest(token, csrf, from(id, body)), 200) != savedCopy {
+		t.Fatal("copy retry changed saved plan")
+	}
+	check(planRequest(token, csrf, from(savedPlan.ID, strings.Replace(body, "9d29ef50", "9d29ef51", 1))), 201)
 	first := checkConcurrentCreation(t, handler, repeat(), repeat()).Body.String()
 	var active struct {
 		ID, Name, Notes, Date string

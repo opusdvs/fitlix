@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.*
 import ru.fitlix.app.calendar.CalendarController
+import ru.fitlix.app.calendar.CopyChoice
 import ru.fitlix.app.exercises.*
 import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.workouts.*
@@ -39,6 +40,7 @@ private fun ApiFailure.startIssue(): StartIssue {
 internal data class DiaryState(
     val startIssue: StartIssue? = null,
     val repeat: RepeatRequest? = null,
+    val copying: CopyChoice? = null,
     val page: Page = Page.Home,
     val overview: Overview? = null,
     val recorder: Recorder? = null,
@@ -175,21 +177,26 @@ internal class Diary(
         showCalendar(date)
     }
 
-    fun copyPlan(id: String, version: Int, sourceDate: LocalDate, target: LocalDate) {
-        if (calendar.editing || target < LocalDate.now()) return
-        request({ copyPlan(id, version, sourceDate, target) }) {
+    fun chooseCopy(choice: CopyChoice?) {
+        if (!ui.loading) ui = ui.copy(copying = choice)
+    }
+
+    fun copyPlan(choice: CopyChoice) {
+        if (calendar.editing || choice.target < LocalDate.now()) return
+        chooseCopy(null)
+        request({ copyPlan(choice) }) {
             val source = try {
-                service.planCopy(id)
+                service.planCopy(choice.id)
             } catch (e: ApiFailure) {
                 if (e.status != 409) throw e
                 ui = ui.copy(error = "Тип упражнения изменился. Создать копию нельзя.")
                 return@request
             }
-            if (source.version != version) {
+            if (source.version != choice.version) {
                 ui = ui.copy(error = "Запись изменилась. Обновите её перед копированием.")
                 return@request
             }
-            calendar.openCopy(sourceDate, target, source)
+            calendar.openCopy(choice, source)
             enterCalendar()
         }
     }
@@ -263,7 +270,7 @@ internal class Diary(
 
     fun refresh() {
         if (ui.page == Page.Calendar && !ui.loading) refreshOverview()
-        if (ui.loading || ui.error != null || ui.repeat != null || ui.startIssue != null) return
+        if (ui.loading || ui.error != null || ui.repeat != null || ui.copying != null || ui.startIssue != null) return
         when (ui.page) {
             Page.Home -> home()
             Page.Calendar -> calendar.refresh()
@@ -425,6 +432,7 @@ internal class Diary(
                 ui = ui.copy(startIssue = null)
                 refresh()
             }
+            ui.copying != null -> chooseCopy(null)
             ui.repeat != null -> {
                 retryAction = null
                 ui = ui.copy(repeat = null, canRetry = false)

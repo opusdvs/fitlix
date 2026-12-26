@@ -97,6 +97,7 @@ func TestCreatePlanContract(t *testing.T) {
 		request(invalid, 400)
 	}
 	for _, extra := range []string{
+		`"copyFrom":null`, `"copyFrom":1`, `"copyFrom":"0"`, `"copyFrom":"01"`, `"copyFrom":"9223372036854775808"`,
 		`"ownerId":2`, `"exercises":null`, `"name":null`, `"notes":null`, `"name":"a\nb"`, `"notes":"\u0000"`,
 		`"name":"` + strings.Repeat("ё", 101) + `"`, `"notes":"` + strings.Repeat("💪", 2001) + `"`,
 	} {
@@ -195,7 +196,7 @@ func TestPlanGoalsContract(t *testing.T) {
 	}
 }
 
-func (s *workoutStore) InsertPlan(_ context.Context, _ int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
+func (s *workoutStore) InsertPlan(_ context.Context, _, _ int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
 	if s.requestID == requestID || s.err != nil {
 		return domain.Plan{}, false, s.err
 	}

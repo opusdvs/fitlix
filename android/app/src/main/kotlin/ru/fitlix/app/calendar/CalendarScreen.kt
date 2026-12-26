@@ -300,7 +300,9 @@ private fun PlanRow(
             FitlixButton("Запланировать ещё", calendar::create, Modifier.weight(1.25f), ButtonVariant.Secondary, enabled)
         }
     }
-    CopyPlanButton(diary, item.id, item.version, item.name, calendar.selected, planned = true, enabled = enabled)
+    FitlixButton("Копировать на дату", {
+        diary.chooseCopy(CopyChoice(item.id, item.version, item.name, calendar.selected, planned = true))
+    }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
 }
 
 internal fun CalendarWorkout.description() = exercises.mapIndexed { i, exercise ->

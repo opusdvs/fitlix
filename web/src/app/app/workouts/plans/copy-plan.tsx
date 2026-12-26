@@ -1,13 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useCalendar } from "../../../../features/calendar/calendar";
 import { moveMonth, selectDate, selectedDate } from "../../../../features/calendar/selection";
 import { recordName } from "../../../../features/workouts/details";
 import type { RecordStart } from "../../../../features/workouts/start-from-record";
 import { WorkoutDialog } from "../../../../features/workouts/workout-dialog";
-import { Button } from "../../../../shared/ui";
+import { Button, ButtonLink } from "../../../../shared/ui";
 import { MonthDays } from "../../calendar-days";
 import grid from "../../date-grid.module.css";
 import { dayMonth, localDateKey, longDate } from "../../dates";
@@ -44,7 +43,6 @@ function CopyDialog({
   today: Date;
   close: () => void;
 }) {
-  const router = useRouter();
   const title = useId();
   const description = useId();
   const [choice, setChoice] = useState(() => selectDate(today));
@@ -90,16 +88,12 @@ function CopyDialog({
           ? "В копии сохранятся упражнения и цели."
           : "Скопируются упражнения и подходы без результатов."}
       </p>
-      <Button
-        onClick={() => {
-          close();
-          router.push(
-            `${newPlan.href}?date=${localDateKey(selected)}&copyFrom=${source.id}&version=${source.version}`,
-          );
-        }}
+      <ButtonLink
+        href={`${newPlan.href}?date=${localDateKey(selected)}&copyFrom=${source.id}&version=${source.version}`}
+        prefetch={false}
       >
         Редактировать копию
-      </Button>
+      </ButtonLink>
     </WorkoutDialog>
   );
 }

@@ -155,7 +155,7 @@ class CalendarDeviceTest {
         }
         val diary = Diary(service, scope) { fail() }
         compose.runOnIdle { diary.openCalendar(today) }
-        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
         tap("Копировать на дату")
         val dialog = hasAnyAncestor(isDialog())
         compose.onNode(hasContentDescription("Предыдущий месяц") and dialog).assertIsNotEnabled()

@@ -21,7 +21,12 @@ import styles from "../plan.module.css";
 
 type Status = "idle" | "saving" | Awaited<ReturnType<typeof createPlan>>;
 
-type Props = { initialDate: string; csrfToken: string; user: Profile; source?: PlanCopy };
+type Props = {
+  initialDate: string;
+  csrfToken: string;
+  user: Profile;
+  source?: PlanCopy & { id: string };
+};
 
 export function PlanForm({ initialDate, csrfToken, user, source }: Props) {
   const router = useRouter();
@@ -85,6 +90,7 @@ export function PlanForm({ initialDate, csrfToken, user, source }: Props) {
         ...details,
         ...(goals.length && { exercises: goals }),
         requestId: requestId.current,
+        copyFrom: source?.id,
         utcOffsetMinutes: -new Date().getTimezoneOffset(),
       },
       csrfToken,

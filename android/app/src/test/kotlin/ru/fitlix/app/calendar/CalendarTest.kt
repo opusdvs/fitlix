@@ -84,17 +84,26 @@ class CalendarTest {
         assertEquals(listOf(false, true), blocks.map { it.exercise.isPersonal })
     }
 
+    @Test fun copyKeepsThePreferredDayAcrossShortMonths() {
+        val today = LocalDate.of(2027, 1, 21)
+        val choice = CopyChoice("5", 3, "Бег", today, planned = true, target = today.withDayOfMonth(31))
+        val february = choice.stepMonth(1, today)
+        assertEquals("2027-02-28", february.target.toString())
+        assertEquals("2027-03-31", february.stepMonth(1, today).target.toString())
+        assertEquals(today, february.select(LocalDate.of(2027, 2, 1)).stepMonth(-1, today).target)
+    }
+
     @Test fun copyOpensAnIndependentDraftThenPostsEditedNameAndOrderedGoals() = withCalendar { server, api ->
         val diary = Diary(api, this) { fail() }
         val today = LocalDate.now()
         val target = today.plusDays(2)
         val source = today.minusDays(1)
         try {
-            diary.copyPlan("5", 3, source, source)
+            diary.copyPlan(CopyChoice("5", 3, "План", source, true, source))
             assertFalse(diary.state.value.loading)
             assertEquals(1, server.requestCount) // Only the session was loaded.
             server.enqueue(MockResponse().setBody("""{"version":3,"name":"План","exercises":[$run,$lift]}"""))
-            diary.copyPlan("5", 3, source, target)
+            diary.copyPlan(CopyChoice("5", 3, "План", source, true, target))
             val state = diary.state.first { !it.loading }
             assertEquals(Page.Calendar, state.page)
             assertEquals("GET /api/v1/workouts/5/plan-copy HTTP/1.1", server.takeRequest().requestLine)
@@ -115,7 +124,7 @@ class CalendarTest {
             val saved = server.takeRequest()
             assertEquals("POST /api/v1/workouts/plans HTTP/1.1", saved.requestLine)
             val sent = Json.parseToJsonElement(saved.body.readUtf8()).jsonObject
-            val expected = """{"requestId":"${form.requestId}","date":"$target","utcOffsetMinutes":${sent["utcOffsetMinutes"]},
+            val expected = """{"copyFrom":"5","requestId":"${form.requestId}","date":"$target","utcOffsetMinutes":${sent["utcOffsetMinutes"]},
                 "name":"Отдельный план","notes":"","exercises":[
                 {"id":"$runId","exerciseId":"12","cardio":{"durationMinutes":null,"distanceMeters":1234}},
                 {"id":"$liftId","exerciseId":"13","sets":[{"id":"$setId","weightGrams":500,"reps":null}]}
@@ -131,11 +140,11 @@ class CalendarTest {
         val today = LocalDate.now()
         try {
             server.enqueue(MockResponse().setBody("""{"version":4,"name":"План","exercises":[]}"""))
-            diary.copyPlan("5", 3, today, today)
+            diary.copyPlan(CopyChoice("5", 3, "План", today, true))
             assertNotNull(diary.state.first { !it.loading }.error)
             assertFalse(diary.calendar.editing)
             server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"workout_exercise_changed"}"""))
-            diary.copyPlan("5", 4, today, today)
+            diary.copyPlan(CopyChoice("5", 4, "План", today, true))
             val state = diary.state.first { !it.loading }
             assertTrue(state.error.orEmpty().contains("Тип упражнения"))
             assertFalse(state.canRetry)

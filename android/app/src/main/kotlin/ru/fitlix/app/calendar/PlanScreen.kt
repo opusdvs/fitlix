@@ -151,7 +151,8 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm, today: 
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("ПЛАН    /    " + draft.date.displayDate("EE, d MMMM").uppercase(), style = T.meta, color = C.highlight)
+            val label = if (form.copyFrom == null) "ПЛАН" else "КОПИЯ ПЛАНА"
+            Text("$label    /    " + draft.date.displayDate("EE, d MMMM").uppercase(), style = T.meta, color = C.highlight)
             Spacer(Modifier.height(4.dp))
             val heading = if (original == null) "План тренировки" else "Изменить план"
             Text(if (original != null || draft.blocks.isEmpty()) heading else draft.name.ifBlank { heading },

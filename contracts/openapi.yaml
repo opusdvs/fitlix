@@ -226,7 +226,7 @@ paths:
         '404':
           $ref: '#/components/responses/WorkoutNotFound'
         '409':
-          description: Тип упражнения в каталоге больше не соответствует записи
+          description: Тип упражнения в каталоге несовместим с сохранёнными подходами или кардио
           content:
             application/json:
               schema:
@@ -1162,6 +1162,12 @@ components:
           format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           description: UUID нового плана в пределах аккаунта. При повторной отправке сохраняется.
+        copyFrom:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          description: >
+            Идентификатор своего плана или завершённой тренировки. Архивное упражнение
+            можно перенести только с исходным UUID блока и тем же exerciseId.
         date:
           type: string
           format: date

@@ -203,12 +203,12 @@ section.card {
   margin-top: var(--space-8);
 }
 
-.planActions :is(a, button) {
+.planActions > :is(a, button) {
   flex: 1 1 auto;
   padding-inline: var(--space-8);
 }
 
-.planActions [data-variant="secondary"] {
+.planActions > [data-variant="secondary"] {
   min-height: 44px;
 }
 

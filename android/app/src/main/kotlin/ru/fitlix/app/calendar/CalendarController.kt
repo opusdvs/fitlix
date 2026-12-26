@@ -149,10 +149,10 @@ internal class CalendarController(
         ui = ui.copy(form = PlanForm(Draft("", selected.toString(), "", emptyList())), error = null)
     }
 
-    fun openCopy(sourceDate: LocalDate, target: LocalDate, source: PlanCopy) {
+    fun openCopy(choice: CopyChoice, source: PlanCopy) {
         read?.cancel()
-        preferredDay = sourceDate.dayOfMonth
-        ui = CalendarState(sourceDate, form = source.onDate(target))
+        preferredDay = choice.date.dayOfMonth
+        ui = CalendarState(choice.date, form = source.onDate(choice))
     }
 
     fun editPlan() {

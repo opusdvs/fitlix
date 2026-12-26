@@ -21,7 +21,7 @@ export default async function NewPlan({
   const { sessionKey, csrfToken, name, email } = await requireSession();
   const { date, copyFrom, version } = await searchParams;
   if (typeof date !== "string" || !validDate(date)) redirect(calendar.href);
-  let source: PlanCopy | undefined;
+  let source: (PlanCopy & { id: string }) | undefined;
   if (copyFrom !== undefined) {
     if (
       typeof copyFrom !== "string" ||
@@ -33,7 +33,7 @@ export default async function NewPlan({
     if (response.ok) {
       const data: unknown = await response.json();
       if (!isPlanCopy(data)) throw new Error("Invalid plan copy");
-      if (String(data.version) === version) source = data;
+      if (String(data.version) === version) source = { ...data, id: copyFrom };
     } else if (![400, 404, 409].includes(response.status)) throw new Error("Plan copy unavailable");
     if (!source) {
       return (

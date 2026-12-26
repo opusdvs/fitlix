@@ -493,6 +493,8 @@ export interface components {
              * @description UUID нового плана в пределах аккаунта. При повторной отправке сохраняется.
              */
             requestId: string;
+            /** @description Идентификатор своего плана или завершённой тренировки. Архивное упражнение можно перенести только с исходным UUID блока и тем же exerciseId. */
+            copyFrom?: string;
             /**
              * Format: date
              * @description Сегодняшняя или будущая дата по местному времени пользователя
@@ -1365,7 +1367,7 @@ export interface operations {
             400: components["responses"]["InvalidRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["WorkoutNotFound"];
-            /** @description Тип упражнения в каталоге больше не соответствует записи */
+            /** @description Тип упражнения в каталоге несовместим с сохранёнными подходами или кардио */
             409: {
                 headers: {
                     [name: string]: unknown;

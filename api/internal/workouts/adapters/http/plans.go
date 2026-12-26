@@ -11,14 +11,20 @@ import (
 
 func (h Handler) CreatePlan(w http.ResponseWriter, r *http.Request, ownerID int64) error {
 	var body map[string]json.RawMessage
-	var requestID string
+	var requestID, rawSource string
 	var offset int
 	var details domain.Details
 	if !httpapi.DecodeJSONLimit(w, r, &body, maxWorkoutBytes) ||
 		!field(body, "requestId", &requestID) || !field(body, "utcOffsetMinutes", &offset) ||
 		!field(body, "date", &details.Date) ||
+		(body["copyFrom"] != nil && (!field(body, "copyFrom", &rawSource) || rawSource == "")) ||
 		(body["name"] != nil && !field(body, "name", &details.Name)) ||
 		(body["notes"] != nil && !field(body, "notes", &details.Notes)) {
+		httpapi.WriteError(w, 400, "invalid_request")
+		return nil
+	}
+	copyFrom, valid := parseID(rawSource)
+	if rawSource != "" && !valid {
 		httpapi.WriteError(w, 400, "invalid_request")
 		return nil
 	}
@@ -27,7 +33,7 @@ func (h Handler) CreatePlan(w http.ResponseWriter, r *http.Request, ownerID int6
 		httpapi.WriteError(w, 400, "invalid_request")
 		return nil
 	}
-	plan, created, err := h.Workouts.CreatePlan(r.Context(), ownerID, requestID, offset, details, blocks)
+	plan, created, err := h.Workouts.CreatePlan(r.Context(), ownerID, copyFrom, requestID, offset, details, blocks)
 	switch {
 	case errors.Is(err, domain.ErrInvalidDetails), errors.Is(err, domain.ErrInvalidOffset), errors.Is(err, domain.ErrInvalidExercises):
 		httpapi.WriteError(w, 400, "invalid_request")

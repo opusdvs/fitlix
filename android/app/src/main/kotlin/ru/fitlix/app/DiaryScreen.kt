@@ -14,6 +14,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.calendar.CalendarScreen
+import ru.fitlix.app.calendar.CopyPlanDialog
 import ru.fitlix.app.exercises.CatalogScreen
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
@@ -32,6 +33,7 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
         return
     }
     StartDialog(diary, ui)
+    ui.copying?.let { CopyPlanDialog(diary, it) }
     val record = ui.recorder
     key(ui.page) {
         when (ui.page) {

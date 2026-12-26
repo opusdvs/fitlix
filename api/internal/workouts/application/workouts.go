@@ -13,7 +13,7 @@ type Store interface {
 	Repeat(ctx context.Context, ownerID, id int64, version int32, start domain.WorkoutStart) (domain.ActiveWorkout, bool, error)
 	UpdatePlan(ctx context.Context, ownerID int64, previous domain.Plan, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
 	DeletePlan(ctx context.Context, ownerID, id int64, version int32) (bool, error)
-	InsertPlan(ctx context.Context, ownerID int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
+	InsertPlan(ctx context.Context, ownerID, copyFrom int64, requestID string, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error)
 	PlanByRequest(ctx context.Context, ownerID int64, requestID string) (domain.Plan, bool, error)
 	Plan(ctx context.Context, ownerID, id int64) (domain.Plan, error)
 	PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan, error)
@@ -164,7 +164,7 @@ func (w Workouts) PlanCopy(ctx context.Context, ownerID, id int64) (domain.Plan,
 	return source, source.ValidateExerciseTypes()
 }
 
-func (w Workouts) CreatePlan(ctx context.Context, ownerID int64, requestID string, offsetMinutes int, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
+func (w Workouts) CreatePlan(ctx context.Context, ownerID, copyFrom int64, requestID string, offsetMinutes int, details domain.Details, blocks []domain.Block) (domain.Plan, bool, error) {
 	allowed, err := details.CanCreatePlan(time.Now(), offsetMinutes, requestID)
 	if err != nil {
 		return domain.Plan{}, false, err
@@ -174,7 +174,7 @@ func (w Workouts) CreatePlan(ctx context.Context, ownerID int64, requestID strin
 	}
 	details.Version = 1
 	if allowed {
-		plan, created, err := w.Store.InsertPlan(ctx, ownerID, requestID, details, blocks)
+		plan, created, err := w.Store.InsertPlan(ctx, ownerID, copyFrom, requestID, details, blocks)
 		if err != nil || created {
 			return plan, created, err
 		}

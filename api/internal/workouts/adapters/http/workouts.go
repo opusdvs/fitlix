@@ -298,7 +298,10 @@ func readBlocks(body map[string]json.RawMessage, input blockInput) ([]domain.Blo
 }
 
 func pathID(r *http.Request) (int64, bool) {
-	raw := r.PathValue("id")
+	return parseID(r.PathValue("id"))
+}
+
+func parseID(raw string) (int64, bool) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	return id, err == nil && id > 0 && raw == strconv.FormatInt(id, 10)
 }
