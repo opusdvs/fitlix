@@ -51,6 +51,14 @@ internal data class EditableBlock(val id: String, val exercise: Exercise, val li
         else Block(id, exercise, lines.map { it.lift() })
 
     fun replace(line: Line) = copy(lines = lines.map { if (it.id == line.id) line else it })
+
+    fun copySet(lineId: String): EditableBlock {
+        val index = lines.indexOfFirst { it.id == lineId }
+        if (cardio || index < 0) return this
+        val source = lines[index]
+        val duplicate = Line(first = source.first, second = source.second)
+        return copy(lines = lines.toMutableList().apply { add(index + 1, duplicate) })
+    }
 }
 
 @Serializable

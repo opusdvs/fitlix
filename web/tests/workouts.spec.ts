@@ -873,6 +873,44 @@ test.describe("editing an active workout", () => {
     await expect(saved).toBeVisible();
   });
 
+  test("copies a strength set just below the source without marking it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await addExercise(page, "Жим штанги лёжа");
+    const saved = page.getByText("Изменения сохранены");
+    const progress = page.getByRole("progressbar");
+    const copy = page.getByRole("button", { name: /Копировать подход 1 «Жим штанги лёжа»/ });
+    const original = page.getByLabel(/Повторения, подход 1/);
+    const second = page.getByLabel(/Повторения, подход 2/);
+    await page.getByRole("button", { name: /Добавить подход/ }).click();
+    await page.getByLabel(/Вес, кг, подход 1/).fill("80");
+    await original.fill("10");
+    await page.getByRole("checkbox").check();
+    await expect(progress).toContainText("1 / 1");
+    await expect(copy).toBeVisible();
+    await copy.click();
+    await expect(page.getByLabel(/Вес, кг, подход 2/)).toHaveValue("80");
+    await expect(second).toHaveValue("10");
+    await expect(page.getByRole("checkbox", { name: /Выполнен подход 2/ })).not.toBeChecked();
+    await second.fill("8");
+    await second.blur();
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await expect(original).toHaveValue("10");
+    await expect(second).toHaveValue("8");
+    await expect(page.getByRole("checkbox", { name: /Выполнен подход 1/ })).toBeChecked();
+    await expect(progress).toContainText("1 / 2");
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await copy.click();
+    await expect(second).toHaveValue("10");
+    await expect(page.getByLabel(/Повторения, подход 3/)).toHaveValue("8");
+    await expect(progress).toContainText("1 / 3");
+    await page.getByRole("button", { name: /Убрать из тренировки «Жим штанги лёжа»/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+    await expect(saved).toBeVisible();
+  });
+
   test("sets follow their own block and deleting the last set keeps the exercise", async ({
     page,
   }) => {

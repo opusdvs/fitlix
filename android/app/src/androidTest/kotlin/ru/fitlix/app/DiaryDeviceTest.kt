@@ -103,6 +103,33 @@ class DiaryDeviceTest {
         }
     }
 
+    @Test fun copyingASetInsertsAnIndependentUnmarkedRowBelowIt() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("block", service.catalog().first(), listOf(Lift("set", 80000, 10, true))),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        val copy = compose.onNodeWithContentDescription("Копировать подход 1 «Приседания»")
+        copy.performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Приседания, Кг, 2").assertTextEquals("80")
+        val reps = compose.onNodeWithContentDescription("Приседания, Повт., 2")
+        reps.assertTextEquals("10").performTextReplacement("8")
+        compose.onNodeWithContentDescription("Приседания, Повт., 1").assertTextEquals("10")
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
+        compose.onNodeWithContentDescription("Готов, подход 2").assertIsOff()
+        compose.onNodeWithText("1 / 2").assertExists()
+
+        copy.performScrollTo().performClick()
+        reps.assertTextEquals("10")
+        compose.onNodeWithContentDescription("Приседания, Повт., 3").assertTextEquals("8")
+        compose.onNodeWithText("1 / 3").assertExists()
+    }
+
     @Test fun conflictCanBeDismissedAndResolvedWithoutOverwritingServer() {
         val service = TestDiary()
         val base = runBlocking { service.start(null, null, 0) }

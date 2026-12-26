@@ -67,6 +67,15 @@ export function WorkoutSets({
     edit((current) => [...current, set]);
   }
 
+  function copySet(id: string) {
+    const copy = newSet();
+    edit((current) =>
+      current.flatMap((set) =>
+        set.id === id ? [set, { ...copy, weightGrams: set.weightGrams, reps: set.reps }] : [set],
+      ),
+    );
+  }
+
   function update(id: string, field: SetField, value: SetDraft[SetField]) {
     const clearReps = field === "reps" && value === null;
     if (clearReps) onSetFocus(id);
@@ -91,7 +100,12 @@ export function WorkoutSets({
           )}
           <span>{extraWeightHintId ? "+ кг" : "Вес, кг"}</span>
           <span>{isActive ? "Повт." : "Повторения"}</span>
-          {isActive && <span>Готов</span>}
+          {isActive && (
+            <>
+              <span>Готов</span>
+              <span className={styles.copyHeading}>Копия</span>
+            </>
+          )}
         </div>
       )}
       {sets.map((set, index) => {
@@ -149,6 +163,32 @@ export function WorkoutSets({
                   edit((current) => setCompleted(current, set.id, completed));
                 }}
               />
+            )}
+            {isActive && (
+              <Button
+                className={styles.copy}
+                variant="secondary"
+                disabled={locked}
+                aria-label={`Копировать ${name}`}
+                title="Копировать подход"
+                onClick={() => copySet(set.id)}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="8" y="8" width="13" height="13" rx="2" />
+                  <path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2" />
+                </svg>
+                <span>Копировать</span>
+              </Button>
             )}
             <Button
               className={styles.remove}

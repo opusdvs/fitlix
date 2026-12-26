@@ -178,6 +178,16 @@ class RecorderTest {
         assertFalse(recorder.pending)
     }
 
+    @Test fun copiedLiftGetsItsOwnIdentityAndKeepsTheNextLiftInPlace() {
+        val source = Line("first", "62,5", "10", done = true)
+        val next = Line("next", "", "8")
+        val block = EditableBlock("bench", bench, listOf(source, next))
+        val result = block.copySet(source.id).result().sets
+        assertEquals(3, result.map { it.id }.distinct().size)
+        assertEquals(listOf(source.lift(), Lift(result[1].id, 62500, 10, false), next.lift()), result)
+        assertEquals(listOf(source, next), block.lines)
+    }
+
     @Test fun mixedNumbersAndMarks() {
         val set = Line("s", "62,125", "8", true)
         assertEquals(62125, set.lift().weightGrams)

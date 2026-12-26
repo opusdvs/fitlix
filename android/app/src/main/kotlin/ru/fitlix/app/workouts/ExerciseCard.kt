@@ -48,6 +48,7 @@ internal fun ExerciseCard(
             val compact = maxWidth < 358.dp
             val gap = if (compact) 4.dp else 8.dp
             val inset = if (compact) 9.dp else 13.dp
+            val stackActions = maxWidth - inset * 2 < 310.dp
             Column(Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 5.dp, bottom = 17.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically,
@@ -67,7 +68,7 @@ internal fun ExerciseCard(
                     plan?.cardio?.let { CardioHint("План", it) }
                     previous?.cardio?.let { CardioHint(previous.date?.displayDate() ?: "Ранее", it) }
                 } else if (block.lines.isNotEmpty()) {
-                    SetHeading(item, plan, previous, compact)
+                    SetHeading(item, plan, previous, compact, stackActions)
                 }
                 block.lines.forEachIndexed { i, line ->
                     key(line.id) {
@@ -77,6 +78,15 @@ internal fun ExerciseCard(
                         DisposableEffect(lineKey) {
                             requesters[lineKey] = requester
                             onDispose { requesters.remove(lineKey) }
+                        }
+                        val actions: @Composable RowScope.() -> Unit = {
+                            SetActions("подход $n «${item.name}»", enabled, stackActions,
+                                onCopy = { recorder.edit(true) { change(block.id) { it.copySet(line.id) } } },
+                                onRemove = {
+                                    if (line.first.isEmpty() && line.second.isEmpty()) dropSet(line.id)
+                                    else removeSet = line.id
+                                },
+                            )
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (block.cardio) gap + 4.dp else 4.dp)) {
@@ -98,16 +108,12 @@ internal fun ExerciseCard(
                             if (!block.cardio) {
                                 FitlixCheckbox("Готов, подход $n", line.done, { onToggle(line) },
                                     enabled = enabled && (line.done || line.ready(false)))
-                                IconButton(
-                                    onClick = {
-                                        if (line.first.isEmpty() && line.second.isEmpty()) dropSet(line.id)
-                                        else removeSet = line.id
-                                    },
-                                    enabled = enabled, modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(painterResource(R.drawable.remove_set), "Удалить подход $n «${item.name}»", tint = C.secondary)
-                                }
+                                if (!stackActions) actions()
                             }
+                        }
+                        if (!block.cardio && stackActions) {
+                            Row(Modifier.fillMaxWidth().padding(start = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
                         }
                         if (!line.valid(block.cardio)) Text(
                             if (block.cardio) "Минуты — целое число от 1. Дистанция — от 0,001 км, до трёх знаков после запятой."
@@ -151,7 +157,26 @@ internal fun ExerciseCard(
 }
 
 @Composable
-private fun SetHeading(item: Exercise, plan: Hint?, previous: Hint?, compact: Boolean) {
+private fun RowScope.SetActions(
+    name: String, enabled: Boolean, withLabel: Boolean, onCopy: () -> Unit, onRemove: () -> Unit,
+) {
+    val copy = painterResource(R.drawable.copy_set)
+    if (withLabel) {
+        FitlixButton("Копировать", onCopy, Modifier.weight(1f), ButtonVariant.SecondaryCompact, enabled) {
+            Icon(copy, "Копировать $name")
+        }
+    } else {
+        IconButton(onCopy, Modifier.size(44.dp).background(C.tint, S.field), enabled = enabled) {
+            Icon(copy, "Копировать $name", tint = C.ink)
+        }
+    }
+    IconButton(onRemove, Modifier.size(44.dp), enabled = enabled) {
+        Icon(painterResource(R.drawable.remove_set), "Удалить $name", tint = C.secondary)
+    }
+}
+
+@Composable
+private fun SetHeading(item: Exercise, plan: Hint?, previous: Hint?, compact: Boolean, stackActions: Boolean) {
     val style = if (compact) T.caption else T.small
     val reference = when {
         plan != null && previous != null -> ""
@@ -164,7 +189,10 @@ private fun SetHeading(item: Exercise, plan: Hint?, previous: Hint?, compact: Bo
             Text(label, Modifier.weight(1f), style = style, color = C.secondary, textAlign = TextAlign.Center)
         }
         Text("Готов", Modifier.width(44.dp), style = style, color = C.secondary, textAlign = TextAlign.Center)
-        Spacer(Modifier.width(44.dp))
+        if (!stackActions) {
+            Text("Копия", Modifier.width(44.dp), style = style, color = C.secondary, textAlign = TextAlign.Center)
+            Spacer(Modifier.width(44.dp))
+        }
     }
 }
 
