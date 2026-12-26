@@ -65,6 +65,31 @@ test("keeps personal and shared favorites across views without changing the work
   await expect(page.getByRole("link", { name: "История упражнения «Бег»" })).toBeVisible();
 });
 
+test("a refreshed catalog picks up a newer favorite change from another device", async ({
+  page,
+  context,
+}) => {
+  const running = { name: "Избранное: Бег", exact: true };
+  await page.goto("/app/exercises");
+  const star = page.getByRole("button", running);
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true");
+
+  const other = await context.newPage();
+  await other.goto("/app/exercises");
+  const otherStar = other.getByRole("button", running);
+  await expect(otherStar).toHaveAttribute("aria-pressed", "true");
+  await otherStar.click();
+  await expect(otherStar).toHaveAttribute("aria-pressed", "false");
+
+  const squat = page.getByRole("button", { name: "Избранное: Приседания", exact: true });
+  await squat.click();
+  await expect(squat).toHaveAttribute("aria-pressed", "true");
+  await expect(star).toHaveAttribute("aria-pressed", "false");
+  await squat.click();
+  await expect(squat).toHaveAttribute("aria-pressed", "false");
+});
+
 for (const width of [320, 390, 1440]) {
   test(`adds a selection across filters in order with one confirmation at ${width}px`, async ({
     page,

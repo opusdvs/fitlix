@@ -108,42 +108,44 @@ export async function saveExercise(
   }
 }
 
+type FavoriteBody =
+  paths["/api/v1/exercises/{id}/favorite"]["put"]["requestBody"]["content"]["application/json"];
+
+async function putExerciseAction(
+  id: string,
+  csrfToken: string,
+  action: { path: "favorite"; body: FavoriteBody } | { path: "archive" },
+): Promise<Failure | null> {
+  const headers = new Headers({ "X-CSRF-Token": csrfToken });
+  if (action.path === "favorite") headers.set("Content-Type", "application/json");
+  try {
+    const response = await fetch(`${endpoint}/${id}/${action.path}`, {
+      method: "PUT",
+      headers,
+      body: action.path === "favorite" ? JSON.stringify(action.body) : undefined,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+    });
+    return response.status === 204 ? null : await failure(response, id);
+  } catch {
+    return "unavailable";
+  }
+}
+
 export async function setExerciseFavorite(
   id: string,
   isFavorite: boolean,
   csrfToken: string,
 ): Promise<"saved" | Failure> {
-  const body: paths["/api/v1/exercises/{id}/favorite"]["put"]["requestBody"]["content"]["application/json"] =
-    { isFavorite };
-  try {
-    const response = await fetch(`${endpoint}/${id}/favorite`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      body: JSON.stringify(body),
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(15000),
-    });
-    return response.status === 204 ? "saved" : await failure(response, id);
-  } catch {
-    return "unavailable";
-  }
+  const error = await putExerciseAction(id, csrfToken, { path: "favorite", body: { isFavorite } });
+  return error ?? "saved";
 }
 
 export async function archiveExercise(
   id: string,
   csrfToken: string,
 ): Promise<"archived" | Failure> {
-  try {
-    const response = await fetch(`${endpoint}/${id}/archive`, {
-      method: "PUT",
-      headers: { "X-CSRF-Token": csrfToken },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(15000),
-    });
-    return response.status === 204 ? "archived" : await failure(response, id);
-  } catch {
-    return "unavailable";
-  }
+  const error = await putExerciseAction(id, csrfToken, { path: "archive" });
+  return error ?? "archived";
 }

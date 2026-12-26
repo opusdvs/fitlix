@@ -224,6 +224,7 @@ button.row {
   margin: 0 0 var(--space-8);
   color: var(--color-state-error);
   font: var(--font-small);
+  letter-spacing: var(--tracking-small);
 }
 
 .history {

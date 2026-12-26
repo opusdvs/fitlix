@@ -40,7 +40,13 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
     { kind: "edit"; item: Exercise } | { kind: "create" } | null
   >(null);
   const [changes, setChanges] = useState(new Map<string, Exercise | null>());
-  // Reflect confirmed writes immediately, even while the server page refreshes.
+  // Local writes bridge the time until a new server catalog arrives. Another
+  // device may already have changed the same exercise in the meantime.
+  const [previousItems, setPreviousItems] = useState(items);
+  if (previousItems !== items) {
+    setPreviousItems(items);
+    if (changes.size) setChanges(new Map());
+  }
   const byId = new Map(items.map((item) => [item.id, item]));
   let catalog = items;
   if (changes.size) {

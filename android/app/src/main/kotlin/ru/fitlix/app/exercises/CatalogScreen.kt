@@ -89,18 +89,16 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
         if (results.isEmpty()) {
             val empty = catalog.items?.isEmpty() == true
             val favorites = !empty && filter.copy(query = filter.query.trim()) == Filter(favoritesOnly = true)
+            val (title, hint) = when {
+                empty -> "Каталог пока пуст" to "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
+                favorites -> "В избранном пока пусто" to
+                    "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+                plan -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
+                else -> "Ничего не найдено" to "Измените запрос, сбросьте фильтры или создайте своё упражнение."
+            }
             DiaryCard(inset = 20.dp) {
-                Text(when {
-                    empty -> "Каталог пока пуст"
-                    favorites -> "В избранном пока пусто"
-                    else -> "Ничего не найдено"
-                }, style = T.section)
-                Text(when {
-                    empty -> "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
-                    favorites -> "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
-                    plan -> "Измените запрос или сбросьте фильтры."
-                    else -> "Измените запрос, сбросьте фильтры или создайте своё упражнение."
-                }, style = T.body, color = C.secondary)
+                Text(title, style = T.section)
+                Text(hint, style = T.body, color = C.secondary)
                 if (favorites) FitlixButton("Показать все упражнения", { diary.filter(Filter()) }, Modifier.fillMaxWidth())
             }
         }
