@@ -178,6 +178,30 @@ class RecorderTest {
         assertFalse(recorder.pending)
     }
 
+    @Test fun previousLiftFillsOnlyItsOwnLineAndCanBeEditedBeforeMarking() {
+        val warmup = Line("first", "70", "12", done = true)
+        val block = EditableBlock("bench", bench, listOf(warmup, Line("second"), Line("extra")))
+        val previous = Hint(blockId = block.id, sets = listOf(Lift("second", 80000, 10)))
+        val filled = block.applyPrevious("second", previous)
+        assertEquals(listOf(warmup, Line("second", "80", "10"), Line("extra")), filled.lines)
+        val edited = filled.replace(filled.lines[1].input(false, "8"))
+        assertEquals(Lift("second", 80000, 8), edited.result().sets[1])
+        assertEquals(10, previous.sets.single().reps)
+        assertEquals(block, block.applyPrevious("extra", previous))
+    }
+
+    @Test fun previousCardioFillsTimeAndOnlyTheRecordedDistance() {
+        val block = EditableBlock("run", run, listOf(Line("run", "", "4")))
+        val previous = Hint(blockId = "run", cardio = Cardio(20, 3200))
+        val filled = block.applyPrevious("run", previous)
+        assertEquals(Line("run", "20", "3,2"), filled.lines.single())
+        val edited = filled.replace(filled.lines.single().input(false, "3", cardio = true))
+        assertEquals(Cardio(20, 3000), edited.result().cardio)
+        val timeOnly = previous.copy(cardio = Cardio(15, null))
+        assertEquals(Line("run", "15", ""), edited.applyPrevious("run", timeOnly).lines.single())
+        assertEquals(block, block.applyPrevious("run", previous.copy(blockId = "other")))
+    }
+
     @Test fun copiedLiftGetsItsOwnIdentityAndKeepsTheNextLiftInPlace() {
         val source = Line("first", "62,5", "10", done = true)
         val next = Line("next", "", "8")

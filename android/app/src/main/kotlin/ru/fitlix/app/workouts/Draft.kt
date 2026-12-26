@@ -52,6 +52,14 @@ internal data class EditableBlock(val id: String, val exercise: Exercise, val li
 
     fun replace(line: Line) = copy(lines = lines.map { if (it.id == line.id) line else it })
 
+    fun applyPrevious(lineId: String, previous: Hint): EditableBlock {
+        if (previous.blockId != id) return this
+        val line = lines.find { it.id == lineId } ?: return this
+        val result = if (cardio) previous.cardio?.toLine(id)
+            else previous.sets.find { it.id == lineId }?.toLine()
+        return if (result == null) this else replace(result.copy(done = line.done))
+    }
+
     fun copySet(lineId: String): EditableBlock {
         val index = lines.indexOfFirst { it.id == lineId }
         if (cardio || index < 0) return this
@@ -91,11 +99,12 @@ internal data class Draft(val name: String, val date: String, val notes: String,
     }
 }
 
+private fun Lift.toLine() = Line(id, formatAmount(weightGrams), reps?.toString().orEmpty(), completed)
+
+private fun Cardio.toLine(id: String) =
+    Line(id, durationMinutes?.toString().orEmpty(), formatAmount(distanceMeters), completed)
+
 internal fun Workout.draft() = Draft(name, date, notes, exercises.map { block ->
-    val lines = block.cardio?.let {
-        listOf(Line(block.id, it.durationMinutes?.toString().orEmpty(), formatAmount(it.distanceMeters), it.completed))
-    } ?: block.sets.map {
-        Line(it.id, formatAmount(it.weightGrams), it.reps?.toString().orEmpty(), it.completed)
-    }
+    val lines = block.cardio?.let { listOf(it.toLine(block.id)) } ?: block.sets.map { it.toLine() }
     EditableBlock(block.id, block.exercise, lines)
 })

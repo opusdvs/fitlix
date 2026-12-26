@@ -827,7 +827,8 @@ async function completedWorkout(
   name: string,
   notes: string,
   exerciseId = "18",
-  weightGrams = 62750,
+  weightGrams: number | null = 62750,
+  distanceMeters: number | null = 3000,
 ) {
   const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
   const headers = { Origin: new URL(testOptions.baseURL!).origin, "X-CSRF-Token": csrfToken };
@@ -856,7 +857,7 @@ async function completedWorkout(
         {
           id: randomUUID(),
           exerciseId: "33",
-          cardio: { durationMinutes: 20, distanceMeters: 3000, completed: true },
+          cardio: { durationMinutes: 20, distanceMeters, completed: true },
         },
       ],
     },
@@ -1088,7 +1089,7 @@ test.describe("completed workouts alongside a plan", () => {
         data: { version: 1, utcOffsetMinutes: 840 },
       });
       expect(start.status()).toBe(201);
-      const { id, version } = await start.json();
+      const { id } = await start.json();
       await page.goto("/app/workouts/new");
       const list = page.getByRole("list", { name: "Упражнения" });
       await expect(list.getByLabel(/^Вес, кг, подход 1/)).toHaveAccessibleDescription(
@@ -1102,7 +1103,37 @@ test.describe("completed workouts alongside a plan", () => {
       );
       for (const field of await list.getByRole("textbox").all())
         await expect(field).toHaveValue("");
+      const previous = list.getByRole("button", { name: /Подставить 62,75 × 12/ });
+      await expect(list.getByRole("button", { name: /Подставить .*подход/ })).toHaveCount(1);
+      await expect(previous).toBeEnabled();
+      await previous.press("Enter");
+      const weight = list.getByLabel(/^Вес, кг, подход 1/);
+      await expect(weight).toHaveValue("62,75");
+      expect(await weight.evaluate((input) => input.scrollWidth <= input.clientWidth)).toBe(true);
+      const reps = list.getByLabel(/^Повторения, подход 1/);
+      await expect(reps).toHaveValue("12");
+      await expect(list.getByLabel(/^Повторения, подход 2/)).toHaveValue("");
+      await expect(list.getByRole("checkbox", { checked: true })).toHaveCount(0);
+      await reps.fill("8");
+      await reps.blur();
+      await list.getByRole("button", { name: /Подставить .*20 мин · 3 км/ }).click();
+      await expect(list.getByLabel(/^Время, мин/)).toHaveValue("20");
+      const distance = list.getByLabel(/^Дистанция, км/);
+      await expect(distance).toHaveValue("3");
+      await expect(page.getByRole("button", { name: "Отметить бег выполненным" })).toBeVisible();
+      await distance.fill("3,2");
+      await distance.blur();
+      await expect(page.getByText("Изменения сохранены")).toBeVisible();
+      await page.reload();
+      await expect(weight).toHaveValue("62,75");
+      await expect(reps).toHaveValue("8");
+      await expect(list.getByLabel(/^Время, мин/)).toHaveValue("20");
+      await expect(distance).toHaveValue("3,2");
+      await expect(list.getByRole("button", { name: /Снять отметку выполнения/ })).toHaveCount(0);
+      await expect(previous).toBeVisible();
+      await expect(list.getByRole("checkbox", { checked: true })).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      const { version } = await (await page.request.get(activeWorkout)).json();
       const cancel = await page.request.put(`/api/v1/workouts/${id}/cancellation`, {
         headers,
         data: { version },
@@ -1204,6 +1235,32 @@ const activeWorkout = "/api/v1/workouts/active";
 async function expectNoActiveWorkout(page: Page) {
   expect((await page.request.get(activeWorkout)).status()).toBe(204);
 }
+
+test("previous results without weight or distance clear only those optional fields", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const record = await completedWorkout(page, "2024-12-15", "Зал", "", "18", null, null);
+  await page.goto(record);
+  await page.getByRole("button", { name: "Повторить тренировку" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Начать сегодня" }).click();
+  const list = page.getByRole("list", { name: "Упражнения" });
+  const weight = list.getByLabel(/^Вес, кг, подход 1/);
+  const distance = list.getByLabel(/^Дистанция, км/);
+  await weight.fill("70");
+  await distance.fill("4");
+  await list.getByRole("button", { name: /Подставить — × 12/ }).click();
+  await expect(weight).toHaveValue("");
+  await expect(list.getByLabel(/^Повторения, подход 1/)).toHaveValue("12");
+  await expect(distance).toHaveValue("4");
+  await list.getByRole("button", { name: /Подставить .*20 мин/ }).click();
+  await expect(list.getByLabel(/^Время, мин/)).toHaveValue("20");
+  await expect(distance).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Отметить бег выполненным" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await cancelRepeat(page, 320);
+  await deleteCompletedWorkouts(page, [record.replace("/app/", "/api/v1/") + "/summary"]);
+});
 
 async function startRepeat(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 });

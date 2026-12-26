@@ -27,7 +27,7 @@
 }
 
 .sets[data-active="true"] :is(.heading, .row) {
-  grid-template-columns: 18px repeat(3, minmax(0, 1fr)) repeat(3, 44px);
+  grid-template-columns: 18px repeat(2, minmax(0, 1fr)) minmax(44px, 0.8fr) repeat(3, 44px);
   column-gap: var(--space-4);
 }
 
@@ -45,6 +45,17 @@
 .hint {
   font: var(--font-small);
   letter-spacing: var(--tracking-small);
+}
+
+.hint .previous {
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-4) 0;
+  border-radius: var(--radius-field);
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .sets .remove,
@@ -85,7 +96,7 @@
   }
 }
 
-@container (width < 310px) {
+@container (width < 326px) {
   .sets[data-active="true"] :is(.heading, .row) {
     grid-template-columns: 16px repeat(3, minmax(0, 1fr)) 44px;
   }
@@ -95,13 +106,17 @@
   }
 }
 
-@container (width < 310px) or (width >= 500px) {
+@container (width < 326px) or (width >= 500px) {
   .copyHeading {
     display: none;
   }
 }
 
-@container (310px <= width < 500px) {
+@container (326px <= width < 500px) {
+  .row input[data-number] {
+    padding-inline: var(--space-2);
+  }
+
   .copy span {
     display: none;
   }
@@ -125,17 +140,17 @@
   gap: var(--space-4);
 }
 
-.hint > span {
+.sets[data-combined="true"] .hint > span {
   display: grid;
-  justify-content: center;
+  align-items: center;
 }
 
-.hint > span > :last-child {
+.hint > span > span:last-child {
   color: var(--color-text-primary);
 }
 
 @container (min-width: 100px) {
-  .hint > span {
+  .sets[data-combined="true"] .hint > span {
     grid-template-columns: 2.75rem minmax(0, 1fr);
     column-gap: var(--space-4);
     text-align: left;

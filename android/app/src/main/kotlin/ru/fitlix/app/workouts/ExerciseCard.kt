@@ -1,15 +1,20 @@
 package ru.fitlix.app.workouts
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import ru.fitlix.app.Confirm
 import ru.fitlix.app.DiaryCard
@@ -34,6 +39,14 @@ internal fun ExerciseCard(
     var removeExercise by remember { mutableStateOf(false) }
     var removeSet by remember { mutableStateOf<String?>(null) }
     var showDemo by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    fun applyPrevious(lineId: String) {
+        if (previous == null) return
+        focus.clearFocus()
+        onFocus(lineId)
+        recorder.edit(true) { change(block.id) { it.applyPrevious(lineId, previous) } }
+    }
+
     fun dropExercise() {
         recorder.edit(true) { copy(blocks = blocks.filterNot { it.id == block.id }) }
         removeExercise = false
@@ -66,7 +79,9 @@ internal fun ExerciseCard(
                 order.Controls(index, enabled)
                 if (block.cardio) {
                     plan?.cardio?.let { CardioHint("План", it) }
-                    previous?.cardio?.let { CardioHint(previous.date?.displayDate() ?: "Ранее", it) }
+                    previous?.cardio?.let {
+                        CardioHint(previous.date?.displayDate() ?: "Ранее", it, enabled) { applyPrevious(block.id) }
+                    }
                 } else if (block.lines.isNotEmpty()) {
                     SetHeading(item, plan, previous, compact, stackActions)
                 }
@@ -93,7 +108,7 @@ internal fun ExerciseCard(
                             if (!block.cardio) {
                                 Text("$n", Modifier.width(if (compact) 16.dp else 24.dp), style = T.label,
                                     color = C.secondary, textAlign = TextAlign.Center)
-                                SetHint(item, line, plan, previous)
+                                SetHint(item, line, plan, previous, enabled, n) { applyPrevious(line.id) }
                             }
                             ResultInputs(block, line, n, requester, enabled, plan == null && previous == null,
                                 onFocus = { if (it) onFocus(line.id) else recorder.schedule() },
@@ -197,22 +212,38 @@ private fun SetHeading(item: Exercise, plan: Hint?, previous: Hint?, compact: Bo
 }
 
 @Composable
-private fun RowScope.SetHint(item: Exercise, line: Line, plan: Hint?, previous: Hint?) {
-    fun value(hint: Hint?) = hint?.sets?.find { it.id == line.id }?.let {
+private fun RowScope.SetHint(
+    item: Exercise, line: Line, plan: Hint?, previous: Hint?, enabled: Boolean, number: Int, onApply: () -> Unit,
+) {
+    fun value(lift: Lift?) = lift?.let {
         val weight = it.weightGrams?.let { grams -> (if (item.isBodyweight) "+" else "") + formatAmount(grams) } ?: "—"
         "$weight × ${it.reps ?: "—"}"
     } ?: "—"
-    if (plan != null && previous != null) {
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+    val target = plan?.sets?.find { it.id == line.id }
+    val past = previous?.sets?.find { it.id == line.id }
+    val combined = plan != null && previous != null
+    val style = if (combined) T.caption else T.small
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (combined) {
             Text("План", style = T.caption, color = C.secondary)
-            Text(value(plan), style = T.caption)
+            Text(value(target), style = T.caption)
             Text(previous.date?.displayDate("d MMM")?.trimEnd('.') ?: "Ранее", style = T.caption, color = C.secondary)
-            Text(value(previous), style = T.caption)
         }
-    } else {
-        Text(value(plan ?: previous), Modifier.weight(1f), color = C.secondary, textAlign = TextAlign.Center, style = T.small)
+        if (past == null) {
+            Text(if (previous == null) value(target) else "—", color = C.secondary, textAlign = TextAlign.Center, style = style)
+        } else {
+            Box(Modifier.previousResult(enabled, "Подставить в подход $number «${item.name}»", onApply),
+                contentAlignment = Alignment.Center) {
+                Text(value(past), style = style, color = C.ink, textAlign = TextAlign.Center,
+                    textDecoration = TextDecoration.Underline)
+            }
+        }
     }
 }
+
+private fun Modifier.previousResult(enabled: Boolean, label: String, onApply: () -> Unit) =
+    fillMaxWidth().heightIn(min = 44.dp).clip(S.field).background(if (enabled) C.tint else C.soft)
+        .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onApply)
 
 @Composable
 private fun RowScope.ResultInputs(
@@ -250,10 +281,14 @@ private fun RowScope.ResultInputs(
 }
 
 @Composable
-private fun CardioHint(title: String, data: Cardio) {
+private fun CardioHint(title: String, data: Cardio, enabled: Boolean = true, onApply: (() -> Unit)? = null) {
     val value = cardioText(data.durationMinutes, data.distanceMeters)
-    if (value.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (value.isEmpty()) return
+    val modifier = if (onApply == null) Modifier else
+        Modifier.previousResult(enabled, "Подставить результат кардио", onApply).padding(horizontal = 12.dp, vertical = 4.dp)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RhythmIcon(R.drawable.clock, Modifier.size(16.dp))
-        Text("$title · $value", style = T.small, color = C.secondary)
+        Text("$title · $value", Modifier.weight(1f), style = T.small, color = if (onApply == null) C.secondary else C.ink)
+        if (onApply != null) Text("Подставить", style = T.small, color = C.ink, textDecoration = TextDecoration.Underline)
     }
 }

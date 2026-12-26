@@ -76,6 +76,17 @@ export function WorkoutSets({
     );
   }
 
+  function applyPrevious(id: string) {
+    const result = results?.get(id);
+    if (!result) return;
+    onSetFocus(id);
+    edit((current) =>
+      current.map((set) =>
+        set.id === id ? { ...set, weightGrams: result.weightGrams, reps: result.reps } : set,
+      ),
+    );
+  }
+
   function update(id: string, field: SetField, value: SetDraft[SetField]) {
     const clearReps = field === "reps" && value === null;
     if (clearReps) onSetFocus(id);
@@ -112,27 +123,41 @@ export function WorkoutSets({
         const name = `подход ${index + 1} ${label}`;
         const hintId = `${headingId}-${set.id}`;
         const target = describeSet(planned?.get(set.id), !!extraWeightHintId);
-        const result = describeSet(results?.get(set.id), !!extraWeightHintId);
+        const past = results?.get(set.id);
+        const result = describeSet(past, !!extraWeightHintId);
+        const history = past ? (
+          <Button
+            variant="secondary"
+            className={styles.previous}
+            disabled={locked}
+            aria-label={`Подставить ${result} в ${name}`}
+            onClick={() => applyPrevious(set.id)}
+          >
+            <span id={hintId}>{result}</span>
+          </Button>
+        ) : (
+          <span id={hintId}>{result}</span>
+        );
         return (
           <div className={styles.row} key={set.id} data-set={set.id}>
             <span className={styles.index} aria-hidden="true">
               {index + 1}
             </span>
             {isActive && (
-              <span className={styles.hint} id={hintId}>
+              <span className={styles.hint}>
                 {combined ? (
                   <>
-                    <span>
+                    <span id={`${hintId}-plan`}>
                       <span>План</span> <span>{target}</span>
                     </span>
                     <span>
-                      <span>{date}</span> <span>{result}</span>
+                      <span id={`${hintId}-date`}>{date}</span> {history}
                     </span>
                   </>
                 ) : planned ? (
-                  target
+                  <span id={hintId}>{target}</span>
                 ) : (
-                  result
+                  history
                 )}
               </span>
             )}
@@ -143,7 +168,11 @@ export function WorkoutSets({
                 value={set[field]}
                 label={name}
                 hintIds={
-                  combined ? hintId : planned || previous ? `${headingId} ${hintId}` : noHistoryId
+                  combined
+                    ? `${hintId}-plan ${hintId}-date ${hintId}`
+                    : planned || previous
+                      ? `${headingId} ${hintId}`
+                      : noHistoryId
                 }
                 extraWeightHintId={field === "weightGrams" ? extraWeightHintId : undefined}
                 completed={isActive && set.completed}
