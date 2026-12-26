@@ -812,9 +812,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		confirmation := checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":3}`), 200).Body.String()
 		checkContract(t, router, handler, summaryRequest("other", id), 404)
 		got := get(id)
-		if strings.Contains(got, `"durationSeconds"`) || strings.Contains(got, `"startedAt"`) {
-			t.Fatal("backdated workout includes time spent entering results", got)
-		}
+		checkNoWorkoutDuration(t, got)
 		for _, want := range []string{`"isFirstWorkout":true`, `"name":"Ноги"`, `"date":"2024-02-29"`,
 			`"status":"completed"`, `"notes":"Зал\nЛёгкий бег"`,
 			`"durationMinutes":21`, `"distanceMeters":3025`, `"number":2,"weightGrams":null,"reps":10`, `"position":4`} {
@@ -901,9 +899,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 			if replay.Body.String() != confirmation || get(id) != updated {
 				t.Fatal("completion retry changed the confirmation or the edited record")
 			}
-			if strings.Contains(updated, `"durationSeconds"`) || strings.Contains(updated, `"startedAt"`) {
-				t.Fatal("editing a backdated record added a workout duration", updated)
-			}
+			checkNoWorkoutDuration(t, updated)
 			checkContract(t, router, handler, completionRequest("summary", csrf, id, `{"version":5}`), 404)
 		})
 	})
@@ -926,9 +922,9 @@ func TestWorkoutsPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := checkContract(t, router, handler, summaryRequest("past-desktop", id), 200).Body.String()
-		if !strings.Contains(result, `"durationMinutes":20`) || strings.Contains(result, `"durationSeconds"`) ||
-			strings.Contains(result, `"startedAt"`) {
-			t.Fatal("expected only the explicitly recorded cardio duration", result)
+		checkNoWorkoutDuration(t, result)
+		if !strings.Contains(result, `"durationMinutes":20`) {
+			t.Fatal("missing recorded cardio duration", result)
 		}
 	})
 
@@ -1373,6 +1369,13 @@ func TestWorkoutCancellationContract(t *testing.T) {
 	check(valid, 204)
 	check(valid, 404)
 	checkContract(t, router, handler, workoutRequest("valid", "", ""), 204)
+}
+
+func checkNoWorkoutDuration(t *testing.T, summary string) {
+	t.Helper()
+	if strings.Contains(summary, `"durationSeconds"`) || strings.Contains(summary, `"startedAt"`) {
+		t.Fatal("backdated workout includes time spent entering results", summary)
+	}
 }
 
 func summaryRequest(token, id string) *http.Request {

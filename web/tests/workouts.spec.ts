@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { authenticate, testAccount, testOptions } from "./auth";
 import { cancellationTests } from "./cancellation";
-import { completionTests } from "./completion";
+import { collapseAndResumeBackdatedWorkout, completionTests } from "./completion";
 import { addExercise } from "./picker";
 
 const path = "/app/workouts/new";
@@ -329,12 +329,7 @@ test("autosaves the latest details in order and reopens the edited local date", 
   await expect(page.getByText("Сохраняем изменения…")).toBeVisible();
   expect(writes).toHaveLength(1);
   try {
-    await page.getByRole("link", { name: "Свернуть" }).click();
-    const card = page.getByRole("region", { name: "Тренировка идёт" });
-    await expect(card).toContainText("Запись задним числом");
-    await expect(card.getByRole("time")).toHaveAttribute("datetime", "2024-02-29");
-    await expect(card).not.toContainText("включая отдых");
-    await card.getByRole("link", { name: "Продолжить тренировку" }).click();
+    await collapseAndResumeBackdatedWorkout(page, "2024-02-29");
   } finally {
     pause.resolve();
   }

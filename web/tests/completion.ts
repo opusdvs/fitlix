@@ -10,6 +10,15 @@ const confirm = (page: Page) => dialog(page).getByRole("button", { name: "Зав
 const saved = (page: Page) => page.getByText("Изменения сохранены");
 const distance = (page: Page) => page.getByLabel(/Дистанция, км, «Бег»/);
 
+export async function collapseAndResumeBackdatedWorkout(page: Page, date: string) {
+  await page.getByRole("link", { name: "Свернуть" }).click();
+  const card = page.getByRole("region", { name: "Тренировка идёт" });
+  await expect(card).toContainText("Запись задним числом");
+  await expect(card.getByRole("time")).toHaveAttribute("datetime", date);
+  await expect(card).not.toContainText("включая отдых");
+  await card.getByRole("link", { name: "Продолжить тренировку" }).click();
+}
+
 async function startRun(page: Page) {
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await addExercise(page, "Бег");

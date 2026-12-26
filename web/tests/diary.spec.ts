@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { testAccount, testOptions } from "./auth";
+import { collapseAndResumeBackdatedWorkout } from "./completion";
 import { addExercise } from "./picker";
 import { planTests } from "./plans";
 import { createPlan, planStartTests } from "./plan-start";
@@ -916,11 +917,7 @@ test("calendar keeps the selected past date through retry, reload and completion
   await expect(main.getByText("Запись задним числом")).toBeVisible();
   await expect(main.getByRole("group", { name: "Время с начала тренировки" })).toHaveCount(0);
   await expect(main.locator("header time")).toHaveCount(0);
-  await main.getByRole("link", { name: "Свернуть" }).click();
-  const card = main.getByRole("region", { name: "Тренировка идёт" });
-  await expect(card).toContainText("Запись задним числом");
-  await expect(card).not.toContainText("включая отдых");
-  await card.getByRole("link", { name: "Продолжить тренировку" }).click();
+  await collapseAndResumeBackdatedWorkout(page, "2024-02-29");
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await addExercise(page, "Бег");
   await page.getByLabel(/Время, мин, «Бег»/).fill("20");
@@ -933,9 +930,12 @@ test("calendar keeps the selected past date through retry, reload and completion
   await dialog.getByRole("button", { name: "Завершить тренировку" }).click();
   await expect(page.getByRole("heading", { name: "Итоги тренировки" })).toBeVisible();
   await expect(page.locator("time")).toHaveAttribute("datetime", "2024-02-29");
-  await expect(main.getByText("Не указана", { exact: true })).toBeVisible();
-  await expect(main).not.toContainText("включая отдых");
-  await expect(main).toContainText("20 минут");
+  async function expectOnlyRunDuration() {
+    await expect(main.getByText("Не указана", { exact: true })).toBeVisible();
+    await expect(main).not.toContainText("включая отдых");
+    await expect(main).toContainText("20 минут");
+  }
+  await expectOnlyRunDuration();
   await page.getByRole("link", { name: "Открыть календарь" }).click();
   await previous.click();
   await expect(selected).toHaveAccessibleName(/завершено 1 занятие/);
@@ -943,9 +943,7 @@ test("calendar keeps the selected past date through retry, reload and completion
   await expect(main.getByRole("link", { name: /20 мин/ })).toBeVisible();
   await expect(main.getByRole("button", { name: /Добавить за/ })).toHaveCount(0);
   await main.getByRole("link", { name: /20 мин/ }).click();
-  await expect(main.getByText("Не указана", { exact: true })).toBeVisible();
-  await expect(main).not.toContainText("включая отдых");
-  await expect(main).toContainText("20 минут");
+  await expectOnlyRunDuration();
 });
 
 type PreviousResults = {

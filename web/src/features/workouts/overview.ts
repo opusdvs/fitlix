@@ -2,6 +2,7 @@ import type { paths } from "../../shared/api/schema";
 import { validCalendarCounts } from "../calendar/api";
 import type { ActiveWorkout } from "./api";
 import { describeCardioGoal } from "./cardio";
+import { workoutToday } from "./details";
 import { displayValue, validMetric } from "./metrics";
 import { setLabels } from "./sets";
 import { validSummarySets } from "./summary";
@@ -68,12 +69,12 @@ export function homeState(
 ): HomeState {
   if (overview.activeWorkout) {
     const record = activeRecord(overview.activeWorkout, confirmed);
-    // Hide the clock as soon as the user backdates the workout, even during a slow save.
+    // Keep the date and clock in sync with the editor during a slow save.
     if (
       draft?.id === record.id &&
       draft.date !== confirmed?.date &&
-      draft.date < record.startedAt.slice(0, 10) &&
-      validDate(draft.date)
+      validDate(draft.date) &&
+      draft.date <= workoutToday(record.startedAt, Date.now())
     )
       return { kind: "active", record: { ...record, date: draft.date } };
     return { kind: "active", record };
