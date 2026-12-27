@@ -372,6 +372,67 @@ test.describe("editing an active workout", () => {
   test.describe("workout completion", completionTests);
   test.describe("workout cancellation", cancellationTests);
 
+  test("collapses completed exercises independently and keeps the sets editable", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const squat = "Приседания со штангой";
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await button(`Выбрать упражнение «${squat}»`).click();
+    await addExercise(page, "Бег");
+    const fold = button(`Свернуть упражнение «${squat}», позиция 1`);
+    const expand = button(`Раскрыть упражнение «${squat}», позиция 1`);
+    const weight = page.getByLabel(/Вес, кг, подход 1/);
+    const done = page.getByRole("checkbox");
+    for (const [i, kg] of ["60", "80"].entries()) {
+      await page.getByRole("button", { name: /Добавить подход/ }).click();
+      await expect(fold).toHaveCount(0);
+      await page
+        .getByLabel(/Вес, кг, подход/)
+        .nth(i)
+        .fill(kg);
+      await page
+        .getByLabel(/Повторения, подход/)
+        .nth(i)
+        .fill("12");
+      await done.nth(i).check();
+    }
+    await fold.click();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(expand).toContainText("2 подхода · 60–80 кг · 24 повтора");
+    await expect(expand).toHaveAccessibleDescription("2 подхода · 60–80 кг · 24 повтора");
+    await expect(weight).toBeHidden();
+    await page.getByLabel(/Время, мин, «Бег»/).fill("20");
+    await page.getByLabel(/Дистанция, км, «Бег»/).fill("3,2");
+    await button("Отметить бег выполненным").click();
+    await button("Свернуть упражнение «Бег», позиция 2").click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expand.press("Enter");
+    await expect(weight).toHaveValue("60");
+    await expect(page.getByLabel(/Повторения, подход 1/)).toHaveValue("12");
+    await expect(page.getByLabel(/Вес, кг, подход 2/)).toHaveValue("80");
+    await expect(done.first()).toBeChecked();
+    await expect(done.last()).toBeChecked();
+    await weight.fill("65");
+    await fold.click();
+    await expect(expand).toContainText("2 подхода · 65–80 кг · 24 повтора");
+    await expect(page.getByRole("progressbar")).toContainText("2 / 2");
+    const run = button("Раскрыть упражнение «Бег», позиция 2");
+    await expect(run).toContainText("20 мин · 3,2 км");
+    await run.click();
+    await expect(page.getByLabel(/Дистанция, км, «Бег»/)).toHaveValue("3,2");
+    await expect(button("Снять отметку выполнения «Бег», позиция 2")).toBeVisible();
+    await expand.click();
+    await expect(weight).toHaveValue("65");
+    await expect(done.first()).toBeChecked();
+    for (const name of [squat, "Бег"]) {
+      await button(`Убрать из тренировки «${name}»`).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+      await expect(page.getByText("Изменения сохранены")).toBeVisible();
+    }
+  });
+
   test("keeps details open on desktop and lets the athlete toggle them on mobile", async ({
     page,
   }) => {

@@ -102,6 +102,11 @@ internal class ExerciseOrder(
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
 
+    // A folded card has no drag handle, but remains a drop target.
+    fun anchor(index: Int) = Modifier.onGloballyPositioned {
+        if (!dragging) centres[index] = it.positionInRoot().y + scroll.value + it.size.height / 2f
+    }
+
     @Composable
     fun Handle(index: Int, name: String, enabled: Boolean) {
         if (ids.size < 2) return
@@ -110,9 +115,7 @@ internal class ExerciseOrder(
             enabled = enabled,
             modifier = Modifier.size(36.dp, 44.dp)
                 .semantics { stateDescription = "Позиция ${index + 1} из ${ids.size}" }
-                .onGloballyPositioned {
-                    if (!dragging) centres[index] = it.positionInRoot().y + scroll.value + it.size.height / 2f
-                }
+                .then(anchor(index))
                 .pointerInput(this@ExerciseOrder, enabled) {
                     if (!enabled) return@pointerInput
                     try {

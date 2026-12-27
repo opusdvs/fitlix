@@ -1,11 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, ButtonLink, EmptyState } from "../../shared/ui";
 import { ExerciseRow } from "../exercises/exercise-list";
+import { exerciseMotion } from "../exercises/motion";
+import { PlayIcon, TechniqueButton } from "../exercises/technique-button";
 import { PlanTechnique } from "./plan-technique";
-import type { ActiveWorkout, EditableBlock } from "./api";
-import type { blockActions } from "./blocks";
+import type { ActiveWorkout, EditableBlock, WorkoutExercise } from "./api";
+import { completedResult, type blockActions } from "./blocks";
 import { useWorkout, type useWorkoutList } from "./workout";
 import { WorkoutSets } from "./workout-sets";
 import type { ResultTarget } from "./actions";
@@ -103,9 +105,13 @@ export function WorkoutList({
           {!!items.length && (
             <Blocks
               workout={list}
-              title={({ exercise, cardio }) => (
-                <ExerciseRow item={exercise} mode="workout" cardioCompleted={cardio?.completed} />
-              )}
+              title={({ exercise, cardio }, toggle) =>
+                toggle ? (
+                  <CompletedExercise exercise={exercise} {...toggle} />
+                ) : (
+                  <ExerciseRow item={exercise} mode="workout" cardioCompleted={cardio?.completed} />
+                )
+              }
               recording={{
                 active: !!list.active,
                 markSet: list.markSet,
@@ -144,10 +150,62 @@ type Plan = {
   summary: (block: EditableBlock) => ReactNode;
 };
 
+type ExerciseToggle = {
+  label: string;
+  result: string;
+  collapsed: boolean;
+  onToggle: () => void;
+};
+
 type BlockProps<T extends EditableBlock> = {
-  title: (block: T) => ReactNode;
+  title: (block: T, toggle?: ExerciseToggle) => ReactNode;
   workout: ReturnType<typeof blockActions> & { items: T[]; locked: boolean };
 } & ({ recording: Recording; plan?: never } | { plan: Plan; recording?: never });
+
+function CompletedExercise({
+  exercise,
+  label,
+  result,
+  collapsed,
+  onToggle,
+}: ExerciseToggle & { exercise: WorkoutExercise["exercise"] }) {
+  const motion = exerciseMotion(exercise);
+  const resultId = useId();
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-label={`${collapsed ? "Раскрыть" : "Свернуть"} упражнение ${label}`}
+        aria-describedby={collapsed ? resultId : undefined}
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+      >
+        {collapsed ? (
+          <span className={styles.result}>
+            <strong>{exercise.name}</strong>
+            <span id={resultId}>
+              {result.split(" · ").map((metric, index) => (
+                <span key={metric}>
+                  {index > 0 && " · "}
+                  <span className={styles.metric}>{metric}</span>
+                </span>
+              ))}
+            </span>
+          </span>
+        ) : (
+          <ExerciseRow item={exercise} mode="workout" cardioCompleted labelOnly />
+        )}
+      </button>
+      {!collapsed && motion && (
+        <TechniqueButton name={exercise.name} motion={motion} className={styles.technique}>
+          <PlayIcon />
+          <span>Техника</span>
+        </TechniqueButton>
+      )}
+    </>
+  );
+}
 
 export function Blocks<T extends EditableBlock>({
   workout,
@@ -162,9 +220,20 @@ export function Blocks<T extends EditableBlock>({
   const history = new Map(recording?.previousResults?.map((result) => [result.blockId, result]));
   const source = plan ? "плана" : "тренировки";
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [message, setMessage] = useState("");
   const { list, preview, handle } = useReorder(reorder);
+
+  function toggleExercise(id: string) {
+    setExpanded(null);
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   // Wait for route navigation and the action bar's layout before scrolling.
   useLayoutEffect(() => {
@@ -257,7 +326,10 @@ export function Blocks<T extends EditableBlock>({
                 : "after"
               : undefined;
           const label = `«${exercise.name}», позиция ${index + 1}`;
-          const collapsed = plan?.focusedCardioId && id !== plan.focusedCardioId;
+          const result = recording?.active && !differences ? completedResult(block) : null;
+          const foldedResult = result !== null && folded.has(id);
+          const collapsedPlan = plan?.focusedCardioId && id !== plan.focusedCardioId;
+          const collapsed = collapsedPlan || foldedResult;
           return (
             <li key={id} data-drop={drop} data-block={id}>
               <div
@@ -265,9 +337,9 @@ export function Blocks<T extends EditableBlock>({
                 data-moving={dragging}
                 style={dragging ? { transform: `translateY(${preview.shift}px)` } : undefined}
               >
-                <div className={styles.card}>
+                <div className={styles.card} data-folded={foldedResult}>
                   <div className={styles.row}>
-                    {items.length > 1 && (
+                    {!foldedResult && items.length > 1 && (
                       <button
                         type="button"
                         className={styles.handle}
@@ -302,7 +374,7 @@ export function Blocks<T extends EditableBlock>({
                       </button>
                     )}
                     {plan && <PlanTechnique block={block} />}
-                    {collapsed ? (
+                    {collapsedPlan ? (
                       <button
                         type="button"
                         className={styles.summary}
@@ -318,30 +390,42 @@ export function Blocks<T extends EditableBlock>({
                         <span>{plan.summary(block)}</span>
                       </button>
                     ) : (
-                      title(block)
+                      title(
+                        block,
+                        result === null
+                          ? undefined
+                          : {
+                              label,
+                              result,
+                              collapsed: foldedResult,
+                              onToggle: () => toggleExercise(id),
+                            },
+                      )
                     )}
-                    <Button
-                      variant="secondary"
-                      className={styles.remove}
-                      disabled={locked}
-                      aria-label={`Убрать из ${source} «${exercise.name}»`}
-                      aria-description={`Позиция ${index + 1} из ${items.length}`}
-                      aria-haspopup={hasResults(block) ? "dialog" : undefined}
-                      onClick={() => requestRemoval(block)}
-                    >
-                      <svg
-                        width="22"
-                        height="22"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        aria-hidden="true"
+                    {!foldedResult && (
+                      <Button
+                        variant="secondary"
+                        className={styles.remove}
+                        disabled={locked}
+                        aria-label={`Убрать из ${source} «${exercise.name}»`}
+                        aria-description={`Позиция ${index + 1} из ${items.length}`}
+                        aria-haspopup={hasResults(block) ? "dialog" : undefined}
+                        onClick={() => requestRemoval(block)}
                       >
-                        <path d="M6 6l12 12M6 18L18 6" />
-                      </svg>
-                    </Button>
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M6 18L18 6" />
+                        </svg>
+                      </Button>
+                    )}
                   </div>
                   {open && items.length > 1 && (
                     <div className={styles.controls}>

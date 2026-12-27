@@ -71,6 +71,39 @@ class DiaryDeviceTest {
         node.performClick()
     }
 
+    @Test fun completedExercisesCollapseIndependentlyAndKeepTheMarks() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("a", service.catalog().first(), listOf(
+                    Lift("1", 60000, 12, true), Lift("2", 80000, 10, true),
+                )),
+                Block("b", Exercise("2", "Бег", "cardio", false), emptyList(), Cardio(null, null)),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        val weight = compose.onNodeWithContentDescription("Приседания, Кг, 1")
+        fun toggle(action: String) = compose.onNodeWithContentDescription(action).performScrollTo().performClick()
+        toggle("Свернуть упражнение «Приседания», позиция 1")
+        weight.assertDoesNotExist()
+        compose.onNodeWithText("2 подхода · 60–80 кг · 22 повтора").assertExists()
+        compose.onNodeWithContentDescription("Бег, Время, мин, 1").performScrollTo().performTextReplacement("20")
+        tap("Отметить бег выполненным")
+        toggle("Свернуть упражнение «Бег», позиция 2")
+        toggle("Раскрыть упражнение «Приседания», позиция 1")
+        weight.assertTextEquals("60").performScrollTo().performTextReplacement("65")
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOn()
+        compose.onNodeWithContentDescription("Готов, подход 2").assertIsOn()
+        toggle("Свернуть упражнение «Приседания», позиция 1")
+        compose.onNodeWithText("2 подхода · 65–80 кг · 22 повтора").assertExists()
+        toggle("Раскрыть упражнение «Бег», позиция 2")
+        compose.onNodeWithContentDescription("Бег, Время, мин, 1").assertTextEquals("20")
+        compose.onNodeWithText("Бег выполнен").assertExists()
+    }
+
     @Test fun restStartsFromBothSetControlsOnlyWhenEnabled() {
         val service = TestDiary()
         runBlocking {

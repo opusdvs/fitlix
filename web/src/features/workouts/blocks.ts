@@ -1,7 +1,25 @@
 import type { Exercise } from "../exercises/api";
 import type { EditableBlock, WorkoutExercise } from "./api";
-import { emptyCardio, type CardioDraft } from "./cardio";
-import { newSet, type SetDraft } from "./sets";
+import { describeCardioGoal, emptyCardio, validCardio, type CardioDraft } from "./cardio";
+import { displayValue } from "./metrics";
+import { newSet, setLabels, validSets, type SetDraft } from "./sets";
+import { repetitionUnit } from "./summary-changes";
+
+export function completedResult({ exercise, sets, cardio }: EditableBlock): string | null {
+  if (cardio) return cardio.completed && validCardio(cardio) ? describeCardioGoal(cardio) : null;
+  if (!sets.length || !validSets(sets) || !sets.every((set) => set.completed)) return null;
+  const parts = [`${sets.length} ${setLabels(sets.length).label}`];
+  const weights = sets.flatMap(({ weightGrams }) => (weightGrams === null ? [] : [weightGrams]));
+  if (weights.length) {
+    const min = displayValue("weightGrams", Math.min(...weights));
+    const max = displayValue("weightGrams", Math.max(...weights));
+    const weight = min === max ? min : `${min}–${max}`;
+    parts.push(`${exercise.isBodyweight ? "+" : ""}${weight} кг`);
+  }
+  const reps = sets.reduce((sum, set) => sum + (set.reps ?? 0), 0);
+  parts.push(`${reps} ${repetitionUnit(reps)}`);
+  return parts.join(" · ");
+}
 
 export function newExerciseBlock(exercise: Exercise, { repeat = false } = {}): WorkoutExercise {
   return {

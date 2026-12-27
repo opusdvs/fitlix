@@ -19,7 +19,6 @@ import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExerciseRow(
     item: Exercise, demo: Demo?, compact: Boolean, modifier: Modifier = Modifier,
@@ -51,23 +50,32 @@ internal fun ExerciseRow(
                     tint = C.ink)
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.name, style = T.button, modifier = Modifier.align(Alignment.CenterVertically))
-                if (tagged) when {
-                    item.isBodyweight -> FitlixBadge("Свой вес", tone = BadgeTone.Success)
-                    completed -> FitlixBadge("Готово", tone = BadgeTone.Success)
-                    else -> FitlixBadge("Кардио")
-                }
-            }
-            if (picking && item.isCardio) Text("Кардио", style = T.small, color = C.secondary)
-            if (count != null) Text("В тренировке ×$count", style = T.small, color = C.secondary)
-            if (item.isPersonal) FitlixBadge("Личное")
-            ExerciseGroup(item, showBodyweight = !workout)
-        }
+        ExerciseLabel(item, Modifier.weight(1f), workout, completed, count, picking)
         if (workout && demo != null) {
             Icon(painterResource(R.drawable.play_technique), "Показать технику упражнения «${item.name}»", tint = C.ink)
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ExerciseLabel(
+    item: Exercise, modifier: Modifier, workout: Boolean, completed: Boolean,
+    count: Int? = null, picking: Boolean = false,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(item.name, style = if (completed) T.section else T.button, modifier = Modifier.align(Alignment.CenterVertically))
+            if (workout && (item.isCardio || item.isBodyweight)) when {
+                item.isBodyweight -> FitlixBadge("Свой вес", tone = BadgeTone.Success)
+                completed -> FitlixBadge("Готово", tone = BadgeTone.Success)
+                else -> FitlixBadge("Кардио")
+            }
+        }
+        if (picking && item.isCardio) Text("Кардио", style = T.small, color = C.secondary)
+        if (count != null) Text("В тренировке ×$count", style = T.small, color = C.secondary)
+        if (item.isPersonal) FitlixBadge("Личное")
+        ExerciseGroup(item, showBodyweight = !workout)
     }
 }
 

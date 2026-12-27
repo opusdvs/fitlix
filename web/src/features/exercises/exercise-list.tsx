@@ -36,6 +36,7 @@ export function ExerciseRow({
   count = 0,
   mode = "catalog",
   cardioCompleted = false,
+  labelOnly = false,
   onEdit,
   saving = false,
 }: {
@@ -43,6 +44,7 @@ export function ExerciseRow({
   count?: number;
   mode?: "catalog" | "picker" | "workout";
   cardioCompleted?: boolean;
+  labelOnly?: boolean;
   onEdit?: (item: Exercise) => void;
   saving?: boolean;
 }) {
@@ -78,6 +80,7 @@ export function ExerciseRow({
       )}
     </span>
   );
+  if (labelOnly) return label;
   if (item.isPersonal && onEdit) {
     return (
       <button
