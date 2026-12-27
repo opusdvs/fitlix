@@ -16,7 +16,7 @@ const bodyweightLabel = "Свой вес";
 
 type Selection = {
   counts: ReadonlyMap<string, number>;
-  plan?: boolean;
+  mode: "plan" | "replace" | "add";
   selectedIds: ReadonlySet<string>;
   toggle: (id: string) => void;
 };
@@ -141,7 +141,7 @@ export function ExerciseList({
         return (
           <li key={id} data-selected={selected}>
             <div className={styles.entry}>
-              {selection?.plan ? (
+              {selection && selection.mode !== "add" ? (
                 <button
                   type="button"
                   className={styles.choice}
@@ -160,7 +160,11 @@ export function ExerciseList({
                     )}
                     {item.type === "cardio" && <small>Кардио</small>}
                     {item.isPersonal && <Badge className={styles.personal}>Личное</Badge>}
-                    {count && <small id={countId}>В плане ×{count}</small>}
+                    {count && (
+                      <small id={countId}>
+                        {selection.mode === "plan" ? "В плане" : "В тренировке"} ×{count}
+                      </small>
+                    )}
                   </span>
                   <span aria-hidden="true" className={styles.mark} />
                 </button>
@@ -183,7 +187,7 @@ export function ExerciseList({
                   История
                 </Link>
               )}
-              {selection && !selection.plan && (
+              {selection?.mode === "add" && (
                 <Button
                   variant="secondary"
                   className={styles.action}

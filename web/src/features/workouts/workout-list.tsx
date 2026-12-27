@@ -7,7 +7,7 @@ import { exerciseMotion } from "../exercises/motion";
 import { PlayIcon, TechniqueButton } from "../exercises/technique-button";
 import { PlanTechnique } from "./plan-technique";
 import type { ActiveWorkout, EditableBlock, WorkoutExercise } from "./api";
-import { completedMetrics, type blockActions } from "./blocks";
+import { completedMetrics, hasResults, type blockActions } from "./blocks";
 import { useWorkout, type useWorkoutList } from "./workout";
 import { WorkoutSets } from "./workout-sets";
 import type { ResultTarget } from "./actions";
@@ -109,11 +109,18 @@ export function WorkoutList({
                 toggle ? (
                   <CompletedExercise exercise={exercise} {...toggle} />
                 ) : (
-                  <ExerciseRow item={exercise} mode="workout" cardioCompleted={cardio?.completed} />
+                  <div className={styles.exercise}>
+                    <ExerciseRow
+                      item={exercise}
+                      mode="workout"
+                      cardioCompleted={cardio?.completed}
+                    />
+                  </div>
                 )
               }
               recording={{
                 active: !!list.active,
+                catalogHref,
                 folded,
                 toggleExercise,
                 markSet: list.markSet,
@@ -136,6 +143,7 @@ export function WorkoutList({
 
 type Recording = Pick<ReturnType<typeof useWorkout>, "folded" | "toggleExercise"> & {
   active: boolean;
+  catalogHref: string;
   markSet: ReturnType<typeof useWorkoutList>["markSet"];
   planGoals?: ActiveWorkout["planGoals"];
   previousResults?: ActiveWorkout["previousResults"];
@@ -241,10 +249,6 @@ export function Blocks<T extends EditableBlock>({
     });
     return () => cancelAnimationFrame(frame);
   }, [addedBlockRef, items, list, onResultFocus, repeat]);
-
-  function hasResults(block: EditableBlock) {
-    return block.sets.some(filled) || hasCardioData(block.cardio);
-  }
 
   function requestRemoval(block: EditableBlock, set?: SetDraft, position?: number) {
     const name = `«${block.exercise.name}»`;
@@ -395,6 +399,17 @@ export function Blocks<T extends EditableBlock>({
                               },
                             },
                       )
+                    )}
+                    {recording?.active && !differences && !foldedResult && !locked && (
+                      <ButtonLink
+                        className={styles.replace}
+                        variant="secondary"
+                        aria-label={`Заменить упражнение ${label}`}
+                        prefetch={false}
+                        href={`${recording.catalogHref}&replace=${encodeURIComponent(id)}`}
+                      >
+                        Заменить
+                      </ButtonLink>
                     )}
                     {!foldedResult && (
                       <Button

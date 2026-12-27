@@ -3,6 +3,7 @@ package ru.fitlix.app
 import android.media.MediaMetadataRetriever
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,41 @@ class DiaryDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    @Test fun replacingCardioWarnsAboutUnmarkedDistanceAndStartsWithAnEmptySet() {
+        val service = object : TestDiary() {
+            override suspend fun catalog() = super.catalog() + Exercise("2", "Бег", "cardio", false)
+        }
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("run", service.catalog().last(), emptyList(), Cardio(null, 3200)),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Продолжить тренировку")
+        fun chooseSquat() {
+            tap("Заменить")
+            compose.onNodeWithContentDescription("Выбрать: Бег").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
+            tap("Продолжить")
+            compose.onNodeWithText("Заменить упражнение?").assertExists()
+            compose.onNodeWithText("3,2 км", substring = true).assertExists()
+        }
+        chooseSquat()
+        tap("Отмена")
+        compose.onNodeWithContentDescription("Бег, Дистанция, км, 1").assertTextEquals("3,2")
+        chooseSquat()
+        tap("Заменить и удалить результат")
+        val emptyField = SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(""))
+        compose.onNodeWithContentDescription("Приседания, Кг, 1").assert(emptyField)
+        compose.onNodeWithContentDescription("Готов, подход 1").assertIsOff()
+        tap("Заменить")
+        compose.onNodeWithContentDescription("Выбрать: Бег").performScrollTo().performClick()
+        tap("Заменить")
+        compose.onNodeWithContentDescription("Бег, Дистанция, км, 1").assert(emptyField)
     }
 
     @Test fun completedExercisesCollapseIndependentlyAndKeepTheMarks() {

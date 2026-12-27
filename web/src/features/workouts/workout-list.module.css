@@ -268,8 +268,26 @@
   max-width: 100%;
 }
 
-.card:has(.toggle) {
+.exercise {
+  flex: 1;
+}
+
+.row .replace {
+  flex: none;
+  padding-inline: var(--space-12);
+  min-height: 44px;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card:has(.toggle, .replace) {
   container-type: inline-size;
+}
+
+@container (width < 330px) {
+  .row:has(.replace) .technique span {
+    display: none;
+  }
 }
 
 @container (510px <= width < 600px) {
@@ -299,13 +317,14 @@
 }
 
 @container (width < 510px) {
-  .row:has(.toggle[aria-expanded="true"]) {
+  .row:has(.replace, .toggle[aria-expanded="true"]) {
     flex-wrap: wrap;
     justify-content: flex-end;
     padding-block: var(--space-4);
     row-gap: var(--space-4);
   }
 
+  .row:has(.replace) .exercise,
   .row .toggle[aria-expanded="true"] {
     flex-basis: 100%;
     order: -1;

@@ -13,17 +13,21 @@ export const metadata = { title: `${exercises.title} — Fitlix` };
 export default async function Exercises({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; replace?: string | string[] }>;
 }) {
   const { sessionKey, csrfToken } = await requireSession();
-  const fromWorkout = (await searchParams).from === "workout";
+  const { from, replace } = await searchParams;
+  const fromWorkout = from === "workout";
+  const replaceId =
+    fromWorkout && replace !== undefined ? (typeof replace === "string" ? replace : "") : undefined;
   const [items, initial] = await Promise.all([
     fetchExercises(),
     fromWorkout ? fetchActiveWorkout() : null,
   ]);
   const catalog = (
     <DiaryCatalog
-      key={fromWorkout ? "picker" : "catalog"}
+      key={replaceId ?? (fromWorkout ? "picker" : "catalog")}
+      replaceId={replaceId}
       initial={initial}
       items={items}
       csrfToken={csrfToken}

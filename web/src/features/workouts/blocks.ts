@@ -1,8 +1,8 @@
 import type { Exercise } from "../exercises/api";
 import type { EditableBlock, WorkoutExercise } from "./api";
-import { cardioMetrics, emptyCardio, validCardio, type CardioDraft } from "./cardio";
+import { cardioMetrics, emptyCardio, hasCardioData, validCardio, type CardioDraft } from "./cardio";
 import { displayValue } from "./metrics";
-import { newSet, setLabels, validSets, type SetDraft } from "./sets";
+import { filled, newSet, setLabels, validSets, type SetDraft } from "./sets";
 import { repetitionUnit } from "./summary-changes";
 
 export function completedMetrics({ exercise, sets, cardio }: EditableBlock): string[] | null {
@@ -20,6 +20,10 @@ export function completedMetrics({ exercise, sets, cardio }: EditableBlock): str
   const reps = sets.reduce((sum, set) => sum + (set.reps ?? 0), 0);
   parts.push(`${reps} ${repetitionUnit(reps)}`);
   return parts;
+}
+
+export function hasResults(block: EditableBlock) {
+  return block.sets.some(filled) || hasCardioData(block.cardio);
 }
 
 export function newExerciseBlock(exercise: Exercise, { repeat = false } = {}): WorkoutExercise {

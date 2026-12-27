@@ -36,7 +36,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 internal fun ExerciseCard(
     block: EditableBlock, index: Int, state: Recording, recorder: Recorder, enabled: Boolean,
     requesters: MutableMap<Pair<String, String>, FocusRequester>, order: ExerciseOrder, demo: Demo?,
-    onFocus: (String) -> Unit, onToggle: (Line) -> Unit,
+    onFocus: (String) -> Unit, onToggle: (Line) -> Unit, onReplace: () -> Unit,
 ) {
     val item = block.exercise
     val plan = state.confirmed.planGoals.find { it.id == block.id }
@@ -84,22 +84,27 @@ internal fun ExerciseCard(
                         focus.clearFocus()
                         recorder.toggleExercise(block.id)
                     }
+                } else {
+                    ExerciseRow(item, demo, compact, Modifier.fillMaxWidth(), workout = true,
+                        completed = block.cardio && block.lines.any { it.done }) { showDemo = true }
                 }
-                Row(Modifier.heightIn(min = if (result == null) 64.dp else 44.dp), verticalAlignment = Alignment.CenterVertically,
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(gap)) {
                     order.Handle(index, item.name, enabled)
-                    if (result == null) {
-                        ExerciseRow(item, demo, compact, Modifier.weight(1f), workout = true,
-                            completed = block.cardio && block.lines.any { it.done }) { showDemo = true }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                        if (demo != null) TextButton(onClick = { showDemo = true }) {
+                    Spacer(Modifier.weight(1f))
+                    if (result != null && demo != null) {
+                        TextButton(onClick = { showDemo = true }) {
                             Icon(painterResource(R.drawable.play_technique),
                                 "Показать технику упражнения «${item.name}»", tint = C.ink)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Техника", color = C.ink, style = T.label)
+                            if (!compact) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("Техника", color = C.ink, style = T.label)
+                            }
                         }
                     }
+                    if (!state.conflict) FitlixButton("Заменить", onReplace,
+                        Modifier.semantics { contentDescription = "Заменить упражнение «${item.name}», позиция ${index + 1}" },
+                        ButtonVariant.SecondaryCompact, enabled)
                     IconButton(
                         onClick = { if (block.hasInput) removeExercise = true else dropExercise() },
                         enabled = enabled, modifier = Modifier.size(44.dp).background(C.tint, S.control),

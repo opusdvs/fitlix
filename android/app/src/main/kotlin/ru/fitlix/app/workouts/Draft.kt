@@ -30,6 +30,8 @@ internal data class Line(
     val second: String = "",
     val done: Boolean = false,
 ) {
+    val hasInput get() = first.isNotEmpty() || second.isNotEmpty()
+
     fun input(left: Boolean, text: String, cardio: Boolean = false): Line {
         val updated = if (left) copy(first = text) else copy(second = text)
         return if (left == cardio && text.isEmpty()) updated.copy(done = false) else updated
@@ -46,7 +48,7 @@ internal data class Line(
 @Serializable
 internal data class EditableBlock(val id: String, val exercise: Exercise, val lines: List<Line>) {
     val cardio get() = exercise.isCardio
-    val hasInput get() = lines.any { it.first.isNotEmpty() || it.second.isNotEmpty() }
+    val hasInput get() = lines.any { it.hasInput }
     fun result() = if (cardio) Block(id, exercise, emptyList(), lines.single().cardio())
         else Block(id, exercise, lines.map { it.lift() })
 
@@ -81,13 +83,18 @@ internal data class Draft(val name: String, val date: String, val notes: String,
 
     fun add(exercise: Exercise) = addAll(listOf(exercise))
 
-    fun addAll(exercises: List<Exercise>, initialSets: Int = 0) = copy(
-        blocks = blocks + exercises.map { exercise ->
-            val id = UUID.randomUUID().toString()
-            val rows = if (exercise.isCardio) listOf(Line(id)) else List(initialSets) { Line() }
-            EditableBlock(id, exercise, rows)
-        },
-    )
+    fun addAll(exercises: List<Exercise>, initialSets: Int = 0) =
+        copy(blocks = blocks + exercises.map { newBlock(it, initialSets) })
+
+    fun replaceExercise(id: String, exercise: Exercise) = change(id) { block ->
+        if (block.exercise.id == exercise.id) block else newBlock(exercise, 1)
+    }
+
+    private fun newBlock(exercise: Exercise, initialSets: Int): EditableBlock {
+        val id = UUID.randomUUID().toString()
+        val rows = if (exercise.isCardio) listOf(Line(id)) else List(initialSets) { Line() }
+        return EditableBlock(id, exercise, rows)
+    }
 
     fun change(id: String, edit: (EditableBlock) -> EditableBlock) =
         copy(blocks = blocks.map { if (it.id == id) edit(it) else it })

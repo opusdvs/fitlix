@@ -20,4 +20,6 @@ internal data class Catalog(
     val selected: List<Exercise> = emptyList(),
     val form: ExerciseForm? = null,
     val duplicate: Exercise? = null,
+    val replaceId: String? = null,
+    val confirmingReplacement: Boolean = false,
 )

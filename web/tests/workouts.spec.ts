@@ -372,6 +372,114 @@ test.describe("editing an active workout", () => {
   test.describe("workout completion", completionTests);
   test.describe("workout cancellation", cancellationTests);
 
+  test("replaces only the chosen block after confirming loss of completed and draft sets", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const bar = "Жим штанги лёжа";
+    const dumbbells = "Жим гантелей лёжа";
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const choose = (name: string) => button(`Выбрать упражнение «${name}»`);
+    const saved = page.getByText("Изменения сохранены");
+    const readBlocks = async () =>
+      (await (await page.request.get(endpoint + "/active")).json()).exercises;
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    for (const name of ["Приседания", bar, "Бег"]) await choose(name).click();
+    await button("Добавить в тренировку").click();
+    await page.getByLabel(/Время, мин, «Бег»/).fill("20");
+    const add = page.getByRole("button", { name: /Добавить подход.*Жим штанги/ });
+    await add.click();
+    await page.getByLabel(/Вес, кг, подход 1/).fill("80");
+    await page.getByLabel(/Повторения, подход 1/).fill("10");
+    const done = page.getByRole("checkbox").first();
+    await done.check();
+    await add.click();
+    await page.getByLabel(/Вес, кг, подход 2/).fill("75");
+    await page.getByLabel(/Повторения, подход 2/).fill("8");
+    await expect(saved).toBeVisible();
+    const before = await readBlocks();
+    const dialog = page.getByRole("dialog", { name: "Заменить упражнение?" });
+    async function replace() {
+      await page.getByRole("link", { name: /Заменить.*Жим штанги/ }).click();
+      await expect(page.getByRole("heading", { name: "Выбор замены" })).toBeVisible();
+      await expect(choose(bar)).toHaveCount(0);
+      await page.getByRole("searchbox").fill("жим гантелей");
+      await choose("Жим гантелей сидя").click();
+      await choose(dumbbells).click();
+      await expect(choose("Жим гантелей сидя")).toHaveAttribute("aria-pressed", "false");
+      await button("Продолжить").click();
+      await expect(dialog).toContainText(dumbbells);
+      await expect(dialog).toContainText("80 кг × 10");
+      await expect(dialog).toContainText("75 кг × 8");
+    }
+    await replace();
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await expect(done).toBeChecked();
+    await expect(page.getByLabel(/Повторения, подход 2/)).toHaveValue("8");
+    expect(await readBlocks()).toEqual(before);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await replace();
+    await dialog.getByRole("button", { name: "Заменить и удалить подходы" }).click();
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel(/Вес, кг, подход 1.*Жим гантелей/)).toHaveValue("");
+    await expect(page.getByLabel(/Повторения, подход 1/)).toHaveValue("");
+    await expect(done).not.toBeChecked();
+    const after = await readBlocks();
+    expect(after).toEqual([
+      before[0],
+      expect.objectContaining({
+        exercise: expect.objectContaining({ name: dumbbells }),
+        sets: [{ id: expect.any(String), weightGrams: null, reps: null, completed: false }],
+      }),
+      before[2],
+    ]);
+    expect(after[1].id).not.toBe(before[1].id);
+    for (const name of ["Приседания", dumbbells, "Бег"]) {
+      await button(`Убрать из тренировки «${name}»`).click();
+      if (name === "Бег") await button("Удалить").click();
+      await expect(saved).toBeVisible();
+    }
+  });
+
+  test("replaces an empty exercise directly but warns about an unmarked distance", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const replace = page.getByRole("link", { name: /Заменить упражнение/ });
+    const saved = page.getByText("Изменения сохранены");
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    await addExercise(page, "Приседания");
+    await replace.click();
+    await expect(button("Заменить")).toBeDisabled();
+    await button("Выбрать упражнение «Бег»").click();
+    await button("Заменить").click();
+    const distance = page.getByLabel(/Дистанция, км, «Бег»/);
+    await expect(distance).toHaveValue("");
+    await distance.fill("3,2");
+    const stale = await replace.getAttribute("href");
+    await replace.click();
+    await button("Выбрать упражнение «Приседания»").click();
+    await button("Продолжить").click();
+    const warning = page.getByRole("dialog", { name: "Заменить упражнение?" });
+    await expect(warning).toContainText("3,2 км");
+    await expect(warning).toContainText("Не отмечено");
+    await page.keyboard.press("Escape");
+    await expect(distance).toHaveValue("3,2");
+    await replace.click();
+    await button("Выбрать упражнение «Приседания»").click();
+    await button("Продолжить").click();
+    await button("Заменить и удалить результат").click();
+    await expect(page.getByLabel(/Дополнительный вес, кг, подход 1/)).toHaveValue("");
+    await expect(saved).toBeVisible();
+    await page.goto(stale!);
+    await expect(page.getByText("Упражнение недоступно для замены")).toBeVisible();
+    await page.getByRole("link", { name: "Вернуться к тренировке", exact: true }).click();
+    await button("Убрать из тренировки «Приседания»").click();
+    await expect(saved).toBeVisible();
+  });
+
   test("collapses completed exercises independently and keeps the sets editable", async ({
     page,
   }) => {

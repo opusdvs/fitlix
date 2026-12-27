@@ -163,7 +163,8 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
                     order.Item(index) {
                         val demo = demos.demoFor(block.exercise)
                         ExerciseCard(block, index, state, recorder, enabled, requesters, order, demo,
-                            onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) })
+                            onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) },
+                            onReplace = { focus.clearFocus(); diary.openReplacement(block.id) })
                         byBlock[block.id]?.forEach { ComparisonCard(it) }
                     }
                 }

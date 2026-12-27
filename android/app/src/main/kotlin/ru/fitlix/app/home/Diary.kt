@@ -482,7 +482,15 @@ internal class Diary(
         if (page == Page.Calendar) refreshOverview()
     }
 
-    fun openCatalog(picking: Boolean) {
+    fun openReplacement(blockId: String) {
+        val state = recorder?.state?.value ?: return
+        if (ui.page != Page.Workout || state.conflict || state.draft.blocks.none { it.id == blockId }) return
+        openCatalog(true, blockId)
+    }
+
+    fun openCatalog(picking: Boolean) = openCatalog(picking, null)
+
+    private fun openCatalog(picking: Boolean, replaceId: String?) {
         if (ui.loading) return
         clearFeedback()
         if (!picking && ui.page == Page.History) {
@@ -493,7 +501,7 @@ internal class Diary(
             }
             path.clear()
         }
-        ui = ui.copy(page = Page.Catalog, catalog = Catalog(picking))
+        ui = ui.copy(page = Page.Catalog, catalog = Catalog(picking, replaceId = replaceId))
         loadCatalog()
     }
 
@@ -503,7 +511,9 @@ internal class Diary(
 
     private fun updateCatalog(items: List<Exercise>) {
         val byId = items.associateBy { it.id }
-        ui = ui.copy(catalog = catalog.copy(items = items, selected = catalog.selected.mapNotNull { byId[it.id] }))
+        val selected = catalog.selected.mapNotNull { byId[it.id] }
+        ui = ui.copy(catalog = catalog.copy(items = items, selected = selected,
+            confirmingReplacement = catalog.confirmingReplacement && selected == catalog.selected))
     }
 
     fun filter(filter: Filter) {
@@ -524,14 +534,39 @@ internal class Diary(
     }
 
     fun select(item: Exercise) {
-        if (!catalog.picking || ui.loading) return
+        if (!catalog.picking || ui.loading || catalog.confirmingReplacement) return
         val items = catalog.selected
-        val selected = if (items.any { it.id == item.id }) items.filterNot { it.id == item.id } else items + item
+        val selected = when {
+            items.any { it.id == item.id } -> items.filterNot { it.id == item.id }
+            catalog.replaceId != null -> listOf(item)
+            else -> items + item
+        }
         ui = ui.copy(catalog = catalog.copy(selected = selected))
     }
 
     fun addSelected() {
-        if (catalog.picking && !ui.loading && catalog.selected.isNotEmpty()) append(catalog.selected)
+        if (!catalog.picking || ui.loading || catalog.selected.isEmpty()) return
+        if (catalog.replaceId == null) append(catalog.selected)
+        else replaceSelected(confirmed = false)
+    }
+
+    fun confirmReplacement() {
+        if (catalog.confirmingReplacement) replaceSelected(confirmed = true)
+    }
+
+    private fun replaceSelected(confirmed: Boolean) {
+        val record = recorder ?: return
+        val state = record.state.value
+        val block = state.draft.blocks.find { it.id == catalog.replaceId }
+        val choice = catalog.selected.singleOrNull() ?: return
+        if (state.conflict || block == null || choice.id == block.exercise.id) return closePicker()
+        if (block.hasInput && !confirmed) {
+            ui = ui.copy(catalog = catalog.copy(confirmingReplacement = true))
+            return
+        }
+        record.edit(true) { replaceExercise(block.id, choice.copy(isFavorite = false)) }
+        if (record.rest.timer.value?.blockId == block.id) record.rest.stop()
+        closePicker()
     }
 
     private fun append(selection: List<Exercise>) {
@@ -546,7 +581,7 @@ internal class Diary(
     }
 
     fun chooseCreated(item: Exercise) {
-        if (!catalog.picking) return
+        if (!catalog.picking || catalog.replaceId != null) return
         if (catalog.selected.isEmpty()) return append(listOf(item))
         val items = (catalog.items.orEmpty() + item).associateBy { it.id }.values.sortedBy { it.name }
         val selected = (catalog.selected + item).associateBy { it.id }.values.toList()

@@ -4,7 +4,7 @@ import ru.fitlix.app.home.displayDate
 
 internal data class Difference(val blockId: String?, val title: String, val phone: String, val server: String)
 
-private fun Line.describe(cardio: Boolean, showMark: Boolean = true): String {
+internal fun Line.describe(cardio: Boolean, showMark: Boolean = true): String {
     val result = if (cardio) listOfNotNull(
         first.takeIf { it.isNotEmpty() }?.let { "$it мин" },
         second.takeIf { it.isNotEmpty() }?.let { "$it км" },

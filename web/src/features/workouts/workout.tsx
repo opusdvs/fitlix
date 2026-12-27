@@ -21,7 +21,7 @@ import { clearDrafts, hasDrafts } from "./draft-storage";
 import { recoverStart, type ListUpdate } from "./editor";
 import { startFromRecord, type RecordStart, type StartConflict } from "./start-from-record";
 import { useRestTimer } from "./rest-timer";
-import { canComplete, setCompleted } from "./sets";
+import { canComplete, newSet, setCompleted } from "./sets";
 import { useWorkoutEditor } from "./use-workout-editor";
 
 // A start conflict confirms an active workout without disclosing its ID.
@@ -298,6 +298,16 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     edit((current) => [...current, ...blocks]);
   }
 
+  function replace(block: WorkoutExercise, exercise: Exercise) {
+    if (!active || block.exercise.id === exercise.id) return;
+    // History hints, plan goals and in-flight saves all refer to the old block ID.
+    const replacement = newExerciseBlock(exercise);
+    if (exercise.type === "strength") replacement.sets = [newSet()];
+    addedBlockRef.current = replacement.id;
+    edit((current) => current.map((item) => (item.id === block.id ? replacement : item)));
+    if (rest.timer?.blockId === block.id) rest.setTimer(null);
+  }
+
   function resolveSelection(append: boolean) {
     if (append)
       edit((current) => {
@@ -313,6 +323,7 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     restored: editor.restored,
     locked: status === "starting",
     add,
+    replace,
     ...actions,
     rest,
     markSet,
