@@ -35,7 +35,7 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val filter = catalog.filter
     val selected = catalog.selected
     val enabled = !ui.loading
-    val replacing = catalog.replaceId != null
+    val replacing = catalog.replacement != null
     val choice = selected.singleOrNull()
     val draft = when {
         plan -> diary.calendar.state.collectAsStateWithLifecycle().value.form?.draft
@@ -43,7 +43,9 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
         else -> null
     }
     val blocks = draft?.blocks
-    val current = blocks?.withIndex()?.find { it.value.id == catalog.replaceId }
+    val current = catalog.replacement?.let { replacement ->
+        blocks?.withIndex()?.find { it.value.id == replacement.blockId }
+    }
     val results = remember(catalog.items, filter, current?.value?.exercise?.id) {
         catalog.items?.filter { it.id != current?.value?.exercise?.id && filter.matches(it) }
     }
@@ -76,7 +78,7 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
             if (replacing) {
                 Text("Выбор замены", style = T.title)
                 if (current != null) DiaryCard(hero = true, inset = 16.dp, gap = 4.dp) {
-                    Text("УПРАЖНЕНИЕ ${current.index + 1} ИЗ ${blocks.size}", style = T.meta, color = C.highlight)
+                    Text("УПРАЖНЕНИЕ ${current.index + 1} ИЗ ${blocks.orEmpty().size}", style = T.meta, color = C.highlight)
                     Text(current.value.exercise.name, style = T.section)
                 }
             } else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -110,6 +112,8 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
             val favorites = !empty && filter.copy(query = filter.query.trim()) == Filter(favoritesOnly = true)
             val (title, hint) = when {
                 empty -> "Каталог пока пуст" to "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
+                favorites && current != null && catalog.items.orEmpty().any { it.isFavorite } ->
+                    "В избранном нет других упражнений" to "Выберите замену из полного каталога."
                 favorites -> "В избранном пока пусто" to
                     "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
                 plan || replacing -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
@@ -147,7 +151,7 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
             { diary.start() }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled,
         )
     }
-    if (catalog.confirmingReplacement && choice != null && current != null) {
+    if (catalog.replacement?.confirming == true && choice != null && current != null) {
         ReplacementDialog(current.value, choice.name, diary::back, diary::confirmReplacement)
     }
     catalog.form?.let { ExerciseEditor(diary, it) }
@@ -205,7 +209,7 @@ private fun CatalogItem(
     val plan = diary.pickingPlan
     val row = if (chosen) Modifier.background(C.tint, S.control) else Modifier
     Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (plan || catalog.replaceId != null) {
+        if (plan || catalog.replacement != null) {
             Row(Modifier.weight(1f).then(choice).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.name, style = T.button)

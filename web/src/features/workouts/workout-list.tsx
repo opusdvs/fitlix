@@ -119,7 +119,7 @@ export function WorkoutList({
                 )
               }
               recording={{
-                active: !!list.active,
+                workoutId: list.active?.id,
                 catalogHref,
                 folded,
                 toggleExercise,
@@ -142,7 +142,7 @@ export function WorkoutList({
 }
 
 type Recording = Pick<ReturnType<typeof useWorkout>, "folded" | "toggleExercise"> & {
-  active: boolean;
+  workoutId?: string;
   catalogHref: string;
   markSet: ReturnType<typeof useWorkoutList>["markSet"];
   planGoals?: ActiveWorkout["planGoals"];
@@ -321,7 +321,7 @@ export function Blocks<T extends EditableBlock>({
                 : "after"
               : undefined;
           const label = `«${exercise.name}», позиция ${index + 1}`;
-          const result = recording?.active && !differences ? completedMetrics(block) : null;
+          const result = recording?.workoutId && !differences ? completedMetrics(block) : null;
           const foldedResult = result !== null && !!recording?.folded.has(id);
           const collapsedPlan = plan?.focusedCardioId && id !== plan.focusedCardioId;
           const collapsed = collapsedPlan || foldedResult;
@@ -400,13 +400,13 @@ export function Blocks<T extends EditableBlock>({
                             },
                       )
                     )}
-                    {recording?.active && !differences && !foldedResult && !locked && (
+                    {recording?.workoutId && !differences && !foldedResult && !locked && (
                       <ButtonLink
                         className={styles.replace}
                         variant="secondary"
                         aria-label={`Заменить упражнение ${label}`}
                         prefetch={false}
-                        href={`${recording.catalogHref}&replace=${encodeURIComponent(id)}`}
+                        href={`${recording.catalogHref}&workout=${recording.workoutId}&replace=${encodeURIComponent(id)}`}
                       >
                         Заменить
                       </ButtonLink>
@@ -462,7 +462,7 @@ export function Blocks<T extends EditableBlock>({
                       goal={goal && "cardio" in goal ? goal.cardio : undefined}
                       previous={previous && "cardio" in previous ? previous : undefined}
                       noHistoryId={noHistoryId}
-                      showCompletion={!!recording?.active && (cardio.completed || !!differences)}
+                      showCompletion={!!recording?.workoutId && (cardio.completed || !!differences)}
                       locked={locked}
                       onFocus={() => onResultFocus?.({ blockId: id, setId: null })}
                       onBlur={recording?.onBlur}
@@ -478,7 +478,7 @@ export function Blocks<T extends EditableBlock>({
                       noHistoryId={noHistoryId}
                       extraWeightHintId={extraWeightHintId}
                       mark={
-                        recording?.active
+                        recording?.workoutId
                           ? (setId, done) => recording.markSet(id, setId, done)
                           : undefined
                       }

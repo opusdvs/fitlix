@@ -74,7 +74,7 @@ class DiaryDeviceTest {
 
     @Test fun replacingCardioWarnsAboutUnmarkedDistanceAndStartsWithAnEmptySet() {
         val service = object : TestDiary() {
-            override suspend fun catalog() = super.catalog() + Exercise("2", "Бег", "cardio", false)
+            override suspend fun catalog() = super.catalog() + Exercise("2", "Бег", "cardio", false, isFavorite = true)
         }
         runBlocking {
             val first = service.start(null, null, 0)
@@ -88,6 +88,9 @@ class DiaryDeviceTest {
         fun chooseSquat() {
             tap("Заменить")
             compose.onNodeWithContentDescription("Выбрать: Бег").assertDoesNotExist()
+            tap("Избранное")
+            compose.onNodeWithText("В избранном нет других упражнений").assertExists()
+            tap("Показать все упражнения")
             compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
             tap("Продолжить")
             compose.onNodeWithText("Заменить упражнение?").assertExists()

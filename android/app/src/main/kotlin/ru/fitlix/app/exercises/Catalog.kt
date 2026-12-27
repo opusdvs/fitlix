@@ -13,13 +13,20 @@ internal data class ExerciseForm(
     }
 }
 
+internal sealed interface CatalogMode {
+    data object Browse : CatalogMode
+    data object Add : CatalogMode
+    data class Replace(val blockId: String, val confirming: Boolean = false) : CatalogMode
+}
+
 internal data class Catalog(
-    val picking: Boolean,
+    val mode: CatalogMode = CatalogMode.Browse,
     val items: List<Exercise>? = null,
     val filter: Filter = Filter(),
     val selected: List<Exercise> = emptyList(),
     val form: ExerciseForm? = null,
     val duplicate: Exercise? = null,
-    val replaceId: String? = null,
-    val confirmingReplacement: Boolean = false,
-)
+) {
+    val picking get() = mode != CatalogMode.Browse
+    val replacement get() = mode as? CatalogMode.Replace
+}

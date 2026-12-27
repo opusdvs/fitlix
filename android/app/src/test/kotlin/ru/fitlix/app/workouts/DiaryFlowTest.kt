@@ -38,7 +38,7 @@ class DiaryFlowTest {
             diary.select(dumbbells)
             assertEquals(listOf(dumbbells), diary.state.value.catalog.selected)
             diary.addSelected()
-            assertTrue(diary.state.value.catalog.confirmingReplacement)
+            assertTrue(diary.state.value.catalog.replacement?.confirming == true)
         }
         choose()
         diary.back()

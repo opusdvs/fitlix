@@ -33,7 +33,12 @@ type Selection =
       current: Exercise;
       position: number;
       total: number;
-      replacement: (item: Exercise | undefined) => ReactNode;
+      replace: (item: Exercise) => void;
+      renderReplacement: (props: {
+        choice?: string;
+        pending: boolean;
+        onReplace: () => void;
+      }) => ReactNode;
     };
 
 type Props = { items: Exercise[]; csrfToken: string } & (
@@ -48,7 +53,7 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const slot = useSyncExternalStore(noSubscription, createSlot, serverSlot);
   const plan = !!selection?.closePlan;
-  const replacing = selection && "replacement" in selection;
+  const replacing = selection && "replace" in selection;
   const [action, setAction] = useState<
     { kind: "edit"; item: Exercise } | { kind: "create" } | null
   >(null);
@@ -69,6 +74,7 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
     }
     catalog = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
   }
+  const replacingFavorite = replacing && byId.get(selection.current.id)?.isFavorite;
   if (replacing) catalog = catalog.filter((item) => item.id !== selection.current.id);
   const { query, filter, reset, search, adding, startAdding } = useExerciseFilters();
   const results = filterExercises(catalog, query, filter);
@@ -179,8 +185,12 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
         </div>
       ) : emptyFavorites ? (
         <EmptyState
-          title="В избранном пока пусто"
-          description="Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+          title={replacingFavorite ? "В избранном нет других упражнений" : "В избранном пока пусто"}
+          description={
+            replacingFavorite
+              ? "Выберите замену из полного каталога."
+              : "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+          }
           action={<Button onClick={() => reset()}>Показать все упражнения</Button>}
         />
       ) : (
@@ -242,7 +252,16 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
               </span>
               <strong>{selection.current.name}</strong>
             </div>
-            <div className={styles.card}>{selection.replacement(selected[0])}</div>
+            <div className={styles.card}>
+              {selection.renderReplacement({
+                choice: selected[0]?.name,
+                pending: adding,
+                onReplace: () => {
+                  const choice = selected[0];
+                  if (choice && !adding) startAdding(() => selection.replace(choice));
+                },
+              })}
+            </div>
           </>
         ) : (
           <div className={styles.card}>

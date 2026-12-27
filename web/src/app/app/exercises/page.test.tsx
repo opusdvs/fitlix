@@ -231,15 +231,49 @@ it.each([
   ).rejects.toThrow("Exercise history unavailable");
 });
 
-async function renderCatalog(exercises: unknown[], from?: string, active?: unknown) {
+async function renderCatalog(
+  exercises: unknown[],
+  from?: string,
+  active?: unknown,
+  replacement?: { workout: string; replace: string },
+) {
   fetcher.mockResolvedValueOnce(Response.json({ exercises }));
   if (from === "workout")
     fetcher.mockResolvedValueOnce(
       active ? Response.json(active) : new Response(null, { status: 204 }),
     );
-  const page = await Exercises({ searchParams: Promise.resolve({ from }) });
+  const page = await Exercises({ searchParams: Promise.resolve({ from, ...replacement }) });
   return renderInDiary(page.props.sessionKey, <ExercisesLayout>{page}</ExercisesLayout>);
 }
+
+it("rejects a replacement link from the original workout when a repeat reuses the block ID", async () => {
+  const blockId = "10000000-0000-4000-8000-000000000001";
+  const html = await renderCatalog(
+    [exercise, pullUps],
+    "workout",
+    {
+      id: "2",
+      status: "active",
+      version: 1,
+      name: "",
+      notes: "",
+      date: "2026-03-15",
+      startedAt: "2026-03-15T08:30:00Z",
+      sourceWorkout: { id: "1", version: 2, date: "2026-02-28" },
+      exercises: [
+        {
+          id: blockId,
+          exercise,
+          sets: [],
+          cardio: { durationMinutes: null, distanceMeters: null, completed: false },
+        },
+      ],
+    },
+    { workout: "1", replace: blockId },
+  );
+  expect(html).toContain("Упражнение недоступно для замены");
+  expect(html).not.toContain("Выбрать упражнение");
+});
 
 it("renders an empty catalog only for an empty list from the authenticated API", async () => {
   const html = await renderCatalog([]);

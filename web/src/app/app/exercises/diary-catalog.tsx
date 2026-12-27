@@ -21,13 +21,13 @@ export function DiaryCatalog({
   items,
   csrfToken,
   fromWorkout,
-  replaceId,
+  replacement,
   initial,
 }: {
   items: Exercise[];
   csrfToken: string;
   fromWorkout: boolean;
-  replaceId?: string;
+  replacement?: { workoutId: string; blockId: string };
   initial: ActiveWorkout | null;
 }) {
   const router = useRouter();
@@ -49,8 +49,11 @@ export function DiaryCatalog({
   const counts = new Map<string, number>();
   for (const { exercise } of list.items)
     counts.set(exercise.id, (counts.get(exercise.id) ?? 0) + 1);
-  if (replaceId !== undefined) {
-    const index = active?.exercises.findIndex((block) => block.id === replaceId) ?? -1;
+  if (replacement) {
+    const index =
+      active?.id === replacement.workoutId
+        ? active.exercises.findIndex((block) => block.id === replacement.blockId)
+        : -1;
     const block = active?.exercises[index];
     if (!block || editor.status === "conflict" || editor.status === "missing") {
       return (
@@ -71,14 +74,14 @@ export function DiaryCatalog({
           current: block.exercise,
           position: index + 1,
           total: list.items.length,
-          replacement: (choice) => (
+          replace: (item) => {
+            list.replace(block, item);
+            router.replace(workout.href);
+          },
+          renderReplacement: (props) => (
             <ExerciseReplacement
               block={block}
-              choice={choice}
-              onReplace={(item) => {
-                list.replace(block, item);
-                router.replace(workout.href);
-              }}
+              {...props}
               onCancel={() => router.replace(workout.href)}
             />
           ),

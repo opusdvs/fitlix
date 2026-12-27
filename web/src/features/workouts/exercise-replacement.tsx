@@ -2,8 +2,6 @@
 
 import { useId, useState } from "react";
 import { Button } from "../../shared/ui";
-import type { Exercise } from "../exercises/api";
-import { useExerciseFilters } from "../exercises/exercise-filters";
 import type { WorkoutExercise } from "./api";
 import { hasResults } from "./blocks";
 import { describeCardio } from "./cardio";
@@ -13,32 +11,28 @@ import styles from "./exercise-replacement.module.css";
 
 type Props = {
   block: WorkoutExercise;
-  choice?: Exercise;
-  onReplace: (item: Exercise) => void;
+  choice?: string;
+  pending: boolean;
+  onReplace: () => void;
   onCancel: () => void;
 };
 
-export function ExerciseReplacement({ block, choice, onReplace, onCancel }: Props) {
-  const { adding, startAdding } = useExerciseFilters();
+export function ExerciseReplacement({ block, choice, pending, onReplace, onCancel }: Props) {
   const [confirm, setConfirm] = useState(false);
   const descriptionId = useId();
   const warn = hasResults(block);
-
-  function replace() {
-    if (choice && !adding) startAdding(() => onReplace(choice));
-  }
 
   return (
     <div className={styles.panel}>
       <div aria-live="polite">
         <span>Новое упражнение</span>
-        <strong>{choice?.name ?? "Выберите из каталога"}</strong>
+        <strong>{choice ?? "Выберите из каталога"}</strong>
       </div>
       <Button
         variant="highlight"
-        disabled={adding || !choice}
+        disabled={pending || !choice}
         aria-haspopup={warn ? "dialog" : undefined}
-        onClick={() => (warn ? setConfirm(true) : replace())}
+        onClick={() => (warn ? setConfirm(true) : onReplace())}
       >
         {warn ? "Продолжить" : "Заменить"}
       </Button>
@@ -46,7 +40,7 @@ export function ExerciseReplacement({ block, choice, onReplace, onCancel }: Prop
         <WorkoutDialog
           title="Заменить упражнение?"
           descriptionId={descriptionId}
-          locked={adding}
+          locked={pending}
           close={() => {
             setConfirm(false);
             onCancel();
@@ -56,7 +50,7 @@ export function ExerciseReplacement({ block, choice, onReplace, onCancel }: Prop
         >
           <div className={styles.pair}>
             Сейчас <strong>{block.exercise.name}</strong>
-            Замена <strong>{choice.name}</strong>
+            Замена <strong>{choice}</strong>
           </div>
           <div id={descriptionId} className={styles.loss}>
             <strong>
@@ -81,7 +75,7 @@ export function ExerciseReplacement({ block, choice, onReplace, onCancel }: Prop
             )}
           </div>
           <p>Результаты не перенесутся. Остальные упражнения останутся на месте.</p>
-          <Button className={styles.confirm} disabled={adding} onClick={replace}>
+          <Button className={styles.confirm} disabled={pending} onClick={onReplace}>
             {block.cardio ? "Заменить и удалить результат" : "Заменить и удалить подходы"}
           </Button>
         </WorkoutDialog>
