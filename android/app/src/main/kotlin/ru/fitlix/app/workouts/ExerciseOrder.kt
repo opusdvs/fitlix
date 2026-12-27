@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -103,7 +104,7 @@ internal class ExerciseOrder(
     }
 
     // A folded card has no drag handle, but remains a drop target.
-    fun anchor(index: Int) = Modifier.onGloballyPositioned {
+    fun anchor(index: Int): (LayoutCoordinates) -> Unit = {
         if (!dragging) centres[index] = it.positionInRoot().y + scroll.value + it.size.height / 2f
     }
 
@@ -115,7 +116,7 @@ internal class ExerciseOrder(
             enabled = enabled,
             modifier = Modifier.size(36.dp, 44.dp)
                 .semantics { stateDescription = "Позиция ${index + 1} из ${ids.size}" }
-                .then(anchor(index))
+                .onGloballyPositioned(anchor(index))
                 .pointerInput(this@ExerciseOrder, enabled) {
                     if (!enabled) return@pointerInput
                     try {

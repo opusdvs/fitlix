@@ -19,12 +19,14 @@ import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
+private fun Exercise.showBadge(workout: Boolean) = workout && (isCardio || isBodyweight)
+
 @Composable
 internal fun ExerciseRow(
     item: Exercise, demo: Demo?, compact: Boolean, modifier: Modifier = Modifier,
     workout: Boolean = false, completed: Boolean = false, count: Int? = null, picking: Boolean = false, show: () -> Unit,
 ) {
-    val tagged = workout && (item.isCardio || item.isBodyweight)
+    val tagged = item.showBadge(workout)
     val size = when {
         compact && tagged -> 32.dp
         compact -> 40.dp
@@ -66,7 +68,7 @@ internal fun ExerciseLabel(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.name, style = if (completed) T.section else T.button, modifier = Modifier.align(Alignment.CenterVertically))
-            if (workout && (item.isCardio || item.isBodyweight)) when {
+            if (item.showBadge(workout)) when {
                 item.isBodyweight -> FitlixBadge("Свой вес", tone = BadgeTone.Success)
                 completed -> FitlixBadge("Готово", tone = BadgeTone.Success)
                 else -> FitlixBadge("Кардио")

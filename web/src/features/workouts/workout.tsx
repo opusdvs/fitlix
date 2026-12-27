@@ -42,6 +42,8 @@ type Workout = {
   returnToWorkout: () => void;
   discardDrafts: () => void;
   selection: WorkoutExercise[];
+  folded: ReadonlySet<string>;
+  toggleExercise: (id: string) => void;
   addedBlockRef: RefObject<string | null>;
   setSelection: (update: ListUpdate) => void;
   update: (item: Exercise) => void;
@@ -66,11 +68,13 @@ export function WorkoutProvider({
   const router = useRouter();
   const pathname = usePathname();
   const [activity, setActivity] = useState<Activity>();
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const reportActivity = useCallback<Workout["reportActivity"]>((result) => {
     if (result === "unavailable") setActivity((previous) => previous ?? null);
     else setActivity(result && { id: result.id });
   }, []);
   const onRetire = useCallback((id: string) => {
+    setFolded(new Set());
     setActivity((current) => (current === "conflict" || current?.id === id ? null : current));
   }, []);
   const rest = useRestTimer(userId);
@@ -131,6 +135,15 @@ export function WorkoutProvider({
     return "started";
   };
 
+  function toggleExercise(id: string) {
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   function updateSelection(update: ListUpdate) {
     setSelection(update);
     unconfirmed.current = update(unconfirmed.current);
@@ -180,6 +193,8 @@ export function WorkoutProvider({
         },
         discardDrafts: () => clearDrafts(userId),
         selection,
+        folded,
+        toggleExercise,
         setSelection,
         addedBlockRef,
         update,

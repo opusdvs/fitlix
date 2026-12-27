@@ -379,8 +379,7 @@ test.describe("editing an active workout", () => {
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const squat = "Приседания со штангой";
     await page.getByRole("link", { name: "Открыть каталог" }).click();
-    await button(`Выбрать упражнение «${squat}»`).click();
-    await addExercise(page, "Бег");
+    await addExercise(page, squat);
     const fold = button(`Свернуть упражнение «${squat}», позиция 1`);
     const expand = button(`Раскрыть упражнение «${squat}», позиция 1`);
     const weight = page.getByLabel(/Вес, кг, подход 1/);
@@ -403,6 +402,9 @@ test.describe("editing an active workout", () => {
     await expect(expand).toContainText("2 подхода · 60–80 кг · 24 повтора");
     await expect(expand).toHaveAccessibleDescription("2 подхода · 60–80 кг · 24 повтора");
     await expect(weight).toBeHidden();
+    await page.getByRole("link", { name: "Добавить упражнение" }).click();
+    await addExercise(page, "Бег");
+    await expect(expand).toBeVisible();
     await page.getByLabel(/Время, мин, «Бег»/).fill("20");
     await page.getByLabel(/Дистанция, км, «Бег»/).fill("3,2");
     await button("Отметить бег выполненным").click();

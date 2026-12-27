@@ -17,6 +17,7 @@ internal data class Recording(
     val forbidden: Boolean = false,
     val localError: Boolean = false,
     val restored: Boolean = false,
+    val folded: Set<String> = emptySet(),
 ) {
     val detailsChanged get() = draft.name != confirmed.name || draft.notes != confirmed.notes || draft.date != confirmed.date
     val resultsChanged get() = !draft.validResults || draft.blocks.size != confirmed.exercises.size ||
@@ -67,6 +68,13 @@ internal class Recorder(
         mutable.update { it.copy(draft = it.draft.change(), restored = false) }
         persist()
         if (state.value.failure == null && !state.value.conflict) schedule(if (immediate) 0 else 700)
+    }
+
+    fun toggleExercise(blockId: String) {
+        mutable.update { current ->
+            val folded = current.folded
+            current.copy(folded = if (blockId in folded) folded - blockId else folded + blockId)
+        }
     }
 
     fun mark(blockId: String, lineId: String, completed: Boolean, now: Long) {

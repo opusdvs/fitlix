@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -45,11 +46,10 @@ internal fun ExerciseCard(
     var showDemo by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val result = remember(block, state.conflict) { if (state.conflict) null else block.completedResult() }
-    var collapsed by remember(block.id, result != null) { mutableStateOf(false) }
-    if (collapsed && result != null) {
+    if (result != null && block.id in state.folded) {
         DiaryCard(inset = 0.dp) {
-            CompletedHeader(item, index, enabled, summary = result, modifier = order.anchor(index)) {
-                collapsed = false
+            CompletedHeader(item, index, enabled, Modifier.onGloballyPositioned(order.anchor(index)), summary = result) {
+                recorder.toggleExercise(block.id)
             }
         }
         return
@@ -82,7 +82,7 @@ internal fun ExerciseCard(
                 if (result != null) {
                     CompletedHeader(item, index, enabled) {
                         focus.clearFocus()
-                        collapsed = true
+                        recorder.toggleExercise(block.id)
                     }
                 }
                 Row(Modifier.heightIn(min = if (result == null) 64.dp else 44.dp), verticalAlignment = Alignment.CenterVertically,
@@ -204,8 +204,8 @@ internal fun ExerciseCard(
 
 @Composable
 private fun CompletedHeader(
-    item: Exercise, index: Int, enabled: Boolean, summary: String? = null,
-    modifier: Modifier = Modifier, onClick: () -> Unit,
+    item: Exercise, index: Int, enabled: Boolean, modifier: Modifier = Modifier,
+    summary: String? = null, onClick: () -> Unit,
 ) {
     val collapsed = summary != null
     val action = if (collapsed) "Раскрыть" else "Свернуть"

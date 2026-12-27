@@ -22,6 +22,8 @@ class CompletedResultTest {
         assertEquals("1 подход · 1 повтор", block.completedResult())
         assertEquals("1 подход · +2,5 кг · 1 повтор",
             block.replace(Line("1", "2.5", "1", true)).completedResult())
+        val mixed = block.copy(lines = block.lines + Line("2", "2.5", "10", true))
+        assertEquals("2 подхода · +0–2,5 кг · 11 повторов", mixed.completedResult())
     }
 
     @Test fun onlyFinishedSetsWithValidValuesHaveASummary() {

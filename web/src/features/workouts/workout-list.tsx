@@ -7,7 +7,7 @@ import { exerciseMotion } from "../exercises/motion";
 import { PlayIcon, TechniqueButton } from "../exercises/technique-button";
 import { PlanTechnique } from "./plan-technique";
 import type { ActiveWorkout, EditableBlock, WorkoutExercise } from "./api";
-import { completedResult, type blockActions } from "./blocks";
+import { completedMetrics, type blockActions } from "./blocks";
 import { useWorkout, type useWorkoutList } from "./workout";
 import { WorkoutSets } from "./workout-sets";
 import type { ResultTarget } from "./actions";
@@ -37,7 +37,7 @@ export function WorkoutList({
   onResultFocus: (target: ResultTarget) => void;
 }) {
   const { items, pendingSelection, resolveSelection } = list;
-  const { addedBlockRef, editor } = useWorkout();
+  const { addedBlockRef, editor, folded, toggleExercise } = useWorkout();
   // The initial server render is confirmed too. A local addition needs its first save
   // before the absence of a previous result is meaningful.
   const confirmed = editor.confirmed ?? list.active;
@@ -114,6 +114,8 @@ export function WorkoutList({
               }
               recording={{
                 active: !!list.active,
+                folded,
+                toggleExercise,
                 markSet: list.markSet,
                 planGoals: list.active?.planGoals,
                 previousResults: list.active?.previousResults,
@@ -132,7 +134,7 @@ export function WorkoutList({
   );
 }
 
-type Recording = {
+type Recording = Pick<ReturnType<typeof useWorkout>, "folded" | "toggleExercise"> & {
   active: boolean;
   markSet: ReturnType<typeof useWorkoutList>["markSet"];
   planGoals?: ActiveWorkout["planGoals"];
@@ -152,7 +154,7 @@ type Plan = {
 
 type ExerciseToggle = {
   label: string;
-  result: string;
+  result: string[];
   collapsed: boolean;
   onToggle: () => void;
 };
@@ -185,7 +187,7 @@ function CompletedExercise({
           <span className={styles.result}>
             <strong>{exercise.name}</strong>
             <span id={resultId}>
-              {result.split(" · ").map((metric, index) => (
+              {result.map((metric, index) => (
                 <span key={metric}>
                   {index > 0 && " · "}
                   <span className={styles.metric}>{metric}</span>
@@ -220,20 +222,9 @@ export function Blocks<T extends EditableBlock>({
   const history = new Map(recording?.previousResults?.map((result) => [result.blockId, result]));
   const source = plan ? "плана" : "тренировки";
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [message, setMessage] = useState("");
   const { list, preview, handle } = useReorder(reorder);
-
-  function toggleExercise(id: string) {
-    setExpanded(null);
-    setFolded((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
 
   // Wait for route navigation and the action bar's layout before scrolling.
   useLayoutEffect(() => {
@@ -326,8 +317,8 @@ export function Blocks<T extends EditableBlock>({
                 : "after"
               : undefined;
           const label = `«${exercise.name}», позиция ${index + 1}`;
-          const result = recording?.active && !differences ? completedResult(block) : null;
-          const foldedResult = result !== null && folded.has(id);
+          const result = recording?.active && !differences ? completedMetrics(block) : null;
+          const foldedResult = result !== null && !!recording?.folded.has(id);
           const collapsedPlan = plan?.focusedCardioId && id !== plan.focusedCardioId;
           const collapsed = collapsedPlan || foldedResult;
           return (
@@ -398,7 +389,10 @@ export function Blocks<T extends EditableBlock>({
                               label,
                               result,
                               collapsed: foldedResult,
-                              onToggle: () => toggleExercise(id),
+                              onToggle: () => {
+                                setExpanded(null);
+                                recording?.toggleExercise(id);
+                              },
                             },
                       )
                     )}

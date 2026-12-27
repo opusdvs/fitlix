@@ -13,7 +13,8 @@ internal fun EditableBlock.completedResult(): String? {
     return buildList {
         add(count(sets.size, "подход", "подхода", "подходов"))
         if (weights.isNotEmpty()) {
-            val min = formatAmount(weights.min())
+            val unweighted = exercise.isBodyweight && weights.size < sets.size
+            val min = formatAmount(if (unweighted) 0 else weights.min())
             val max = formatAmount(weights.max())
             val weight = if (min == max) min else "$min–$max"
             add((if (exercise.isBodyweight) "+" else "") + "$weight кг")

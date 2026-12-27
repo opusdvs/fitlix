@@ -72,14 +72,15 @@ class DiaryDeviceTest {
     }
 
     @Test fun completedExercisesCollapseIndependentlyAndKeepTheMarks() {
-        val service = TestDiary()
+        val service = object : TestDiary() {
+            override suspend fun catalog() = super.catalog() + Exercise("2", "Бег", "cardio", false)
+        }
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
                 Block("a", service.catalog().first(), listOf(
                     Lift("1", 60000, 12, true), Lift("2", 80000, 10, true),
                 )),
-                Block("b", Exercise("2", "Бег", "cardio", false), emptyList(), Cardio(null, null)),
             )), false)
         }
         val diary = Diary(service, scope) { fail() }
@@ -90,6 +91,10 @@ class DiaryDeviceTest {
         toggle("Свернуть упражнение «Приседания», позиция 1")
         weight.assertDoesNotExist()
         compose.onNodeWithText("2 подхода · 60–80 кг · 22 повтора").assertExists()
+        tap("Добавить упражнение")
+        compose.onNodeWithContentDescription("Выбрать: Бег").performScrollTo().performClick()
+        tap("Добавить в тренировку")
+        weight.assertDoesNotExist()
         compose.onNodeWithContentDescription("Бег, Время, мин, 1").performScrollTo().performTextReplacement("20")
         tap("Отметить бег выполненным")
         toggle("Свернуть упражнение «Бег», позиция 2")
