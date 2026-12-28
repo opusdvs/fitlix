@@ -360,6 +360,7 @@ button.row {
 
 .recent time {
   color: var(--color-text-secondary);
-  font: var(--font-label);
+  font: var(--font-meta);
+  letter-spacing: var(--tracking-meta);
   white-space: nowrap;
 }

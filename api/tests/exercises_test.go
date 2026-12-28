@@ -35,7 +35,8 @@ func TestExercisesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	list, err := (exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}).List(t.Context(), 0)
+	reader := exerciseapp.Catalog{Store: exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}}
+	list, err := reader.List(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,9 +211,12 @@ func TestArchiveHistoryPostgres(t *testing.T) {
 	}
 }
 
-func (c *catalogStub) List(context.Context, int64) (domain.Catalog, error) {
+func (c *catalogStub) ReadSnapshot(_ context.Context, _ int64, read exerciseapp.ReadCatalog) error {
 	c.calls++
-	return domain.Catalog{Items: c.items}, c.err
+	if c.err != nil {
+		return c.err
+	}
+	return read(c.items, func([]int64, int) ([]domain.RecentExercise, error) { return nil, nil })
 }
 
 func TestExercisesContract(t *testing.T) {

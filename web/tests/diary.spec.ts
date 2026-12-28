@@ -75,6 +75,12 @@ test("recent exercises share the picker selection and are added once in tap orde
     await expect(
       page.getByRole("list", { name: "Упражнения" }).locator(plan ? "h2" : "strong"),
     ).toHaveText(["Приседания", "Бег"]);
+    if (plan) {
+      await page.getByRole("button", { name: "Добавить ещё" }).click();
+      await expect(recent.getByRole("button", { name: /Бег/ })).toHaveAccessibleDescription(
+        "16 дек В плане ×1",
+      );
+    }
   }
   await deleteCompletedWorkouts(
     page,
@@ -3033,7 +3039,8 @@ for (const [width, fromWorkout] of [
     await personal.uncheck();
     await expect(catalog.getByRole("listitem").locator("strong")).toHaveText(["Жим ногами"]);
     await catalog.getByRole("button", { name: "Сбросить" }).click();
-    await expect(catalog.getByRole("listitem")).toHaveCount(catalogSize);
+    const sections = catalog.getByRole("list", { name: /^(Силовые|Кардио)$/ });
+    await expect(sections.getByRole("listitem")).toHaveCount(catalogSize);
   });
 }
 

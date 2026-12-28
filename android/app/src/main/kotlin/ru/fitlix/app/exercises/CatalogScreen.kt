@@ -248,7 +248,7 @@ private fun CatalogItem(
                     if (count != null) Text(if (plan) "В плане ×$count" else "В тренировке ×$count", style = T.small, color = C.secondary)
                 }
                 if (recentDate != null) Text(recentDate.displayDate("d MMM").trimEnd('.'),
-                    Modifier.padding(horizontal = 8.dp), style = T.label, color = C.secondary)
+                    Modifier.padding(horizontal = 8.dp), style = T.meta, color = C.secondary)
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(chosen) }
             }
         } else {

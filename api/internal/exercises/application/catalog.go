@@ -6,8 +6,14 @@ import (
 	"github.com/opusdvs/fitlix/api/internal/exercises/domain"
 )
 
+const recentWorkoutLimit = 3
+
+// ReadRecent uses the same owner's workout history as the open catalog snapshot.
+type ReadRecent func(visibleIDs []int64, workoutLimit int) ([]domain.RecentExercise, error)
+type ReadCatalog func(items []domain.Exercise, recent ReadRecent) error
+
 type Store interface {
-	List(ctx context.Context, ownerID int64) (domain.Catalog, error)
+	ReadSnapshot(ctx context.Context, ownerID int64, read ReadCatalog) error
 	// Insert returns the matching visible exercise and created=false on a duplicate.
 	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
 	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error)
@@ -18,7 +24,21 @@ type Store interface {
 type Catalog struct{ Store Store }
 
 func (c Catalog) List(ctx context.Context, ownerID int64) (domain.Catalog, error) {
-	return c.Store.List(ctx, ownerID)
+	var result domain.Catalog
+	err := c.Store.ReadSnapshot(ctx, ownerID, func(items []domain.Exercise, recent ReadRecent) error {
+		result.Items = items
+		if len(items) == 0 {
+			return nil
+		}
+		ids := make([]int64, len(items))
+		for i, item := range items {
+			ids[i] = item.ID
+		}
+		var err error
+		result.Recent, err = recent(ids, recentWorkoutLimit)
+		return err
+	})
+	return result, err
 }
 
 func (c Catalog) Create(ctx context.Context, ownerID int64, draft domain.Draft) (domain.Exercise, bool, error) {

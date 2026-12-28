@@ -510,12 +510,11 @@ internal class Diary(
     }
 
     private fun updateCatalog(data: ExerciseCatalog) {
-        val items = data.exercises
-        val byId = items.associateBy { it.id }
+        val byId = data.exercises.associateBy { it.id }
         val selected = catalog.selected.mapNotNull { byId[it.id] }
         val mode = catalog.mode
         val changed = mode is CatalogMode.Replace && selected != catalog.selected
-        ui = ui.copy(catalog = catalog.copy(items = items, recent = data.recent, selected = selected,
+        ui = ui.copy(catalog = catalog.copy(data = data, selected = selected,
             mode = if (changed) mode.copy(confirming = false) else mode))
     }
 
@@ -532,8 +531,9 @@ internal class Diary(
                 if (e.status == 404) retryAction = ::loadCatalog
                 throw e
             }
-            val items = catalog.items.orEmpty().map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
-            updateCatalog(ExerciseCatalog(items, catalog.recent))
+            val data = catalog.data ?: return@request
+            val items = data.exercises.map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
+            updateCatalog(data.copy(exercises = items))
         }
     }
 
@@ -588,9 +588,10 @@ internal class Diary(
     fun chooseCreated(item: Exercise) {
         if (!catalog.picking || catalog.replacement != null) return
         if (catalog.selected.isEmpty()) return append(listOf(item))
-        val items = (catalog.items.orEmpty() + item).associateBy { it.id }.values.sortedBy { it.name }
+        val data = catalog.data ?: return
+        val items = (data.exercises + item).associateBy { it.id }.values.sortedBy { it.name }
         val selected = (catalog.selected + item).associateBy { it.id }.values.toList()
-        ui = ui.copy(catalog = Catalog(CatalogMode.Add, items, Filter(query = item.name), selected, recent = catalog.recent), error = null)
+        ui = ui.copy(catalog = Catalog(CatalogMode.Add, data.copy(exercises = items), Filter(query = item.name), selected), error = null)
     }
 
     fun edit(form: ExerciseForm) {
@@ -625,7 +626,7 @@ internal class Diary(
         val item = catalog.form?.original ?: return
         request(null) {
             service.archive(item.id)
-            ui = ui.copy(catalog = catalog.copy(form = null, duplicate = null, items = null))
+            ui = ui.copy(catalog = catalog.copy(form = null, duplicate = null, data = null))
             reloadAfterChange()
         }
     }

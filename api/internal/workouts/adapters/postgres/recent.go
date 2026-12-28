@@ -8,12 +8,12 @@ import (
 	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 )
 
-func (Store) RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visibleIDs []int64) ([]catalog.RecentExercise, error) {
+func (Store) RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visibleIDs []int64, workoutLimit int) ([]catalog.RecentExercise, error) {
 	rows, err := tx.Query(ctx, `
 		WITH recent AS (
 			SELECT id, workout_date FROM workouts.workouts
 			WHERE owner_id=$1 AND status='completed'
-			ORDER BY workout_date DESC, id DESC LIMIT 3
+			ORDER BY workout_date DESC, id DESC LIMIT $3
 		), latest AS (
 			SELECT DISTINCT ON (b.exercise_id) b.exercise_id, w.workout_date, w.id, b.position
 			FROM recent w JOIN workouts.workout_exercises b ON b.workout_id=w.id
@@ -26,7 +26,7 @@ func (Store) RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visi
 			ORDER BY b.exercise_id, w.workout_date DESC, w.id DESC, b.position
 		)
 		SELECT exercise_id, workout_date FROM latest
-		ORDER BY workout_date DESC, id DESC, position`, ownerID, visibleIDs)
+		ORDER BY workout_date DESC, id DESC, position`, ownerID, visibleIDs, workoutLimit)
 	if err != nil {
 		return nil, err
 	}

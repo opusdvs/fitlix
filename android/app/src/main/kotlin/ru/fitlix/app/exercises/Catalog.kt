@@ -32,13 +32,14 @@ internal sealed interface CatalogMode {
 
 internal data class Catalog(
     val mode: CatalogMode = CatalogMode.Browse,
-    val items: List<Exercise>? = null,
+    val data: ExerciseCatalog? = null,
     val filter: Filter = Filter(),
     val selected: List<Exercise> = emptyList(),
     val form: ExerciseForm? = null,
     val duplicate: Exercise? = null,
-    val recent: List<RecentExercise> = emptyList(),
 ) {
+    val items get() = data?.exercises
+    val recent get() = data?.recent.orEmpty()
     val picking get() = mode != CatalogMode.Browse
     val replacement get() = mode as? CatalogMode.Replace
 }
