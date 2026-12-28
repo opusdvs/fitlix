@@ -3,9 +3,19 @@ package ru.fitlix.app.workouts
 import ru.fitlix.app.home.cardioText
 import ru.fitlix.app.home.count
 import ru.fitlix.app.home.plural
+import kotlin.math.roundToInt
+
+private val EditableBlock.completed get() = lines.isNotEmpty() && lines.all { it.done }
+
+internal class ExerciseProgress(blocks: List<EditableBlock>) {
+    val marks = blocks.map { it.completed }
+    val total = marks.size
+    val completed = marks.count { it }
+    val percent = if (total == 0) 0 else (completed * 100.0 / total).roundToInt()
+}
 
 internal fun EditableBlock.completedResult(): String? {
-    if (lines.isEmpty() || lines.any { !it.done || !it.ready(cardio) }) return null
+    if (!completed || lines.any { !it.ready(cardio) }) return null
     if (cardio) return lines.single().cardio().let { cardioText(it.durationMinutes, it.distanceMeters) }
     val sets = lines.map { it.lift() }
     val weights = sets.mapNotNull { it.weightGrams }

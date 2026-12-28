@@ -1,3 +1,50 @@
+.exercises {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-8);
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-meta);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.summary output {
+  color: var(--color-text-hero);
+  font: var(--font-number);
+  letter-spacing: var(--tracking-number);
+}
+
+.summary span {
+  color: var(--color-brand-highlight);
+}
+
+.scale {
+  display: flex;
+  height: 6px;
+}
+
+.scale span,
+.scale:empty {
+  flex: 1;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-text-meta) 28%, transparent);
+}
+
+.scale span[data-completed="true"] {
+  background: var(--color-brand-highlight);
+}
+
+.exercises[data-empty="true"] .summary span {
+  color: var(--color-text-meta);
+}
+
 .ring {
   fill: none;
   stroke: var(--color-brand-highlight);

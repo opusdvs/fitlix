@@ -372,6 +372,56 @@ test.describe("editing an active workout", () => {
   test.describe("workout completion", completionTests);
   test.describe("workout cancellation", cancellationTests);
 
+  test("counts finished exercises independently of strength sets", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const header = page.locator("header");
+    const exercises = header.getByLabel("Выполненные упражнения");
+    const sets = header.getByRole("progressbar", { name: "Выполненные подходы" });
+    await expect(exercises).toHaveText("0 из 0 · 0 %");
+    await expect(sets).toHaveCount(0);
+
+    const press = "Жим штанги лёжа";
+    const squat = "Приседания";
+    const empty = "Жим гантелей лёжа";
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    for (const name of [press, "Бег", squat, empty]) {
+      await button(`Выбрать упражнение «${name}»`).click();
+    }
+    await button("Добавить в тренировку").click();
+    await expect(exercises).toHaveText("0 из 4 · 0 %");
+    const reps = page.getByLabel(/Повторения, подход/);
+    for (const name of [press, press, squat, squat]) {
+      await page.getByRole("button", { name: `Добавить подход «${name}»` }).click();
+      await reps.last().fill("8");
+    }
+    const marks = page.getByRole("checkbox");
+    for (const i of [0, 1, 2]) await marks.nth(i).check();
+    await page.getByLabel(/Время, мин, «Бег»/).fill("5");
+    await button("Отметить бег выполненным").click();
+    await expect(exercises).toHaveText("2 из 4 · 50 %");
+    await expect(sets).toContainText("3 / 4");
+    await expect(page.getByText("Изменения сохранены")).toBeVisible();
+    await page.reload();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(exercises).toHaveText("2 из 4 · 50 %");
+    await button("Снять отметку выполнения «Бег», позиция 2").click();
+    await expect(exercises).toHaveText("1 из 4 · 25 %");
+    await expect(sets).toContainText("3 / 4");
+
+    for (const [name, progress] of [
+      [empty, "1 из 3 · 33 %"],
+      [squat, "1 из 2 · 50 %"],
+      ["Бег", "1 из 1 · 100 %"],
+      [press, "0 из 0 · 0 %"],
+    ]) {
+      await button(`Убрать из тренировки «${name}»`).click();
+      if (name !== empty) await button("Удалить").click();
+      await expect(page.getByText("Изменения сохранены")).toBeVisible();
+      await expect(exercises).toHaveText(progress);
+    }
+  });
+
   test("replaces only the chosen block after confirming loss of completed and draft sets", async ({
     page,
   }) => {
@@ -571,7 +621,7 @@ test.describe("editing an active workout", () => {
     await expect(toggle).toBeVisible();
     await expect(header.getByRole("button", { name: "Таймер отдыха" })).toBeVisible();
     const first = (await list.boundingBox())!;
-    expect(first.y).toBeLessThan(240);
+    expect(first.y).toBeLessThanOrEqual(265);
     expect((await saved.boundingBox())!.y).toBeLessThan(first.y);
     await expect(add).toBeInViewport({ ratio: 1 });
     expect((await add.boundingBox())!.y).toBeGreaterThan(740);

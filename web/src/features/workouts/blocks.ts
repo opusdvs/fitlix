@@ -5,9 +5,15 @@ import { displayValue } from "./metrics";
 import { filled, newSet, setLabels, validSets, type SetDraft } from "./sets";
 import { repetitionUnit } from "./summary-changes";
 
-export function completedMetrics({ exercise, sets, cardio }: EditableBlock): string[] | null {
-  if (cardio) return cardio.completed && validCardio(cardio) ? cardioMetrics(cardio) : null;
-  if (!sets.length || !validSets(sets) || !sets.every((set) => set.completed)) return null;
+export function isExerciseCompleted({ sets, cardio }: EditableBlock) {
+  return cardio ? cardio.completed : sets.length > 0 && sets.every((set) => set.completed);
+}
+
+export function completedMetrics(block: EditableBlock): string[] | null {
+  if (!isExerciseCompleted(block)) return null;
+  const { exercise, sets, cardio } = block;
+  if (cardio) return validCardio(cardio) ? cardioMetrics(cardio) : null;
+  if (!validSets(sets)) return null;
   const parts = [`${sets.length} ${setLabels(sets.length).label}`];
   const weights = sets.flatMap(({ weightGrams }) => (weightGrams === null ? [] : [weightGrams]));
   if (weights.length) {

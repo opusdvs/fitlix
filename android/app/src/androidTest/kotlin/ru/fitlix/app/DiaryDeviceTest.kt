@@ -110,6 +110,29 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Бег, Дистанция, км, 1").assert(emptyField)
     }
 
+    @Test fun unmarkingCardioChangesExerciseProgressButNotStrengthSets() {
+        val service = TestDiary()
+        runBlocking {
+            val first = service.start(null, null, 0)
+            val squat = service.catalog().exercises.first()
+            val run = Exercise("2", "Бег", "cardio", false)
+            service.update(first.copy(exercises = listOf(
+                Block("a", squat, listOf(Lift("1", null, 12, true), Lift("2", null, 10, true))),
+                Block("b", run, emptyList(), Cardio(5, null, true)),
+                Block("c", squat, listOf(Lift("3", null, 8, true), Lift("4", null, 8, false))),
+                Block("d", squat, emptyList()),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "A") } }
+        tap("Продолжить тренировку")
+        compose.onNodeWithText("2 из 4 · 50 %").assertExists()
+        compose.onNodeWithText("3 / 4").assertExists()
+        tap("Бег выполнен")
+        compose.onNodeWithText("1 из 4 · 25 %").assertExists()
+        compose.onNodeWithText("3 / 4").assertExists()
+    }
+
     @Test fun completedExercisesCollapseIndependentlyAndKeepTheMarks() {
         val service = object : TestDiary() {
             override suspend fun catalog() = ExerciseCatalog(super.catalog().exercises + Exercise("2", "Бег", "cardio", false))

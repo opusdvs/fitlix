@@ -7,6 +7,20 @@ import ru.fitlix.app.exercises.Exercise
 class CompletedResultTest {
     private val squat = Exercise("1", "Приседания со штангой", "strength", false, "legs")
 
+    @Test fun progressCountsEachPositionAndRoundsTheShareOfCompleteExercises() {
+        val done = EditableBlock("a", squat, listOf(Line("1", second = "8", done = true)))
+        val empty = EditableBlock("b", squat, emptyList())
+        val run = EditableBlock("c", Exercise("2", "Бег", "cardio", false),
+            listOf(Line("c", first = "5", done = true)))
+        val progress = ExerciseProgress(listOf(done, empty, run))
+        assertEquals(2, progress.completed)
+        assertEquals(3, progress.total)
+        assertEquals(67, progress.percent)
+        assertEquals(0, ExerciseProgress(emptyList()).percent)
+        assertEquals(100, ExerciseProgress(listOf(run)).percent)
+        assertEquals(0, ExerciseProgress(listOf(done.copySet("1"))).completed)
+    }
+
     @Test fun completedCardioShowsTimeAndOptionalDistance() {
         val run = Exercise("2", "Бег", "cardio", false)
         fun result(distance: String, done: Boolean) =

@@ -9,12 +9,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.fitlix.app.*
@@ -260,7 +266,36 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, res
                 }
             }
         }
+        ExerciseProgressBar(state.draft.blocks)
         WorkoutClock(state.confirmed.startedAt, state.draft.date)
+    }
+}
+
+@Composable
+private fun ExerciseProgressBar(blocks: List<EditableBlock>) {
+    val progress = remember(blocks) { ExerciseProgress(blocks) }
+    val percentColor = if (progress.total == 0) C.meta else C.highlight
+    FlowRow(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("Упражнения", Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+            style = T.label, color = C.meta)
+        Text(buildAnnotatedString {
+            append("${progress.completed} из ${progress.total} · ")
+            withStyle(SpanStyle(color = percentColor)) { append("${progress.percent} %") }
+        }, style = T.number, color = C.onHero)
+    }
+    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val segments = progress.total.coerceAtLeast(1)
+        val gap = minOf(4.dp.toPx(), size.width / (4 * segments))
+        val width = (size.width - gap * (segments - 1)) / segments
+        repeat(segments) { index ->
+            drawRoundRect(
+                color = if (progress.marks.getOrNull(index) == true) C.highlight else C.meta.copy(alpha = .28f),
+                topLeft = Offset(index * (width + gap), 0f),
+                size = Size(width, size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+        }
     }
 }
 

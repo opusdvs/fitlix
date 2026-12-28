@@ -53,7 +53,7 @@ export function WorkoutHeader({
   const today = useToday();
   const date = active && formatWorkoutDate(active.date);
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-active={!!active}>
       <div className={styles.top}>
         <Brand />
         {children}
