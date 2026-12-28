@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "../../../../features/auth/session-sync";
-import { loadCatalog, type Exercise } from "../../../../features/exercises/api";
+import { loadCatalog, type CatalogData, type Exercise } from "../../../../features/exercises/api";
 import { ExerciseCatalog } from "../../../../features/exercises/exercise-catalog";
 import { ExerciseFilters } from "../../../../features/exercises/exercise-filters";
 import type { Profile } from "../../../../features/profile/api";
@@ -24,7 +24,7 @@ type Props = {
 
 export function PlanPicker({ user, csrfToken, name, date, items, add, close }: Props) {
   const { endSession, sessionSignal } = useSession();
-  const [catalog, setCatalog] = useState<Exercise[] | "unavailable" | null>(null);
+  const [catalog, setCatalog] = useState<CatalogData | "unavailable" | null>(null);
   const loading = catalog === null;
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export function PlanPicker({ user, csrfToken, name, date, items, add, close }: P
           <ErrorState title={exercises.error} onRetry={() => setCatalog(null)} />
         ) : (
           <ExerciseCatalog
-            items={catalog}
+            data={catalog}
             csrfToken={csrfToken}
             selection={{
               counts,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId } from "react";
-import type { Exercise } from "./api";
+import type { CatalogData, Exercise } from "./api";
 import { Badge, Button, PencilIcon } from "../../shared/ui";
 import { historyHref } from "./history";
 import { exerciseMotion } from "./motion";
@@ -119,6 +119,69 @@ export function ExerciseRow({
       </span>
       {label}
     </div>
+  );
+}
+
+const lastPerformed = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+export function RecentExercises({
+  recent,
+  byId,
+  selection,
+}: {
+  recent: CatalogData["recent"];
+  byId: ReadonlyMap<string, Exercise>;
+  selection: Selection;
+}) {
+  const heading = useId();
+  return (
+    <section className={styles.recent}>
+      <h2 id={heading}>
+        Недавние <Badge aria-hidden="true">{recent.length}</Badge>
+      </h2>
+      <ul className={styles.list} aria-labelledby={heading}>
+        {recent.map(({ exerciseId: id, date }) => {
+          const item = byId.get(id);
+          if (!item) return null;
+          const selected = selection.selectedIds.has(id);
+          const motion = exerciseMotion(item);
+          const count = selection.counts.get(id);
+          const details = `${heading}-${id}`;
+          return (
+            <li key={id} data-selected={selected}>
+              <button
+                type="button"
+                className={styles.choice}
+                aria-label={`Выбрать из недавних «${item.name}»`}
+                aria-pressed={selected}
+                aria-describedby={details}
+                onClick={() => selection.toggle(id)}
+              >
+                <span className={styles.icon} aria-hidden="true">
+                  {motion ? <Figure pose={motion.pose(motion.preview)} /> : <PersonalIcon />}
+                </span>
+                <span className={styles.label}>
+                  <ExerciseRow item={item} mode="picker" labelOnly />
+                  {count && (
+                    <small>
+                      {selection.mode === "plan" ? "В плане" : "В тренировке"} ×{count}
+                    </small>
+                  )}
+                </span>
+                <time dateTime={date} id={details}>
+                  {lastPerformed.format(new Date(date)).replace(/\.$/, "")}
+                </time>
+                <span aria-hidden="true" className={styles.mark} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

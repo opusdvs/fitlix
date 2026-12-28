@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.ExerciseCatalog
 import ru.fitlix.app.exercises.Filter
 import ru.fitlix.app.home.*
 import ru.fitlix.app.calendar.*
@@ -24,7 +25,7 @@ class DiaryFlowTest {
         )
         val server = RecoveryService().apply { remote = first.copy(exercises = original) }
         val diary = Diary(object : DiaryService by server {
-            override suspend fun catalog() = listOf(bench, dumbbells, run)
+            override suspend fun catalog() = ExerciseCatalog(listOf(bench, dumbbells, run))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()
@@ -95,7 +96,7 @@ class DiaryFlowTest {
             remote = first.copy(exercises = listOf(Block("existing", run, emptyList(), Cardio(5, null))))
         }
         val diary = Diary(object : DiaryService by server {
-            override suspend fun catalog() = listOf(run, bench, squat)
+            override suspend fun catalog() = ExerciseCatalog(listOf(run, bench, squat))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()
@@ -126,7 +127,7 @@ class DiaryFlowTest {
         val past = LocalDate.now().minusMonths(1)
         val diary = Diary(object : DiaryService by RecoveryService() {
             override suspend fun plan(id: String) = WorkoutPlan(id, 3, "Пропущено", past.toString(), "", emptyList())
-            override suspend fun catalog() = emptyList<Exercise>()
+            override suspend fun catalog() = ExerciseCatalog(emptyList())
         }, backgroundScope) { fail() }
         diary.openCalendar(past)
         testScheduler.runCurrent()
@@ -272,7 +273,7 @@ class DiaryFlowTest {
     @Test fun historyKeepsCatalogFiltersAndBackRestoresUnsavedPersonalEdits() = runTest {
         val exercise = Exercise("12", "Бег", "cardio", true)
         val diary = Diary(object : DiaryService by RecoveryService() {
-            override suspend fun catalog() = listOf(exercise)
+            override suspend fun catalog() = ExerciseCatalog(listOf(exercise))
             override suspend fun history(id: String, countOnly: Boolean) = ExerciseHistory(exercise, 0)
         }, backgroundScope) { fail() }
         diary.openCatalog(false)
@@ -336,7 +337,7 @@ class DiaryFlowTest {
         }
         val lift = Exercise("9", "Приседания", "strength", false, "legs")
         val diary = Diary(object : DiaryService by server {
-            override suspend fun catalog() = listOf(lift)
+            override suspend fun catalog() = ExerciseCatalog(listOf(lift))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()
@@ -356,7 +357,7 @@ class DiaryFlowTest {
         val squat = Exercise("1", "Приседания", "strength", false, "legs", true)
         val run = Exercise("6", "Бег", "cardio", false)
         val diary = Diary(object : DiaryService by service {
-            override suspend fun catalog() = listOf(run, squat)
+            override suspend fun catalog() = ExerciseCatalog(listOf(run, squat))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()

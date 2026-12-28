@@ -723,6 +723,16 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Exercise'
+                  recent:
+                    type: array
+                    description: >
+                      Доступные упражнения из трёх последних завершённых тренировок владельца.
+                      Учитывается хотя бы один выполненный подход или отмеченное кардио.
+                      Каждое упражнение встречается один раз, с датой последнего выполнения.
+                      Сначала идут более поздние даты, затем больший идентификатор тренировки,
+                      внутри тренировки сохраняется порядок упражнений. Пустой список можно опустить.
+                    items:
+                      $ref: '#/components/schemas/RecentExercise'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '503':
@@ -2258,6 +2268,15 @@ components:
                 description: Все выполненные блоки выбранного упражнения в порядке записи. Тип результата сохраняется при смене типа упражнения в каталоге.
                 items:
                   $ref: '#/components/schemas/WorkoutBlockResult'
+    RecentExercise:
+      type: object
+      additionalProperties: false
+      required: [exerciseId, date]
+      properties:
+        exerciseId:
+          $ref: '#/components/schemas/ExerciseId'
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
     ExerciseFavorite:
       type: boolean
       description: В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false.

@@ -24,6 +24,64 @@ test.beforeAll(async ({ browser }) => {
 });
 test.beforeEach(async ({ context }) => context.addCookies(account.cookies));
 
+test("recent exercises share the picker selection and are added once in tap order", async ({
+  page,
+}) => {
+  const recent = page.getByRole("list", { name: "Недавние" });
+  const picker = "/app/exercises?from=workout";
+  await page.goto(picker);
+  await expect(page.getByRole("list", { name: "Кардио" })).toBeVisible();
+  await expect(recent).toHaveCount(0);
+  const newer = await completedWorkout(page, "2024-12-16", "Грудь и кардио", "");
+  const older = await completedWorkout(page, "2024-12-14", "Ноги и кардио", "", {
+    exerciseId: "1",
+    weightGrams: 0,
+  });
+  await page.goto("/app/exercises");
+  await expect(recent).toHaveCount(0);
+  for (const plan of [true, false]) {
+    const width = plan ? 320 : 1280;
+    await page.setViewportSize({ width, height: 800 });
+    if (plan) {
+      await page.goto("/app/workouts/plans/new?date=2096-08-26");
+      await page.getByRole("button", { name: "Добавить упражнение" }).click();
+    } else {
+      await page.goto(picker);
+    }
+    await expect(recent.locator("strong")).toHaveText(["Жим штанги лёжа", "Бег", "Приседания"]);
+    await expect(recent.locator("time")).toHaveText(["16 дек", "16 дек", "14 дек"]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await recent.getByRole("button", { name: /Приседания/ }).click();
+    await recent.getByRole("button", { name: /Бег/ }).click();
+    const search = page.getByLabel("Поиск по названию");
+    await search.fill("бег");
+    await expect(recent).toHaveCount(0);
+    const run = page.getByRole("button", { name: "Выбрать упражнение «Бег»" });
+    await expect(run).toHaveAttribute("aria-pressed", "true");
+    await run.click();
+    await search.clear();
+    await expect(recent.getByRole("button", { name: /Бег/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await recent.getByRole("button", { name: /Бег/ }).click();
+    await expect(page.getByText("Выбрано 2")).toBeVisible();
+    await page
+      .getByRole("button", {
+        name: plan ? "Добавить в план" : "Добавить в тренировку",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("list", { name: "Упражнения" }).locator(plan ? "h2" : "strong"),
+    ).toHaveText(["Приседания", "Бег"]);
+  }
+  await deleteCompletedWorkouts(
+    page,
+    [newer, older].map((record) => record.replace("/app/", "/api/v1/") + "/summary"),
+  );
+});
+
 for (const width of [320, 390, 768, 1024, 1440]) {
   test(`direct links and navigation at ${width}px`, async ({ page }) => {
     const height = width === 320 ? 568 : width === 1440 ? 900 : 844;

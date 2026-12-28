@@ -4,10 +4,10 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useSession } from "../auth/session-sync";
-import { setExerciseFavorite, type Exercise } from "./api";
+import { setExerciseFavorite, type CatalogData, type Exercise } from "./api";
 import { ExerciseDialog } from "./exercise-dialog";
 import { Button, ButtonLink, EmptyState, PlusIcon } from "../../shared/ui";
-import { ExerciseList } from "./exercise-list";
+import { ExerciseList, RecentExercises } from "./exercise-list";
 import { filterExercises } from "./filter-exercises";
 import { exerciseSections, useExerciseFilters } from "./exercise-filters";
 import styles from "./exercise-catalog.module.css";
@@ -41,12 +41,13 @@ type Selection =
       }) => ReactNode;
     };
 
-type Props = { items: Exercise[]; csrfToken: string } & (
+type Props = { data: CatalogData; csrfToken: string } & (
   | { selection: Selection; onUpdate?: never; onArchive?: never }
   | { selection?: never; onUpdate: (item: Exercise) => void; onArchive: (id: string) => void }
 );
 
-export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchive }: Props) {
+export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchive }: Props) {
+  const { exercises: items, recent } = data;
   const router = useRouter();
   const { endSession, checkSession } = useSession();
   const [savingFavorite, setSavingFavorite] = useState<string | null>(null);
@@ -78,6 +79,13 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
   if (replacing) catalog = catalog.filter((item) => item.id !== selection.current.id);
   const { query, filter, reset, search, adding, startAdding } = useExerciseFilters();
   const results = filterExercises(catalog, query, filter);
+  const showRecent =
+    selection &&
+    !replacing &&
+    !query.trim() &&
+    filter.type === "all" &&
+    !filter.personalOnly &&
+    !filter.favoritesOnly;
   const emptyFavorites =
     filter.favoritesOnly &&
     !filter.personalOnly &&
@@ -204,6 +212,13 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
             }
           />
         )
+      )}
+      {showRecent && recent.length > 0 && (
+        <RecentExercises
+          recent={recent}
+          byId={byId}
+          selection={{ counts: selection.counts, selectedIds, toggle, mode: plan ? "plan" : "add" }}
+        />
       )}
       {exerciseSections.map(({ type, title }) => {
         const group = results.filter((item) => item.type === type);

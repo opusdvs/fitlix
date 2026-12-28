@@ -33,12 +33,23 @@ class DiaryApiTest {
         }
     }
 
+    @Test fun recentExercisesKeepTheOrderAndDatesReturnedWithTheCatalog() = withDiary { server, api ->
+        server.enqueue(MockResponse().setBody("""{"exercises":[
+            {"id":"33","name":"Бег","type":"cardio","isPersonal":false},
+            {"id":"1","name":"Приседания","type":"strength","muscleGroup":"legs","isPersonal":false}
+        ],"recent":[{"exerciseId":"1","date":"2024-12-16"},{"exerciseId":"33","date":"2024-12-14"}]}"""))
+        val catalog = api.catalog()
+        assertEquals(listOf("1" to "2024-12-16", "33" to "2024-12-14"), catalog.recent.map { it.exerciseId to it.date })
+    }
+
     @Test fun favoritesBelongToTheSessionAndMissingFlagsDefaultToFalse() = withDiary { server, api ->
         server.enqueue(MockResponse().setBody("""{"exercises":[
             {"id":"3","name":"Бег","type":"cardio","isPersonal":false,"isFavorite":true},
             {"id":"4","name":"Гребля","type":"cardio","isPersonal":true}
         ]}"""))
-        assertEquals(listOf(true, false), api.catalog().map { it.isFavorite })
+        val catalog = api.catalog()
+        assertTrue(catalog.recent.isEmpty())
+        assertEquals(listOf(true, false), catalog.exercises.map { it.isFavorite })
         server.takeRequest()
         for (favorite in listOf(false, true)) {
             server.enqueue(MockResponse().setResponseCode(204))

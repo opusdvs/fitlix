@@ -125,21 +125,33 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 if (favorites) FitlixButton("Показать все упражнения", { diary.filter(Filter()) }, Modifier.fillMaxWidth())
             }
         }
+        if (catalog.mode == CatalogMode.Add && catalog.recent.isNotEmpty() && filter.copy(query = filter.query.trim()) == Filter()) {
+            val byId = remember(results) { results.associateBy { it.id } }
+            CatalogCard { compact ->
+                Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Недавние", style = T.section, modifier = Modifier.semantics { heading() })
+                    FitlixBadge(catalog.recent.size.toString())
+                }
+                for (recent in catalog.recent) {
+                    val item = byId[recent.exerciseId] ?: continue
+                    HorizontalDivider(color = C.subtle)
+                    CatalogItem(diary, item, catalog, counts[item.id], compact, demos.demoFor(item), enabled, recent.date)
+                }
+            }
+        }
         for (cardio in listOf(false, true)) {
             val items = results.filter { it.isCardio == cardio }
             if (items.isEmpty()) continue
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!picking) Text(if (cardio) "Кардио" else "Силовые", style = T.section, modifier = Modifier.semantics { heading() })
-                BoxWithConstraints(Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card)) {
-                    val compact = maxWidth < 358.dp
-                    Column(Modifier.padding(horizontal = if (compact) 9.dp else 17.dp, vertical = 5.dp)) {
-                        items.forEachIndexed { index, item ->
-                            key(item.id) {
-                                if (index > 0) HorizontalDivider(color = C.subtle)
-                                val demo = demos.demoFor(item)
-                                CatalogItem(diary, item, catalog, counts[item.id], compact, demo, enabled) {
-                                    if (demo != null) demonstration = item.name to demo
-                                }
+                CatalogCard { compact ->
+                    items.forEachIndexed { index, item ->
+                        key(item.id) {
+                            if (index > 0) HorizontalDivider(color = C.subtle)
+                            val demo = demos.demoFor(item)
+                            CatalogItem(diary, item, catalog, counts[item.id], compact, demo, enabled) {
+                                if (demo != null) demonstration = item.name to demo
                             }
                         }
                     }
@@ -196,27 +208,47 @@ private fun ExerciseSelection(
 }
 
 @Composable
+private fun CatalogCard(content: @Composable (compact: Boolean) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card)) {
+        val compact = maxWidth < 358.dp
+        Column(Modifier.padding(horizontal = if (compact) 9.dp else 17.dp, vertical = 5.dp)) {
+            content(compact)
+        }
+    }
+}
+
+@Composable
 private fun CatalogItem(
     diary: Diary, item: Exercise, catalog: Catalog, count: Int?, compact: Boolean,
-    demo: Demo?, enabled: Boolean, show: () -> Unit,
+    demo: Demo?, enabled: Boolean, recentDate: String? = null, show: () -> Unit = {},
 ) {
     val chosen = catalog.selected.any { it.id == item.id }
     val choice = Modifier.heightIn(min = 44.dp).clickable(enabled = enabled, role = Role.Button) { diary.select(item) }
         .semantics {
-            contentDescription = if (chosen) "Снять выбор: ${item.name}" else "Выбрать: ${item.name}"
+            val action = if (chosen) "Снять выбор" else "Выбрать"
+            contentDescription = if (recentDate == null) "$action: ${item.name}" else "$action из недавних: ${item.name}"
             selected = chosen
         }
     val plan = diary.pickingPlan
     val row = if (chosen) Modifier.background(C.tint, S.control) else Modifier
     Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (plan || catalog.replacement != null) {
-            Row(Modifier.weight(1f).then(choice).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (recentDate != null || plan || catalog.replacement != null) {
+            Row(Modifier.weight(1f).then(choice).padding(vertical = if (recentDate == null) 12.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (recentDate != null) {
+                    val size = Modifier.size(if (compact) 40.dp else 56.dp)
+                    if (demo != null) PreviewImage(demo, size)
+                    else Icon(painterResource(R.drawable.no_preview), null, size.background(C.soft, S.field), tint = C.secondary)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.name, style = T.button)
                     if (item.isCardio) Text("Кардио", style = T.small, color = C.secondary) else ExerciseGroup(item)
                     if (item.isPersonal) FitlixBadge("Личное")
                     if (count != null) Text(if (plan) "В плане ×$count" else "В тренировке ×$count", style = T.small, color = C.secondary)
                 }
+                if (recentDate != null) Text(recentDate.displayDate("d MMM").trimEnd('.'),
+                    Modifier.padding(horizontal = 8.dp), style = T.label, color = C.secondary)
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(chosen) }
             }
         } else {
@@ -234,7 +266,7 @@ private fun CatalogItem(
                 }
             }
         }
-        FavoriteStar(item, enabled) { diary.setFavorite(item.id, it) }
+        if (recentDate == null) FavoriteStar(item, enabled) { diary.setFavorite(item.id, it) }
     }
 }
 

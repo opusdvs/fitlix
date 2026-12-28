@@ -31,18 +31,27 @@ func response(item domain.Exercise) exercise {
 }
 
 func (h Handler) List(w http.ResponseWriter, r *http.Request, ownerID int64) error {
-	items, err := h.Catalog.List(r.Context(), ownerID)
+	catalog, err := h.Catalog.List(r.Context(), ownerID)
 	if err != nil {
 		return err
 	}
-	result := make([]exercise, len(items))
-	for i, item := range items {
+	result := make([]exercise, len(catalog.Items))
+	for i, item := range catalog.Items {
 		result[i] = response(item)
+	}
+	type recentExercise struct {
+		ExerciseID int64  `json:"exerciseId,string"`
+		Date       string `json:"date"`
+	}
+	recent := make([]recentExercise, len(catalog.Recent))
+	for i, item := range catalog.Recent {
+		recent[i] = recentExercise(item)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	return json.NewEncoder(w).Encode(struct {
-		Exercises []exercise `json:"exercises"`
-	}{Exercises: result})
+		Exercises []exercise       `json:"exercises"`
+		Recent    []recentExercise `json:"recent,omitempty"`
+	}{Exercises: result, Recent: recent})
 }
 
 func readDraft(w http.ResponseWriter, r *http.Request) (domain.Draft, bool) {

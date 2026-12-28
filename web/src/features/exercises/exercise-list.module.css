@@ -327,3 +327,39 @@ button.row {
 .choice .mark {
   margin-inline: 5px;
 }
+
+.recent {
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.recent h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 42px;
+  margin: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.recent .list {
+  padding: 0;
+  border: none;
+}
+
+.recent .choice {
+  display: grid;
+  grid-template-columns: var(--preview-size, 56px) minmax(0, 1fr) auto 44px;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
+}
+
+.recent time {
+  color: var(--color-text-secondary);
+  font: var(--font-label);
+  white-space: nowrap;
+}

@@ -1,4 +1,5 @@
 import type { components, paths } from "../../shared/api/schema";
+import { validDate } from "../workouts/validation";
 import { muscleGroupLabels } from "./muscle-groups";
 
 export const endpoint = "/api/v1/exercises" satisfies keyof paths;
@@ -44,7 +45,12 @@ async function failure(response: Response, id?: string): Promise<Failure> {
   return "unavailable";
 }
 
-export async function readExercises(response: Response): Promise<Exercise[]> {
+export type CatalogData = {
+  exercises: Exercise[];
+  recent: components["schemas"]["RecentExercise"][];
+};
+
+export async function readExercises(response: Response): Promise<CatalogData> {
   if (response.status !== 200) throw new Error("Exercise catalog unavailable");
   const data: unknown = await response.json();
   if (
@@ -56,7 +62,18 @@ export async function readExercises(response: Response): Promise<Exercise[]> {
   ) {
     throw new Error("Invalid exercise catalog");
   }
-  return data.exercises;
+  const recent = "recent" in data ? data.recent : [];
+  const available = new Set(data.exercises.map((item) => item.id));
+  if (
+    !Array.isArray(recent) ||
+    !recent.every(
+      (item) =>
+        typeof item?.date === "string" && validDate(item.date) && available.delete(item.exerciseId),
+    )
+  ) {
+    throw new Error("Invalid recent exercises");
+  }
+  return { exercises: data.exercises, recent };
 }
 
 export async function loadCatalog(signal: AbortSignal) {

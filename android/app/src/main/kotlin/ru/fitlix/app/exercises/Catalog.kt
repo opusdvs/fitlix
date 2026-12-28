@@ -1,5 +1,16 @@
 package ru.fitlix.app.exercises
 
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class ExerciseCatalog(
+    val exercises: List<Exercise>,
+    val recent: List<RecentExercise> = emptyList(),
+)
+
+@Serializable
+internal data class RecentExercise(val exerciseId: String, val date: String)
+
 internal data class ExerciseForm(
     val original: Exercise?,
     val name: String,
@@ -26,6 +37,7 @@ internal data class Catalog(
     val selected: List<Exercise> = emptyList(),
     val form: ExerciseForm? = null,
     val duplicate: Exercise? = null,
+    val recent: List<RecentExercise> = emptyList(),
 ) {
     val picking get() = mode != CatalogMode.Browse
     val replacement get() = mode as? CatalogMode.Replace

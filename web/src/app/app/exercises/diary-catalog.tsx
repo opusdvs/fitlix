@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { Exercise } from "../../../features/exercises/api";
+import type { CatalogData, Exercise } from "../../../features/exercises/api";
 import { ExerciseCatalog } from "../../../features/exercises/exercise-catalog";
 import { ExerciseReplacement } from "../../../features/workouts/exercise-replacement";
 import { ButtonLink, EmptyState } from "../../../shared/ui";
@@ -18,13 +18,13 @@ const dayMonth = new Intl.DateTimeFormat("ru-RU", {
 });
 
 export function DiaryCatalog({
-  items,
+  data,
   csrfToken,
   fromWorkout,
   replacement,
   initial,
 }: {
-  items: Exercise[];
+  data: CatalogData;
   csrfToken: string;
   fromWorkout: boolean;
   replacement?: { workoutId: string; blockId: string };
@@ -37,7 +37,7 @@ export function DiaryCatalog({
   if (!fromWorkout) {
     return (
       <ExerciseCatalog
-        items={items}
+        data={data}
         csrfToken={csrfToken}
         onUpdate={update}
         onArchive={removeFromSelection}
@@ -66,7 +66,7 @@ export function DiaryCatalog({
     }
     return (
       <ExerciseCatalog
-        items={items}
+        data={data}
         csrfToken={csrfToken}
         selection={{
           counts,
@@ -95,7 +95,7 @@ export function DiaryCatalog({
   }
   return (
     <ExerciseCatalog
-      items={items}
+      data={data}
       csrfToken={csrfToken}
       selection={{
         counts,

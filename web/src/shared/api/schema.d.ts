@@ -996,6 +996,10 @@ export interface components {
                 results: components["schemas"]["WorkoutBlockResult"][];
             }[];
         };
+        RecentExercise: {
+            exerciseId: components["schemas"]["ExerciseId"];
+            date: components["schemas"]["WorkoutDate"];
+        };
         /** @description В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false. */
         ExerciseFavorite: boolean;
         Exercise: {
@@ -1873,6 +1877,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         exercises: components["schemas"]["Exercise"][];
+                        /** @description Доступные упражнения из трёх последних завершённых тренировок владельца. Учитывается хотя бы один выполненный подход или отмеченное кардио. Каждое упражнение встречается один раз, с датой последнего выполнения. Сначала идут более поздние даты, затем больший идентификатор тренировки, внутри тренировки сохраняется порядок упражнений. Пустой список можно опустить. */
+                        recent?: components["schemas"]["RecentExercise"][];
                     };
                 };
             };

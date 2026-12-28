@@ -11,6 +11,7 @@ import (
 )
 
 type WorkoutStore interface {
+	RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visibleIDs []int64) ([]domain.RecentExercise, error)
 	LockActive(ctx context.Context, tx pgx.Tx, ownerID int64) (int64, error)
 	RemoveIncompatibleResults(ctx context.Context, tx pgx.Tx, ownerID, exerciseID int64, target domain.ExerciseType) error
 }
@@ -37,12 +38,28 @@ func scanExercise(row pgx.Row, item *domain.Exercise) error {
 	return row.Scan(&item.ID, &item.Name, &item.Type, &item.MuscleGroup, &item.IsPersonal, &item.IsBodyweight, &item.IsArchived, &item.IsFavorite)
 }
 
-func (c Catalog) List(ctx context.Context, ownerID int64) ([]domain.Exercise, error) {
-	rows, err := c.DB.Query(ctx, visible+" ORDER BY name", ownerID)
-	if err != nil {
-		return nil, err
+func (c Catalog) List(ctx context.Context, ownerID int64) (result domain.Catalog, err error) {
+	if c.Workouts == nil {
+		return domain.Catalog{}, errors.New("missing workout store")
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[domain.Exercise])
+	// A concurrent archive must not leave a recent ID outside the visible catalog.
+	err = pgx.BeginTxFunc(ctx, c.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, visible+" ORDER BY name", ownerID)
+		if err != nil {
+			return err
+		}
+		result.Items, err = pgx.CollectRows(rows, pgx.RowToStructByName[domain.Exercise])
+		if err != nil {
+			return err
+		}
+		ids := make([]int64, len(result.Items))
+		for i, item := range result.Items {
+			ids[i] = item.ID
+		}
+		result.Recent, err = c.Workouts.RecentExercises(ctx, tx, ownerID, ids)
+		return err
+	})
+	return
 }
 
 // WorkoutCatalog uses the transaction provided by the caller.

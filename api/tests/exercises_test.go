@@ -35,10 +35,11 @@ func TestExercisesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	items, err := (exercisepg.Catalog{DB: db}).List(t.Context(), 0)
+	list, err := (exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}).List(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	items := list.Items
 	want := map[string]domain.MuscleGroup{
 		"Жим штанги лёжа":                  domain.Chest,
 		"Жим гантелей лёжа":                domain.Chest,
@@ -209,9 +210,9 @@ func TestArchiveHistoryPostgres(t *testing.T) {
 	}
 }
 
-func (c *catalogStub) List(context.Context, int64) ([]domain.Exercise, error) {
+func (c *catalogStub) List(context.Context, int64) (domain.Catalog, error) {
 	c.calls++
-	return c.items, c.err
+	return domain.Catalog{Items: c.items}, c.err
 }
 
 func TestExercisesContract(t *testing.T) {

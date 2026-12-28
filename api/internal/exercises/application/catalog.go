@@ -7,7 +7,7 @@ import (
 )
 
 type Store interface {
-	List(ctx context.Context, ownerID int64) ([]domain.Exercise, error)
+	List(ctx context.Context, ownerID int64) (domain.Catalog, error)
 	// Insert returns the matching visible exercise and created=false on a duplicate.
 	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
 	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error)
@@ -17,7 +17,7 @@ type Store interface {
 
 type Catalog struct{ Store Store }
 
-func (c Catalog) List(ctx context.Context, ownerID int64) ([]domain.Exercise, error) {
+func (c Catalog) List(ctx context.Context, ownerID int64) (domain.Catalog, error) {
 	return c.Store.List(ctx, ownerID)
 }
 

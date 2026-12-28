@@ -31,7 +31,7 @@ internal open class TestDiary : DiaryService {
         Workout("1", 1, "Зал", today, "", today+"T12:00:00Z", emptyList()).also { current = it }
     override suspend fun startDate(date: LocalDate, offset: Int): Workout = error("unexpected")
     override suspend fun repeat(id: String, version: Int, offset: Int): Workout = error("unexpected")
-    override suspend fun catalog() = listOf(Exercise("1", "Приседания", "strength", false, "legs"))
+    override suspend fun catalog() = ExerciseCatalog(listOf(Exercise("1", "Приседания", "strength", false, "legs")))
     override suspend fun update(workout: Workout, details: Boolean): Workout {
         check(workout.version == current?.version)
         return workout.copy(version = workout.version + 1).also { current = it }
@@ -74,12 +74,12 @@ class DiaryDeviceTest {
 
     @Test fun replacingCardioWarnsAboutUnmarkedDistanceAndStartsWithAnEmptySet() {
         val service = object : TestDiary() {
-            override suspend fun catalog() = super.catalog() + Exercise("2", "Бег", "cardio", false, isFavorite = true)
+            override suspend fun catalog() = ExerciseCatalog(super.catalog().exercises + Exercise("2", "Бег", "cardio", false, isFavorite = true))
         }
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
-                Block("run", service.catalog().last(), emptyList(), Cardio(null, 3200)),
+                Block("run", service.catalog().exercises.last(), emptyList(), Cardio(null, 3200)),
             )), false)
         }
         val diary = Diary(service, scope) { fail() }
@@ -112,12 +112,12 @@ class DiaryDeviceTest {
 
     @Test fun completedExercisesCollapseIndependentlyAndKeepTheMarks() {
         val service = object : TestDiary() {
-            override suspend fun catalog() = super.catalog() + Exercise("2", "Бег", "cardio", false)
+            override suspend fun catalog() = ExerciseCatalog(super.catalog().exercises + Exercise("2", "Бег", "cardio", false))
         }
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
-                Block("a", service.catalog().first(), listOf(
+                Block("a", service.catalog().exercises.first(), listOf(
                     Lift("1", 60000, 12, true), Lift("2", 80000, 10, true),
                 )),
             )), false)
@@ -153,7 +153,7 @@ class DiaryDeviceTest {
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
-                Block("block", service.catalog().first(), listOf(Lift("set", null, 10))),
+                Block("block", service.catalog().exercises.first(), listOf(Lift("set", null, 10))),
             )), false)
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -189,7 +189,7 @@ class DiaryDeviceTest {
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
-                Block("block", service.catalog().first(), listOf(Lift("a", null, 10), Lift("b", 80000, 8))),
+                Block("block", service.catalog().exercises.first(), listOf(Lift("a", null, 10), Lift("b", 80000, 8))),
             )), false)
         }
         val diary = Diary(service, scope, rest = RestTimer(RestSettings(enabled = true))) { fail() }
@@ -213,7 +213,7 @@ class DiaryDeviceTest {
         val base = runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
-                Block("block", service.catalog().first(), listOf(Lift("set", null, 10))),
+                Block("block", service.catalog().exercises.first(), listOf(Lift("set", null, 10))),
             )), false)
         }
         val disk = object : WorkoutDraftStore {
@@ -248,7 +248,7 @@ class DiaryDeviceTest {
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(exercises = listOf(
-                Block("block", service.catalog().first(), listOf(Lift("set", 80000, 10, true))),
+                Block("block", service.catalog().exercises.first(), listOf(Lift("set", 80000, 10, true))),
             )), false)
         }
         val diary = Diary(service, scope) { fail() }
@@ -401,16 +401,33 @@ class DiaryDeviceTest {
         compose.runOnIdle { assertEquals(2, service.reads) }
     }
 
-    private fun diaryWithCatalog(): Diary {
+    private fun diaryWithCatalog(recent: List<RecentExercise> = emptyList()): Diary {
         val service = object : TestDiary() {
-            override suspend fun catalog() = super.catalog() + listOf(
+            override suspend fun catalog() = ExerciseCatalog(super.catalog().exercises + listOf(
                 Exercise("2", "Жим штанги лёжа", "strength", false, "chest"),
                 Exercise("3", "Бег", "cardio", false),
-            )
+            ), recent)
         }
         val diary = Diary(service, scope) { fail() }
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
         return diary
+    }
+
+    @Test fun recentExercisesShareTheSelectionAndCanBeAddedTogether() {
+        val diary = diaryWithCatalog(listOf(RecentExercise("3", "2024-12-16"), RecentExercise("1", "2024-12-14")))
+        compose.runOnIdle { diary.openCalendar(LocalDate.now().plusDays(2)) }
+        tap("Запланировать тренировку")
+        tap("Добавить упражнение")
+        compose.onNodeWithText("Недавние").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Выбрать из недавних: Бег").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Снять выбор: Бег").assertIsSelected()
+        compose.onNodeWithContentDescription("Выбрать из недавних: Приседания").performScrollTo().performClick()
+        compose.onNodeWithText("Выбрано 2").assertIsDisplayed()
+        tap("Добавить в план")
+        compose.runOnIdle {
+            val blocks = diary.calendar.state.value.form!!.draft.blocks
+            assertEquals(listOf("Бег", "Приседания"), blocks.map { it.exercise.name })
+        }
     }
 
     private fun selectAcrossFiltersAndConfirm(action: String) {
@@ -466,7 +483,7 @@ class DiaryDeviceTest {
         runBlocking {
             val first = service.start(null, null, 0)
             service.update(first.copy(date = past, exercises = listOf(
-                Block("block", service.catalog().first(), listOf(Lift("set", 62500, 8, completed = true))),
+                Block("block", service.catalog().exercises.first(), listOf(Lift("set", 62500, 8, completed = true))),
             )), false)
         }
         val diary = Diary(service, scope) { fail() }
@@ -554,7 +571,7 @@ class DiaryDeviceTest {
         val service = object : TestDiary() {
             private var items = listOf(Exercise("1", "Приседания", "strength", false, "legs"),
                 Exercise("2", "Мой бег", "cardio", true))
-            override suspend fun catalog() = items
+            override suspend fun catalog() = ExerciseCatalog(items)
             override suspend fun setFavorite(id: String, isFavorite: Boolean) {
                 items = items.map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
             }

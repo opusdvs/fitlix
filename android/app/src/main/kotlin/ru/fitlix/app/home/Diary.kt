@@ -509,12 +509,13 @@ internal class Diary(
         updateCatalog(service.catalog())
     }
 
-    private fun updateCatalog(items: List<Exercise>) {
+    private fun updateCatalog(data: ExerciseCatalog) {
+        val items = data.exercises
         val byId = items.associateBy { it.id }
         val selected = catalog.selected.mapNotNull { byId[it.id] }
         val mode = catalog.mode
         val changed = mode is CatalogMode.Replace && selected != catalog.selected
-        ui = ui.copy(catalog = catalog.copy(items = items, selected = selected,
+        ui = ui.copy(catalog = catalog.copy(items = items, recent = data.recent, selected = selected,
             mode = if (changed) mode.copy(confirming = false) else mode))
     }
 
@@ -531,7 +532,8 @@ internal class Diary(
                 if (e.status == 404) retryAction = ::loadCatalog
                 throw e
             }
-            updateCatalog(catalog.items.orEmpty().map { if (it.id == id) it.copy(isFavorite = isFavorite) else it })
+            val items = catalog.items.orEmpty().map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
+            updateCatalog(ExerciseCatalog(items, catalog.recent))
         }
     }
 
@@ -588,7 +590,7 @@ internal class Diary(
         if (catalog.selected.isEmpty()) return append(listOf(item))
         val items = (catalog.items.orEmpty() + item).associateBy { it.id }.values.sortedBy { it.name }
         val selected = (catalog.selected + item).associateBy { it.id }.values.toList()
-        ui = ui.copy(catalog = Catalog(CatalogMode.Add, items, Filter(query = item.name), selected), error = null)
+        ui = ui.copy(catalog = Catalog(CatalogMode.Add, items, Filter(query = item.name), selected, recent = catalog.recent), error = null)
     }
 
     fun edit(form: ExerciseForm) {
@@ -630,7 +632,6 @@ internal class Diary(
 
     private suspend fun reloadAfterChange() {
         retryAction = ::loadCatalog
-        val items = service.catalog()
-        ui = ui.copy(catalog = catalog.copy(items = items))
+        updateCatalog(service.catalog())
     }
 }

@@ -22,7 +22,7 @@ export default async function Exercises({
   const { sessionKey, csrfToken } = await requireSession();
   const { from, workout: workoutId, replace } = await searchParams;
   const fromWorkout = from === "workout";
-  const [items, initial] = await Promise.all([
+  const [data, initial] = await Promise.all([
     fetchExercises(),
     fromWorkout ? fetchActiveWorkout() : null,
   ]);
@@ -45,7 +45,7 @@ export default async function Exercises({
       }
       replacement={replacement}
       initial={initial}
-      items={items}
+      data={data}
       csrfToken={csrfToken}
       fromWorkout={fromWorkout}
     />

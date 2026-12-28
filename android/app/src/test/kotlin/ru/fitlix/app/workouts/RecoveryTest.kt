@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.ExerciseCatalog
 import ru.fitlix.app.home.*
 
 internal class RecoveryService : DiaryService {
@@ -40,7 +41,7 @@ internal class RecoveryService : DiaryService {
     override suspend fun summary(id: String): Summary = error("unexpected")
     override suspend fun startDate(date: LocalDate, offset: Int): Workout = error("unexpected")
     override suspend fun repeat(id: String, version: Int, offset: Int): Workout = error("unexpected")
-    override suspend fun catalog(): List<Exercise> = error("unexpected")
+    override suspend fun catalog(): ExerciseCatalog = error("unexpected")
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
     override suspend fun month(month: YearMonth) = CalendarMonth(month.toString(), 0, 0, emptyList())
     override suspend fun plan(id: String): WorkoutPlan = error("unexpected")

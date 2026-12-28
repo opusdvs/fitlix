@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.ExerciseCatalog
 import ru.fitlix.app.exercises.Filter
 import ru.fitlix.app.home.Diary
 
@@ -25,7 +26,7 @@ class FavoritesTest {
         var attempts = 0
         val server = RecoveryService()
         val service = object : DiaryService by server {
-            override suspend fun catalog() = listOf(shared, personal)
+            override suspend fun catalog() = ExerciseCatalog(listOf(shared, personal))
             override suspend fun setFavorite(id: String, isFavorite: Boolean) {
                 assertEquals(personal.id, id)
                 assertTrue(isFavorite)

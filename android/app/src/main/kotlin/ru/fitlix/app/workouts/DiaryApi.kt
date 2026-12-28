@@ -1,14 +1,12 @@
 package ru.fitlix.app.workouts
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.fitlix.app.calendar.*
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.ExerciseCatalog
 import ru.fitlix.app.home.Overview
 import ru.fitlix.app.identity.SessionRepository
 import java.time.LocalDate
-
-@Serializable private class Catalog(val exercises: List<Exercise>)
 
 internal interface DiaryService : CalendarService, ProgressService {
     suspend fun overview(date: LocalDate): Overview
@@ -16,7 +14,7 @@ internal interface DiaryService : CalendarService, ProgressService {
     suspend fun start(planId: String?, version: Int?, offset: Int): Workout
     suspend fun startDate(date: LocalDate, offset: Int): Workout
     suspend fun repeat(id: String, version: Int, offset: Int): Workout
-    suspend fun catalog(): List<Exercise>
+    suspend fun catalog(): ExerciseCatalog
     suspend fun saveExercise(id: String?, name: String, group: String?): Exercise
     suspend fun setFavorite(id: String, isFavorite: Boolean)
     suspend fun archive(id: String)
@@ -68,7 +66,7 @@ internal class DiaryApi(private val session: SessionRepository, private val owne
         }, alternate = 201,
     )
 
-    override suspend fun catalog() = fetch<Catalog>("exercises").exercises
+    override suspend fun catalog() = fetch<ExerciseCatalog>("exercises")
 
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = fetch(
         if (id == null) "exercises" else "exercises/$id", if (id == null) "POST" else "PUT",
