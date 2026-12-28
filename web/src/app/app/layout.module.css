@@ -481,7 +481,14 @@ button.collapse {
     justify-self: end;
   }
 
-  .header[data-active="true"] > [role="progressbar"] {
+  .header > [data-workout-clock] {
+    grid-area: 2 / 2;
+    align-self: center;
+    border: 0;
+    padding: 0;
+  }
+
+  .header > [role="progressbar"] {
     grid-area: 2 / 3;
   }
 

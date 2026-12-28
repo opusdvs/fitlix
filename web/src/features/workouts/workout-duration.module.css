@@ -40,15 +40,6 @@
   letter-spacing: var(--tracking-label);
 }
 
-@media (min-width: 1024px) {
-  header > :is(.clock, .past) {
-    grid-area: 2 / 2;
-    align-self: center;
-    border: 0;
-    padding: 0;
-  }
-}
-
 .result,
 .preview {
   padding: var(--space-12) var(--space-16);

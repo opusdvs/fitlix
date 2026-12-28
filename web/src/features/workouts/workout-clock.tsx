@@ -30,7 +30,7 @@ export function WorkoutClock({ startedAt, date, preview, header }: Props) {
   if (!timed) {
     if (preview) return <WorkoutDuration preview />;
     return (
-      <div className={styles.past}>
+      <div className={styles.past} data-workout-clock>
         <strong>Запись задним числом</strong>
         {backdatedNote}
       </div>
@@ -39,7 +39,12 @@ export function WorkoutClock({ startedAt, date, preview, header }: Props) {
   if (preview) return <WorkoutDuration startedAt={startedAt} seconds={seconds} preview />;
   const start = startedAt.slice(11, 16);
   return (
-    <div className={styles.clock} role="group" aria-label="Время с начала тренировки">
+    <div
+      className={styles.clock}
+      data-workout-clock
+      role="group"
+      aria-label="Время с начала тренировки"
+    >
       <strong>{seconds === undefined ? "--:--:--" : elapsedClock(seconds)}</strong>
       <span>С {header ? <time dateTime={startedAt}>{start}</time> : start}, включая отдых</span>
     </div>
