@@ -776,6 +776,45 @@ func TestWorkoutsPostgres(t *testing.T) {
 		checkContract(t, router, handler, cancel(next, second), 404)
 	})
 
+	t.Run("summary volume counts only completed strength sets", func(t *testing.T) {
+		athlete := user("workout-volume@example.com")
+		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
+		const token = "volume"
+		csrf := login(athlete, token)
+		bench := strings.Replace(blockB, `"exerciseId":"1"`, `"exerciseId":"18"`, 1)
+		const first = `{"id":"20000000-0000-4000-8000-000000000002","weightGrams":60000,"reps":10,"completed":true}`
+		const second = `{"id":"20000000-0000-4000-8000-000000000003","weightGrams":70000,"reps":8,"completed":true}`
+		run := withCardio(cardio, `{"durationMinutes":20,"distanceMeters":3200,"completed":true}`)
+		start := checkContract(t, router, handler, workoutRequest(token, csrf, `{"utcOffsetMinutes":0}`), 201)
+		var workout struct{ ID string }
+		if err := json.Unmarshal(start.Body.Bytes(), &workout); err != nil {
+			t.Fatal(err)
+		}
+		body := `{"version":1,"exercises":[` + withSets(bench, first, second, fullSet) + "," + run + `]}`
+		checkContract(t, router, handler, exerciseListRequest(token, csrf, workout.ID, body), 200)
+		checkContract(t, router, handler, completionRequest(token, csrf, workout.ID, `{"version":2}`), 200)
+		got := checkContract(t, router, handler, summaryRequest(token, workout.ID), 200).Body.String()
+		if !strings.Contains(got, `"volume":{"grams":"1160000","countedSets":2,"completedSets":2,"skippedSets":1}`) {
+			t.Fatal("expected 1 160 kg from two sets", got)
+		}
+		if !strings.Contains(got, `"volumeGramsBySet":{"1":"600000","2":"560000"}`) {
+			t.Fatal("expected a breakdown for the completed sets", got)
+		}
+		const edit = `{"version":3,"utcOffsetMinutes":0,"name":"","date":"2024-02-29","notes":"","exercises":[
+			{"position":1,"sets":[{"number":1,"weightGrams":60000,"reps":10},{"number":2,"weightGrams":null,"reps":8}]},
+			{"position":2,"cardio":{"durationMinutes":20,"distanceMeters":3200}}
+		]}`
+		partial := checkContract(t, router, handler, editSummaryRequest(token, csrf, workout.ID, edit), 200)
+		if !strings.Contains(partial.Body.String(), `"volume":{"grams":"600000","countedSets":1,"completedSets":2,"skippedSets":1}`) {
+			t.Fatal("expected partial volume after removing one weight", partial.Body)
+		}
+		clear := strings.NewReplacer(`"version":3`, `"version":4`, "60000", "null").Replace(edit)
+		empty := checkContract(t, router, handler, editSummaryRequest(token, csrf, workout.ID, clear), 200)
+		if !strings.Contains(empty.Body.String(), `"volume":{"grams":null,"countedSets":0,"completedSets":2,"skippedSets":1}`) {
+			t.Fatal("missing weights must not appear as zero volume", empty.Body)
+		}
+	})
+
 	t.Run("summary", func(t *testing.T) {
 		athlete := user("workout-summary@example.com")
 		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
@@ -814,6 +853,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		got := get(id)
 		checkNoWorkoutDuration(t, got)
 		for _, want := range []string{`"isFirstWorkout":true`, `"name":"Ноги"`, `"date":"2024-02-29"`,
+			`"volume":{"grams":"0","countedSets":2,"completedSets":2,"skippedSets":1}`,
 			`"status":"completed"`, `"notes":"Зал\nЛёгкий бег"`,
 			`"durationMinutes":21`, `"distanceMeters":3025`, `"number":2,"weightGrams":null,"reps":10`, `"position":4`} {
 			if !strings.Contains(got, want) {
@@ -878,6 +918,8 @@ func TestWorkoutsPostgres(t *testing.T) {
 				t.Fatal("edited results did not persist")
 			}
 			for _, want := range []string{`"version":5`, `"date":"2024-03-01"`, `"name":"Интервалы"`, `"notes":""`,
+				`"volume":{"grams":"687500","countedSets":2,"completedSets":2,"skippedSets":1}`,
+				`"volumeGramsBySet":{"2":"687500"}`,
 				`"durationMinutes":17,"distanceMeters":null`, `"number":2,"weightGrams":62500,"reps":11`,
 				`"number":1,"weightGrams":0,"reps":8`, `"isFirstWorkout":true`} {
 				if !strings.Contains(saved, want) {

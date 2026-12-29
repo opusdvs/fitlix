@@ -62,6 +62,28 @@ class DiaryApiTest {
         }
     }
 
+    @Test fun exerciseNotesUseTheCurrentSessionAndReappearInTheActiveWorkout() = withDiary { server, api ->
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.setExerciseNote("7", "Спинка на 4")
+        val saved = server.takeRequest()
+        assertEquals("PUT /api/v1/exercises/7/note HTTP/1.1", saved.requestLine)
+        assertEquals(token, saved.getHeader("X-CSRF-Token"))
+        assertEquals("""{"note":"Спинка на 4"}""", saved.body.readUtf8())
+
+        server.enqueue(MockResponse().setBody(active.dropLast(3) + """[{
+            "id":"a","exercise":{"id":"7","name":"Жим ногами","type":"strength",
+            "isPersonal":false,"muscleGroup":"legs","note":"Спинка на 4"},"sets":[]}]}"""))
+        assertEquals("Спинка на 4", api.active()!!.exercises.single().exercise.note)
+        server.takeRequest()
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.setExerciseNote("7", null)
+        val deleted = server.takeRequest()
+        assertEquals("DELETE /api/v1/exercises/7/note HTTP/1.1", deleted.requestLine)
+        assertEquals(token, deleted.getHeader("X-CSRF-Token"))
+        assertEquals(0L, deleted.bodySize)
+    }
+
     @Test fun startFromPlanUsesCurrentSessionAndOpensExistingWorkout() = withDiary { server, api ->
         val origin = server.url("/").toString().trimEnd('/')
         server.enqueue(MockResponse().setBody(active))

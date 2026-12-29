@@ -15,8 +15,10 @@ import { describeCardio, hasCardioData } from "./cardio";
 import type { WorkoutComparison } from "./compare-workouts";
 import { ComparisonCards, ConflictNotice } from "./workout-conflict";
 import { WorkoutCardio } from "./workout-cardio";
+import { ExerciseNote } from "./exercise-note";
 import { describeSets, filled, type SetDraft } from "./sets";
 import { useReorder } from "./use-reorder";
+import { showAddedExercises, useExerciseMotion } from "./use-exercise-motion";
 import styles from "./workout-list.module.css";
 
 export function WorkoutList({
@@ -148,7 +150,7 @@ type Recording = Pick<ReturnType<typeof useWorkout>, "folded" | "toggleExercise"
   planGoals?: ActiveWorkout["planGoals"];
   previousResults?: ActiveWorkout["previousResults"];
   confirmedRepeatIds?: Set<string>;
-  addedBlockRef: RefObject<string | null>;
+  addedBlockRef: RefObject<string[] | null>;
   differences?: WorkoutComparison["blocks"];
   onResultFocus: (target: ResultTarget) => void;
   onBlur: () => void;
@@ -233,12 +235,15 @@ export function Blocks<T extends EditableBlock>({
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [message, setMessage] = useState("");
   const { list, preview, handle } = useReorder(reorder);
+  const capture = useExerciseMotion(list);
 
   // Wait for route navigation and the action bar's layout before scrolling.
   useLayoutEffect(() => {
     if (!addedBlockRef) return;
-    const id = addedBlockRef.current;
-    if (!id) return;
+    const added = addedBlockRef.current;
+    if (!added || !list.current) return;
+    const [id] = added;
+    showAddedExercises(list.current, added);
     const frame = requestAnimationFrame(() => {
       if (repeat) {
         const block = items.find((item) => item.id === id);
@@ -262,6 +267,7 @@ export function Blocks<T extends EditableBlock>({
             ?.focus();
         });
       } else {
+        capture("remove", block.id);
         remove(block.id);
         setMessage(`Убрано упражнение ${name}`);
       }
@@ -283,9 +289,9 @@ export function Blocks<T extends EditableBlock>({
   function reorder(id: string, to: number) {
     const block = items.find((item) => item.id === id);
     if (!block || locked || to < 0 || to >= items.length) return;
+    capture("move", id);
     move(id, to);
     setMessage(`${block.exercise.name}. Позиция ${to + 1} из ${items.length}`);
-    focusHandle(to);
   }
 
   function focusHandle(to: number) {
@@ -453,6 +459,9 @@ export function Blocks<T extends EditableBlock>({
                         Вниз
                       </Button>
                     </div>
+                  )}
+                  {recording?.workoutId && !differences && !collapsed && (
+                    <ExerciseNote key={exercise.id} exercise={exercise} locked={locked} />
                   )}
                   {!collapsed && cardio && (
                     <WorkoutCardio

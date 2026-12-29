@@ -20,6 +20,7 @@ import ru.fitlix.app.exercises.demoFor
 import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
+import ru.fitlix.app.workouts.ExerciseList
 import ru.fitlix.app.workouts.WorkoutFields
 import ru.fitlix.app.workouts.formatAmount
 import ru.fitlix.app.workouts.rememberExerciseOrder
@@ -168,11 +169,8 @@ internal fun PlanEditor(diary: Diary, ui: CalendarState, form: PlanForm, today: 
                 FitlixButton("Добавить упражнение", diary::openPlanCatalog, Modifier.fillMaxWidth(),
                     ButtonVariant.Secondary, enabled)
             }
-            draft.blocks.forEachIndexed { index, block ->
-                key(block.id) {
-                    val demo = demos.demoFor(block.exercise)
-                    order.Item(index) { PlanBlock(calendar, block, index, order, enabled, demo) }
-                }
+            ExerciseList(diary, draft.blocks, order) { block, index, owner, present ->
+                PlanBlock(calendar, block, index, owner, enabled && present, demos.demoFor(block.exercise))
             }
             if (draft.blocks.isNotEmpty()) Text("Все цели необязательны.", Modifier.align(Alignment.CenterHorizontally),
                 style = T.small, color = C.secondary)

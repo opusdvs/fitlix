@@ -16,5 +16,5 @@ button.cancel[data-planned="true"] {
 
 button.confirm:enabled {
   background: var(--color-state-error);
-  color: var(--color-brand-on-action);
+  color: var(--color-state-on-error);
 }

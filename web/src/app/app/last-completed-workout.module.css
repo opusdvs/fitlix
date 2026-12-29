@@ -10,14 +10,15 @@
   border-radius: var(--radius-field);
   font: var(--font-label);
   letter-spacing: var(--tracking-label);
-  color: var(--color-bg-hero);
+  color: var(--color-brand-action);
 }
 
 .details::after {
   content: "";
   width: 20px;
   height: 20px;
-  background: url("../../shared/ui/arrow-up-right.svg") center no-repeat;
+  background: currentColor;
+  mask: url("../../shared/ui/arrow-up-right.svg") center no-repeat;
 }
 
 .previous {

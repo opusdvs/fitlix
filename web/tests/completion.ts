@@ -71,9 +71,11 @@ export function completionTests() {
     await dialog(page).getByRole("button", { name: "Продолжить запись" }).click();
     await expect(finish(page)).toBeFocused();
     await expect(page.getByLabel(/Повторения, подход 1/)).toHaveValue("10");
+    await page.getByLabel(/Вес, кг, подход 1/).fill("100,25");
     await page.getByRole("link", { name: "Добавить упражнение" }).click();
     await addExercise(page, "Подтягивания");
     await page.getByRole("button", { name: /Добавить подход «Подтягивания»/ }).click();
+    await page.getByLabel(/Дополнительный вес, кг, подход 1/).fill("2,5");
     await page.getByLabel(/Повторения, подход 1 «Подтягивания»/).fill("8");
     await page.getByRole("checkbox", { name: /подход 1 «Подтягивания»/ }).check();
     await page.getByLabel("Название тренировки", { exact: true }).fill("Грудь и кардио");
@@ -93,12 +95,24 @@ export function completionTests() {
     await expect(page.getByRole("heading", { name: "Итоги тренировки" })).toBeVisible();
     await expect(page.getByText("Грудь и кардио", { exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toHaveText("Сохранено");
+    const volume = page.getByRole("region", { name: "Тренировочный объём" });
+    await expect(volume).toContainText("1 022,5 кг");
+    await expect(volume).toContainText("Учтено 2 из 3 подходов");
+    await volume.getByRole("button", { name: "Как считали" }).click();
+    const calculation = page.getByRole("region", { name: "Расчёт объёма" });
+    await expect(calculation).toContainText("100,25 кг × 10");
+    await expect(calculation).toContainText("2,5 кг × 8");
+    await expect(calculation).toContainText("20 кг");
+    await page.setViewportSize({ width: 320, height: 568 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await volume.getByRole("button", { name: "Скрыть расчёт" }).click();
+    await expect(calculation).toBeHidden();
     const bench = page.getByRole("table", { name: "Жим штанги лёжа" });
     await expect(bench.getByRole("row")).toHaveCount(2);
-    await expect(bench.getByRole("cell")).toHaveText(["—", "10"]);
+    await expect(bench.getByRole("cell")).toHaveText(["100,25", "10"]);
     const pull = page.getByRole("table", { name: "Подтягивания" });
     await expect(pull).toContainText("Доп. вес, кг");
-    await expect(pull.getByRole("cell")).toHaveText(["—", "8"]);
+    await expect(pull.getByRole("cell")).toHaveText(["2,5", "8"]);
     const run = page.getByRole("region", { name: "Бег" });
     await expect(run).toContainText("20 минут");
     await expect(run).not.toContainText("Дистанция");
@@ -127,7 +141,8 @@ export function completionTests() {
     await expect(page.getByRole("heading", { name: "Грудь и кардио" })).toBeVisible();
     await expect(page.getByText("Завершена", { exact: true })).toBeVisible();
     await expect(page.getByText("Сохранено")).toHaveCount(0);
-    await expect(bench.getByRole("cell")).toHaveText(["—", "10"]);
+    await expect(bench.getByRole("cell")).toHaveText(["100,25", "10"]);
+    await expect(volume).toContainText("1 022,5 кг");
     // Leave the shared account without pull-up history for the first-entry tests.
     await page.getByRole("button", { name: "Удалить", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Удалить тренировку" }).click();
@@ -192,6 +207,9 @@ export function completionTests() {
     expect(versions).toEqual([initial.version + 2]);
     await dialog(page).getByRole("button", { name: "Повторить" }).click();
     await expect(page).toHaveURL(`/app/workouts/${initial.id}/summary`);
+    await expect(page.getByRole("region", { name: "Тренировочный объём" })).toContainText(
+      "Только кардио",
+    );
     expect(versions).toEqual([initial.version + 2, initial.version + 2]);
     const summaryDate = page.getByRole("time");
     const recordedDistance = page

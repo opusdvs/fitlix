@@ -21,11 +21,12 @@ type exercise struct {
 	IsPersonal   bool                `json:"isPersonal"`
 	IsBodyweight bool                `json:"isBodyweight,omitempty"`
 	IsFavorite   bool                `json:"isFavorite,omitempty"`
+	Note         string              `json:"note,omitempty"`
 }
 
 func response(item domain.Exercise) exercise {
 	return exercise{
-		ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup,
+		ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup, Note: item.Note,
 		IsPersonal: item.IsPersonal, IsBodyweight: item.IsBodyweight, IsFavorite: item.IsFavorite,
 	}
 }
@@ -131,6 +132,29 @@ func (h Handler) SetFavorite(w http.ResponseWriter, r *http.Request, ownerID int
 		return writeError(w, domain.ErrInvalidExercise)
 	}
 	if err := h.Catalog.SetFavorite(r.Context(), ownerID, id, *body["isFavorite"]); err != nil {
+		return writeError(w, err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (h Handler) ChangeNote(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := exerciseID(r)
+	if !valid {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	var note *string
+	if r.Method == http.MethodPut {
+		var body map[string]*string
+		// Allow 2,000 Unicode characters even when JSON uses surrogate pairs.
+		if !httpapi.DecodeJSONLimit(w, r, &body, 32<<10) || len(body) != 1 || body["note"] == nil {
+			return writeError(w, domain.ErrInvalidExercise)
+		}
+		note = body["note"]
+	} else if r.Method != http.MethodDelete || r.ContentLength != 0 {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	if err := h.Catalog.ChangeNote(r.Context(), ownerID, id, note); err != nil {
 		return writeError(w, err)
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -12,8 +12,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
@@ -27,6 +29,7 @@ import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.home.*
 import ru.fitlix.app.exercises.demoFor
+import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.exercises.rememberDemos
 import ru.fitlix.app.ui.components.*
 import java.time.LocalDate
@@ -69,12 +72,14 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
     val byBlock = remember(differences) { differences.groupBy { it.blockId } }
     val typing = WindowInsets.isImeVisible
     val focus = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
     val scroll = rememberScrollState()
     val demos = rememberDemos()
     val order = rememberExerciseOrder(draft.blocks, scroll) { id, delta ->
         recorder.edit(true) { move(id, delta) }
     }
     var details by remember { mutableStateOf(false) }
+    var noteFor by remember(recorder) { mutableStateOf<Exercise?>(null) }
     val showDetails = details || draft.blocks.isEmpty() || !draft.validDetails
     var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
     val requesters = remember { mutableMapOf<Pair<String, String>, FocusRequester>() }
@@ -85,7 +90,11 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
     fun toggle(block: EditableBlock, line: Line) {
         focus.clearFocus()
         selected = null
-        recorder.mark(block.id, line.id, !line.done, SystemClock.elapsedRealtime())
+        val completed = !line.done
+        val changed = recorder.mark(block.id, line.id, completed, SystemClock.elapsedRealtime())
+        if (changed && completed && !block.cardio) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        }
     }
     fun finish() { focus.clearFocus(); confirm = "finish" }
     val addExercise: @Composable () -> Unit = {
@@ -164,16 +173,13 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
                 Text("Выберите упражнения из каталога или создайте своё.", style = T.label, color = C.secondary)
                 FitlixButton("Открыть каталог", { diary.openCatalog(true) }, Modifier.fillMaxWidth(), enabled = enabled)
             }
-            draft.blocks.forEachIndexed { index, block ->
-                key(block.id) {
-                    order.Item(index) {
-                        val demo = demos.demoFor(block.exercise)
-                        ExerciseCard(block, index, state, recorder, enabled, requesters, order, demo,
-                            onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) },
-                            onReplace = { focus.clearFocus(); diary.openReplacement(block.id) })
-                        byBlock[block.id]?.forEach { ComparisonCard(it) }
-                    }
-                }
+            ExerciseList(diary, draft.blocks, order) { block, index, owner, present ->
+                val demo = demos.demoFor(block.exercise)
+                ExerciseCard(block, index, state, recorder, enabled && present, requesters, owner, demo,
+                    onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) },
+                    onNote = { focus.clearFocus(); noteFor = block.exercise },
+                    onReplace = { focus.clearFocus(); diary.openReplacement(block.id) })
+                byBlock[block.id]?.forEach { ComparisonCard(it) }
             }
             if (state.conflict) {
                 val localIds = draft.blocks.mapTo(mutableSetOf()) { it.id }
@@ -181,6 +187,9 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
             }
             if (draft.blocks.isNotEmpty() && (state.conflict || state.failure != null)) addExercise()
         }
+    }
+    noteFor?.let { exercise ->
+        ExerciseNoteDialog(exercise, close = { noteFor = null }) { diary.saveExerciseNote(exercise.id, it) }
     }
     when (confirm) {
         "rest" -> RestDialog(recorder.rest) { confirm = null }
@@ -234,7 +243,7 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, res
                 }
             }
             TextButton(onClick = diary::home, enabled = !ui.loading, modifier = Modifier.height(44.dp)) {
-                Text("Свернуть", color = C.surface, style = T.label)
+                Text("Свернуть", color = C.onHero, style = T.label)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -245,7 +254,7 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, res
                     else -> ""
                 }
                 Text(mode + state.draft.date.displayDate("d MMMM yyyy").uppercase(), style = T.meta, color = C.highlight)
-                Text(state.draft.name.ifBlank { "Активная тренировка" }, style = T.title, color = C.surface)
+                Text(state.draft.name.ifBlank { "Активная тренировка" }, style = T.title, color = C.onHero)
                 if (source != null) Text("По записи от ${source.date.displayDate()}", style = T.caption, color = C.meta)
                 val status = when {
                     state.conflict -> "Есть изменения на сервере"
@@ -261,7 +270,7 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, res
                 CircularProgressIndicator(progress = { completed.toFloat() / sets.size }, Modifier.size(76.dp),
                     color = C.highlight, trackColor = C.highlight.copy(alpha = .2f), strokeWidth = 3.5.dp, gapSize = 0.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$completed / ${sets.size}", style = T.number, color = C.surface)
+                    Text("$completed / ${sets.size}", style = T.number, color = C.onHero)
                     Text(plural(sets.size, "подход", "подхода", "подходов"), style = T.caption, color = C.meta)
                 }
             }
@@ -284,13 +293,14 @@ private fun ExerciseProgressBar(blocks: List<EditableBlock>) {
             withStyle(SpanStyle(color = percentColor)) { append("${progress.percent} %") }
         }, style = T.number, color = C.onHero)
     }
+    val colors = C
     Canvas(Modifier.fillMaxWidth().height(6.dp)) {
         val segments = progress.total.coerceAtLeast(1)
         val gap = minOf(4.dp.toPx(), size.width / (4 * segments))
         val width = (size.width - gap * (segments - 1)) / segments
         repeat(segments) { index ->
             drawRoundRect(
-                color = if (progress.marks.getOrNull(index) == true) C.highlight else C.meta.copy(alpha = .28f),
+                color = if (progress.marks.getOrNull(index) == true) colors.highlight else colors.meta.copy(alpha = .28f),
                 topLeft = Offset(index * (width + gap), 0f),
                 size = Size(width, size.height),
                 cornerRadius = CornerRadius(size.height / 2),

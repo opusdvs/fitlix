@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import ru.fitlix.app.ui.theme.RhythmColors
@@ -42,11 +43,17 @@ fun FitlixScaffold(
     // The bottom slot reserves the IME and system bar space once, below the scrollable viewport.
     val safe = WindowInsets.safeDrawing
     val window = LocalActivity.current?.window
-    DisposableEffect(window, statusBarColor) {
+    val bottomColor = if (navigationBar) RhythmColors.surface else RhythmColors.canvas
+    DisposableEffect(window, statusBarColor, bottomColor) {
         val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        val light = bars?.isAppearanceLightStatusBars
-        bars?.isAppearanceLightStatusBars = statusBarColor != RhythmColors.hero
-        onDispose { if (light != null) bars.isAppearanceLightStatusBars = light }
+        val status = bars?.isAppearanceLightStatusBars
+        val navigation = bars?.isAppearanceLightNavigationBars
+        bars?.isAppearanceLightStatusBars = statusBarColor.luminance() > 0.5f
+        bars?.isAppearanceLightNavigationBars = bottomColor.luminance() > 0.5f
+        onDispose {
+            if (status != null) bars.isAppearanceLightStatusBars = status
+            if (navigation != null) bars.isAppearanceLightNavigationBars = navigation
+        }
     }
     Column(modifier.fillMaxSize().background(RhythmColors.canvas)) {
         Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(safe).background(statusBarColor))
@@ -68,7 +75,7 @@ fun FitlixScaffold(
             }
             Column(
                 Modifier.fillMaxWidth()
-                    .background(if (navigationBar) RhythmColors.surface else RhythmColors.canvas)
+                    .background(bottomColor)
                     .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom)),
             ) {
                 if (navigationBar) HorizontalDivider(color = RhythmColors.subtle)

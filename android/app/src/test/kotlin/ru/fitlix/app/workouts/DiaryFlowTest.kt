@@ -14,6 +14,36 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun changingAnExerciseNoteKeepsPendingInputAndUpdatesEveryOccurrence() = runTest {
+        val server = RecoveryService()
+        val run = Exercise("33", "Бег", "cardio", false)
+        val squat = Exercise("1", "Приседания", "strength", false, "legs", note = "Стойка 5")
+        val workout = server.first.copy(notes = "Зал", exercises = listOf(
+            Block("a", run, emptyList(), Cardio(10, null)),
+            Block("b", squat, emptyList()),
+            Block("c", run, emptyList(), Cardio(null, null)),
+        ))
+        server.remote = workout
+        val diary = Diary(object : DiaryService by server {
+            override suspend fun setExerciseNote(id: String, note: String?) {
+                assertEquals(run.id, id)
+                assertEquals("Уклон 2%", note)
+            }
+        }, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        val recorder = checkNotNull(diary.recorder)
+        recorder.edit { copy(notes = "Зал утром") }
+        assertTrue(diary.saveExerciseNote(run.id, "Уклон 2%"))
+        val current = recorder.state.value
+        assertEquals(listOf("Уклон 2%", "Стойка 5", "Уклон 2%"), current.draft.blocks.map { it.exercise.note })
+        assertEquals("Зал утром", current.draft.notes)
+        assertEquals("Зал", current.confirmed.notes)
+        assertEquals(workout.version, current.confirmed.version)
+        assertFalse(current.resultsChanged)
+        assertTrue(current.detailsChanged)
+    }
+
     @Test fun replacementKeepsNeighborsAndDiscardsOnlyConfirmedResults() = runTest {
         val bench = Exercise("1", "Жим штанги лёжа", "strength", false, "chest")
         val dumbbells = Exercise("2", "Жим гантелей лёжа", "strength", false, "chest")

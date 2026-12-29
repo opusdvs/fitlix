@@ -33,6 +33,7 @@ type Exercise struct {
 	IsBodyweight bool
 	ID           int64
 	Name         string
+	Note         string
 	Type         ExerciseType
 	MuscleGroup  *MuscleGroup
 }
@@ -47,6 +48,10 @@ type Draft struct {
 	Name        string
 	Type        ExerciseType
 	MuscleGroup *MuscleGroup
+}
+
+func ValidNote(note string) bool {
+	return strings.TrimSpace(note) != "" && utf8.RuneCountInString(note) <= 2000 && !strings.ContainsRune(note, 0)
 }
 
 func (d Draft) Normalize() (Draft, error) {

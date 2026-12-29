@@ -66,7 +66,7 @@
   gap: var(--space-8);
 }
 
-.result > :not(.row) {
+.result > div:not(.row) {
   margin-bottom: var(--space-8);
   padding-bottom: var(--space-8);
   border-bottom: 1px solid color-mix(in srgb, var(--color-text-meta) 25%, transparent);
@@ -74,10 +74,22 @@
   letter-spacing: var(--tracking-section);
 }
 
+.result[data-compact="true"] > div:not(.row) {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border: none;
+}
+
 .row strong {
   font: var(--font-title);
   letter-spacing: var(--tracking-title);
   color: var(--color-brand-highlight);
+}
+
+.result[data-compact="true"] .row strong {
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+  color: inherit;
 }
 
 .preview {

@@ -52,6 +52,7 @@ internal class RecoveryService : DiaryService {
     override suspend fun deleteSummary(id: String, version: Int): Unit = error("unexpected")
     override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory = error("unexpected")
     override suspend fun setFavorite(id: String, isFavorite: Boolean): Unit = error("unexpected")
+    override suspend fun setExerciseNote(id: String, note: String?): Unit = error("unexpected")
     override suspend fun archive(id: String): Unit = error("unexpected")
 }
 

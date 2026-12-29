@@ -59,5 +59,6 @@ button.row,
 
 button:hover > .play,
 button:focus-visible > .play {
+  color: var(--color-brand-on-highlight);
   background: var(--color-brand-highlight);
 }

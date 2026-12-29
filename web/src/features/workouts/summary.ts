@@ -104,6 +104,10 @@ export function isBlockResult(value: unknown): value is WorkoutBlockResult {
   return "sets" in value && validSummarySets(value.sets) && value.sets.length > 0;
 }
 
+function validGrams(value: unknown) {
+  return typeof value === "string" && /^(0|[1-9]\d*)$/.test(value);
+}
+
 function isResult(value: unknown): value is SummaryExercise {
   return (
     isBlockResult(value) &&
@@ -113,6 +117,11 @@ function isResult(value: unknown): value is SummaryExercise {
     "name" in value &&
     typeof value.name === "string" &&
     value.name.trim().length > 0 &&
+    (!("volumeGramsBySet" in value) ||
+      (!!value.volumeGramsBySet &&
+        typeof value.volumeGramsBySet === "object" &&
+        !Array.isArray(value.volumeGramsBySet) &&
+        Object.values(value.volumeGramsBySet).every(validGrams))) &&
     ("cardio" in value || ("isBodyweight" in value && typeof value.isBodyweight === "boolean"))
   );
 }
@@ -126,6 +135,41 @@ function validTiming(value: object) {
     "startedAt" in value &&
     validStartedAt(value.startedAt)
   );
+}
+
+type Volume = components["schemas"]["WorkoutVolume"];
+
+function validTotals({ countedSets, completedSets, grams }: Partial<Volume>) {
+  return (
+    (countedSets === 0 || positive(countedSets)) &&
+    (completedSets === 0 || positive(completedSets)) &&
+    countedSets <= completedSets &&
+    (countedSets === 0 ? grams === null : validGrams(grams))
+  );
+}
+
+function validVolume(value: unknown, date: string) {
+  if (!value || typeof value !== "object") return false;
+  const volume = value as Volume;
+  const { skippedSets, comparison } = volume;
+  if (!validTotals(volume) || !(skippedSets === 0 || positive(skippedSets))) return false;
+  if (comparison === undefined) return true;
+  if (
+    !comparison ||
+    typeof comparison.date !== "string" ||
+    !validDate(comparison.date) ||
+    comparison.date > date ||
+    !validTotals(comparison)
+  )
+    return false;
+  if (
+    volume.grams === null ||
+    comparison.grams === null ||
+    volume.countedSets !== volume.completedSets ||
+    comparison.countedSets !== comparison.completedSets
+  )
+    return comparison.deltaGrams === null;
+  return comparison.deltaGrams === String(BigInt(volume.grams) - BigInt(comparison.grams));
 }
 
 function validRecords(value: unknown, date: string, exercises: SummaryExercise[]) {
@@ -178,6 +222,7 @@ export function isSummary(value: unknown, id: string): value is WorkoutSummary {
     typeof value.date === "string" &&
     validDate(value.date) &&
     validTiming(value) &&
+    (!("volume" in value) || validVolume(value.volume, value.date)) &&
     "isFirstWorkout" in value &&
     typeof value.isFirstWorkout === "boolean" &&
     "exercises" in value &&

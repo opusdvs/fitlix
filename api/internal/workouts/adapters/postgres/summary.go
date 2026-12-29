@@ -21,15 +21,41 @@ func (s Store) Summary(ctx context.Context, ownerID, id int64) (result domain.Su
 		if err := s.readSummary(ctx, tx, ownerID, id, false, &result); err != nil {
 			return err
 		}
-		return loadPersonalRecords(ctx, tx, ownerID, &result)
+		return s.loadSummaryStats(ctx, tx, ownerID, &result)
 	})
 	return
+}
+
+func (s Store) loadSummaryStats(ctx context.Context, tx pgx.Tx, ownerID int64, current *domain.Summary) error {
+	if err := loadPersonalRecords(ctx, tx, ownerID, current); err != nil {
+		return err
+	}
+	// Compare whole sessions, even when individual exercises refer to different dates.
+	var previous domain.Summary
+	var date time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT id, workout_date FROM workouts.workouts
+		WHERE owner_id=$1 AND status='completed' AND (workout_date, id) < ($2, $3)
+		ORDER BY workout_date DESC, id DESC LIMIT 1`, ownerID, current.Date, current.ID).Scan(&previous.ID, &date)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.loadResults(ctx, tx, ownerID, &previous, nil); err != nil {
+		return err
+	}
+	current.PreviousVolume = &domain.PreviousVolume{Date: date.Format(time.DateOnly), WorkoutVolume: previous.Volume()}
+	return nil
 }
 
 func (s Store) readSummary(ctx context.Context, tx pgx.Tx, ownerID, id int64, lock bool, result *domain.Summary) error {
 	query := `
 		SELECT id, name, notes, version, workout_date, source_workout_date,
-		       started_at, utc_offset_minutes, duration_seconds, NOT EXISTS (
+		       started_at, utc_offset_minutes, duration_seconds,
+		       (SELECT count(*) FROM workouts.workout_sets WHERE workout_id=$2 AND NOT completed),
+		       NOT EXISTS (
 			SELECT FROM workouts.workouts WHERE owner_id=$1 AND status='completed' AND id<$2
 		)
 		FROM workouts.workouts WHERE owner_id=$1 AND status='completed' AND id=$2`
@@ -41,7 +67,7 @@ func (s Store) readSummary(ctx context.Context, tx pgx.Tx, ownerID, id int64, lo
 	var duration *int64
 	var sourceDate *time.Time
 	err := tx.QueryRow(ctx, query, ownerID, id).Scan(&result.ID, &result.Name, &result.Notes, &result.Version,
-		&date, &sourceDate, &startedAt, &offset, &duration, &result.IsFirstWorkout)
+		&date, &sourceDate, &startedAt, &offset, &duration, &result.SkippedSets, &result.IsFirstWorkout)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrNotFound
 	}
@@ -161,7 +187,7 @@ func (s Store) UpdateSummary(ctx context.Context, ownerID, id int64, details dom
 			return err
 		}
 		if saved.Version != details.Version {
-			if err := loadPersonalRecords(ctx, tx, ownerID, &saved); err != nil {
+			if err := s.loadSummaryStats(ctx, tx, ownerID, &saved); err != nil {
 				return err
 			}
 			return domain.ErrConflict
@@ -188,7 +214,7 @@ func (s Store) UpdateSummary(ctx context.Context, ownerID, id int64, details dom
 			saved.Exercises[i].Sets = result.Sets
 			saved.Exercises[i].Cardio = result.Cardio
 		}
-		return loadPersonalRecords(ctx, tx, ownerID, &saved)
+		return s.loadSummaryStats(ctx, tx, ownerID, &saved)
 	})
 	return
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
@@ -40,10 +41,11 @@ func blockResultPayload(block domain.ExerciseResult) blockResult {
 
 type summaryExercise struct {
 	blockResult
-	ExerciseID   int64              `json:"exerciseId,string"`
-	Name         string             `json:"name"`
-	IsBodyweight *bool              `json:"isBodyweight,omitempty"`
-	Comparison   *summaryComparison `json:"comparison,omitempty"`
+	ExerciseID       int64              `json:"exerciseId,string"`
+	Name             string             `json:"name"`
+	IsBodyweight     *bool              `json:"isBodyweight,omitempty"`
+	VolumeGramsBySet map[int]string     `json:"volumeGramsBySet,omitempty"`
+	Comparison       *summaryComparison `json:"comparison,omitempty"`
 }
 
 type summaryComparison struct {
@@ -96,6 +98,32 @@ func (h Handler) Summary(w http.ResponseWriter, r *http.Request, ownerID int64) 
 	return json.NewEncoder(w).Encode(summaryPayload(result))
 }
 
+type volumeTotals struct {
+	Grams         *string `json:"grams"`
+	CountedSets   int     `json:"countedSets"`
+	CompletedSets int     `json:"completedSets"`
+}
+
+type volumeComparison struct {
+	Date string `json:"date"`
+	volumeTotals
+	DeltaGrams *string `json:"deltaGrams"`
+}
+
+type summaryVolume struct {
+	volumeTotals
+	SkippedSets int               `json:"skippedSets"`
+	Comparison  *volumeComparison `json:"comparison,omitempty"`
+}
+
+func totalsPayload(volume domain.WorkoutVolume) volumeTotals {
+	totals := volumeTotals{CountedSets: volume.CountedSets, CompletedSets: volume.CompletedSets}
+	if volume.CountedSets > 0 {
+		totals.Grams = new(volume.Grams.String())
+	}
+	return totals
+}
+
 type summaryResponse struct {
 	PersonalRecords map[int64]exerciseRecords `json:"personalRecords,omitempty"`
 	StartedAt       *time.Time                `json:"startedAt,omitempty"`
@@ -106,6 +134,7 @@ type summaryResponse struct {
 	Name            string                    `json:"name"`
 	Notes           string                    `json:"notes"`
 	IsFirstWorkout  bool                      `json:"isFirstWorkout"`
+	Volume          summaryVolume             `json:"volume"`
 	Exercises       []summaryExercise         `json:"exercises"`
 	Version         int32                     `json:"version"`
 }
@@ -120,13 +149,27 @@ func summaryPayload(result domain.Summary) summaryResponse {
 		}
 		if block.Cardio == nil {
 			item.IsBodyweight = &block.IsBodyweight
+			item.VolumeGramsBySet = make(map[int]string, len(block.Sets))
+			for _, set := range block.Sets {
+				if grams, ok := set.VolumeGrams(block.IsBodyweight); ok {
+					item.VolumeGramsBySet[set.Number] = strconv.FormatInt(grams, 10)
+				}
+			}
 		}
 		exercises[i] = item
 	}
+	volume := result.Volume()
 	response := summaryResponse{
 		PersonalRecords: recordsPayload(result.PersonalRecords),
 		ID:              result.ID, Status: "completed", Date: result.Date, Name: result.Name, Notes: result.Notes,
 		IsFirstWorkout: result.IsFirstWorkout, Exercises: exercises, Version: result.Version,
+		Volume: summaryVolume{volumeTotals: totalsPayload(volume), SkippedSets: result.SkippedSets},
+	}
+	if previous := result.PreviousVolume; previous != nil {
+		response.Volume.Comparison = &volumeComparison{Date: previous.Date, volumeTotals: totalsPayload(previous.WorkoutVolume)}
+		if delta := volume.DeltaGrams(previous.WorkoutVolume); delta != nil {
+			response.Volume.Comparison.DeltaGrams = new(delta.String())
+		}
 	}
 	if result.Timing != nil {
 		response.StartedAt = &result.Timing.StartedAt

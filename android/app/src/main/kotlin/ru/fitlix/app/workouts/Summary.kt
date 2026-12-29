@@ -8,6 +8,7 @@ internal data class Summary(
     val id: String, val name: String, val date: String, val notes: String,
     val exercises: List<ResultBlock>, val isFirstWorkout: Boolean, val version: Int = 1,
     val startedAt: String? = null, val durationSeconds: Long? = null,
+    val volume: WorkoutVolume? = null,
     val personalRecords: Map<String, ExerciseRecords> = emptyMap(),
 )
 
@@ -21,10 +22,22 @@ internal data class PersonalRecord(val previousValue: Int, val previousDate: Str
 internal data class RecordSet(val position: Int, val number: Int, val value: Int)
 
 @Serializable
+internal data class WorkoutVolume(
+    val grams: String?, val countedSets: Int, val completedSets: Int, val skippedSets: Int,
+    val comparison: VolumeComparison? = null,
+)
+
+@Serializable
+internal data class VolumeComparison(
+    val date: String, val grams: String?, val countedSets: Int, val completedSets: Int, val deltaGrams: String?,
+)
+
+@Serializable
 internal data class ResultBlock(
     val name: String, val position: Int, val isBodyweight: Boolean = false,
     val sets: List<ResultSet> = emptyList(), val cardio: Cardio? = null,
     val exerciseId: String = "", val comparison: ResultComparison? = null,
+    val volumeGramsBySet: Map<Int, String> = emptyMap(),
 )
 
 @Serializable internal data class ResultSet(val number: Int, val weightGrams: Int?, val reps: Int)

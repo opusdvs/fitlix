@@ -32,10 +32,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val light = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(
-            statusBarStyle = light,
-            navigationBarStyle = light,
+            statusBarStyle = bars,
+            navigationBarStyle = bars,
         )
         setContent {
             FitlixTheme { FitlixApp(model) }

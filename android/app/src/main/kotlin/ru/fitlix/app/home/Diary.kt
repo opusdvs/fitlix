@@ -522,6 +522,17 @@ internal class Diary(
         ui = ui.copy(catalog = catalog.copy(filter = filter))
     }
 
+    suspend fun saveExerciseNote(id: String, note: String?): Boolean {
+        val current = recorder ?: return false
+        return try {
+            current.saveExerciseNote(id, note, service::setExerciseNote)
+            true
+        } catch (e: IOException) {
+            if (e is ApiFailure && (e.status == 401 || e.status == 403)) authError(e.status)
+            false
+        }
+    }
+
     fun setFavorite(id: String, isFavorite: Boolean) {
         if (ui.page != Page.Catalog || catalog.items.orEmpty().none { it.id == id }) return
         request({ setFavorite(id, isFavorite) }) {
@@ -574,14 +585,24 @@ internal class Diary(
         closePicker()
     }
 
+    // Returning from the catalog recreates the editor. Only the new blocks should enter.
+    var addedExerciseIds: List<String> = emptyList()
+        private set
+
+    fun exercisesShown() { addedExerciseIds = emptyList() }
+
     private fun append(selection: List<Exercise>) {
         // Favorites belong to the catalog, not to workout snapshots or saved drafts.
         val items = selection.map { it.copy(isFavorite = false) }
-        if (pickingPlan) calendar.add(items)
-        else recorder?.let { record ->
+        val draft = if (pickingPlan) {
+            calendar.add(items)
+            calendar.state.value.form?.draft
+        } else recorder?.let { record ->
             val repeating = record.state.value.confirmed.sourceWorkout != null
             record.edit(true) { addAll(items, initialSets = if (repeating) 3 else 0) }
+            record.state.value.draft
         }
+        addedExerciseIds = draft?.blocks.orEmpty().takeLast(items.size).map { it.id }
         closePicker()
     }
 

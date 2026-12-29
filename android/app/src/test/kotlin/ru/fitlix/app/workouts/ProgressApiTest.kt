@@ -16,6 +16,8 @@ class ProgressApiTest {
     private lateinit var api: ProgressApi
     private val summary = """{
         "id":"7","version":4,"status":"completed","date":"2026-12-18","name":"Зал","notes":"","isFirstWorkout":false,
+        "volume":{"grams":null,"countedSets":0,"completedSets":1,"skippedSets":2,
+            "comparison":{"date":"2026-12-15","grams":"600000","countedSets":1,"completedSets":1,"deltaGrams":null}},
         "exercises":[
             {"position":2,"exerciseId":"1","name":"Жим","isBodyweight":false,
              "sets":[{"number":3,"weightGrams":null,"reps":12}],
@@ -48,9 +50,28 @@ class ProgressApiTest {
         assertEquals("GET /api/v1/workouts/7/summary HTTP/1.1", request.requestLine)
         assertEquals("__Host-fitlix_session=abc", request.getHeader("Cookie"))
         assertEquals(4, record.version)
+        assertNull(record.volume?.grams)
+        assertEquals("600000", record.volume?.comparison?.grams)
+        assertNull(record.volume?.comparison?.deltaGrams)
         assertEquals(listOf("1", "2"), record.exercises.map { it.exerciseId })
         assertEquals(2, record.exercises.first().comparison!!.sets.single().repsDelta)
         assertEquals(5, record.exercises.last().comparison!!.cardio!!.durationMinutesDelta)
+    }
+
+    @Test fun summaryKeepsVolumeByOriginalSetNumber() = runBlocking {
+        val result = """{
+            "id":"7","version":4,"status":"completed","date":"2026-12-18","name":"Зал","notes":"","isFirstWorkout":true,
+            "volume":{"grams":"20000","countedSets":1,"completedSets":1,"skippedSets":1,
+                "comparison":{"date":"2026-12-14","grams":"20250","countedSets":1,"completedSets":1,"deltaGrams":"-250"}},
+            "exercises":[{"position":1,"exerciseId":"11","name":"Подтягивания","isBodyweight":true,
+                "sets":[{"number":2,"weightGrams":2500,"reps":8}],"volumeGramsBySet":{"2":"20000"}}]
+        }"""
+        server.enqueue(MockResponse().setBody(result))
+        val record = api.summary("7")
+        assertEquals("20000", record.volume?.grams)
+        assertEquals("−0,25 кг", record.volume?.comparison?.deltaLabel())
+        assertEquals("Без изменений", record.volume?.comparison?.copy(deltaGrams = "0")?.deltaLabel())
+        assertEquals(mapOf(2 to "20000"), record.exercises.single().volumeGramsBySet)
     }
 
     @Test fun personalRecordsKeepTheOriginalBlockAndSetAndStayOutOfEdits() = runBlocking {

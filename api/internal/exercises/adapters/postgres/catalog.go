@@ -24,19 +24,20 @@ type Catalog struct {
 
 const accessible = `
     SELECT e.id, e.name, e.type, e.muscle_group, false AS is_personal, e.is_bodyweight,
-           false AS is_archived, f.exercise_id IS NOT NULL AS is_favorite
+           false AS is_archived, f.exercise_id IS NOT NULL AS is_favorite, COALESCE(n.note, '') AS note
     FROM exercises.exercises e
     LEFT JOIN exercises.shared_favorites f ON f.exercise_id=e.id AND f.owner_id=$1
+    LEFT JOIN exercises.shared_notes n ON n.exercise_id=e.id AND n.owner_id=$1
     UNION ALL
     SELECT id, name, type, muscle_group, true AS is_personal, false AS is_bodyweight,
-           archived_at IS NOT NULL AS is_archived, is_favorite
+           archived_at IS NOT NULL AS is_archived, is_favorite, note
     FROM exercises.personal_exercises
     WHERE owner_id=$1`
 
 const visible = accessible + " AND archived_at IS NULL"
 
 func scanExercise(row pgx.Row, item *domain.Exercise) error {
-	return row.Scan(&item.ID, &item.Name, &item.Type, &item.MuscleGroup, &item.IsPersonal, &item.IsBodyweight, &item.IsArchived, &item.IsFavorite)
+	return row.Scan(&item.ID, &item.Name, &item.Type, &item.MuscleGroup, &item.IsPersonal, &item.IsBodyweight, &item.IsArchived, &item.IsFavorite, &item.Note)
 }
 
 func (c Catalog) ReadSnapshot(ctx context.Context, ownerID int64, read application.ReadCatalog) error {
@@ -124,7 +125,7 @@ func updatePersonal(ctx context.Context, tx pgx.Tx, ownerID, id int64, draft dom
 		UPDATE exercises.personal_exercises SET name=$2, type=$3, muscle_group=$4
 		WHERE owner_id=$1 AND id=$5 AND archived_at IS NULL
 		  AND NOT EXISTS (SELECT FROM exercises.exercises WHERE `+nameMatches+`)
-		RETURNING id, name, type, muscle_group, true, false, false, is_favorite`,
+		RETURNING id, name, type, muscle_group, true, false, false, is_favorite, note`,
 		ownerID, draft.Name, draft.Type, draft.MuscleGroup, id), item)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "personal_exercises_owner_name_unique" {
@@ -145,10 +146,40 @@ func updatePersonal(ctx context.Context, tx pgx.Tx, ownerID, id int64, draft dom
 	return domain.ErrExerciseExists
 }
 
-func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error {
-	// Both catalogs draw IDs from one sequence. Shared exercises are read-only.
+// Both catalogs draw IDs from one sequence. Shared exercises are read-only.
+func (c Catalog) isShared(ctx context.Context, id int64) (bool, error) {
 	var shared bool
-	if err := c.DB.QueryRow(ctx, "SELECT EXISTS (SELECT FROM exercises.exercises WHERE id=$1)", id).Scan(&shared); err != nil {
+	err := c.DB.QueryRow(ctx, "SELECT EXISTS (SELECT FROM exercises.exercises WHERE id=$1)", id).Scan(&shared)
+	return shared, err
+}
+
+func (c Catalog) SetNote(ctx context.Context, ownerID, id int64, note string) error {
+	shared, err := c.isShared(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !shared {
+		// An archived exercise can still be performed in a saved plan or repeat.
+		result, err := c.DB.Exec(ctx, `
+			UPDATE exercises.personal_exercises SET note=$3 WHERE owner_id=$1 AND id=$2`, ownerID, id, note)
+		if err == nil && result.RowsAffected() == 0 {
+			return domain.ErrExerciseNotFound
+		}
+		return err
+	}
+	if note == "" {
+		_, err = c.DB.Exec(ctx, "DELETE FROM exercises.shared_notes WHERE owner_id=$1 AND exercise_id=$2", ownerID, id)
+	} else {
+		_, err = c.DB.Exec(ctx, `
+			INSERT INTO exercises.shared_notes (owner_id, exercise_id, note) VALUES ($1, $2, $3)
+			ON CONFLICT (owner_id, exercise_id) DO UPDATE SET note=excluded.note`, ownerID, id, note)
+	}
+	return err
+}
+
+func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error {
+	shared, err := c.isShared(ctx, id)
+	if err != nil {
 		return err
 	}
 	if !shared {
@@ -166,7 +197,7 @@ func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bo
 			VALUES ($1, $2) ON CONFLICT DO NOTHING`, ownerID, id)
 		return err
 	}
-	_, err := c.DB.Exec(ctx, "DELETE FROM exercises.shared_favorites WHERE owner_id=$1 AND exercise_id=$2", ownerID, id)
+	_, err = c.DB.Exec(ctx, "DELETE FROM exercises.shared_favorites WHERE owner_id=$1 AND exercise_id=$2", ownerID, id)
 	return err
 }
 

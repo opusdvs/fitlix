@@ -85,6 +85,12 @@
   background: url("./logo.svg") center no-repeat;
 }
 
+@media (prefers-color-scheme: dark) {
+  .brand::before {
+    background-image: url("./logo-inverse.svg");
+  }
+}
+
 .account,
 .meta {
   display: none;

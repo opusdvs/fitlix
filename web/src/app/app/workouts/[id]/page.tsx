@@ -4,7 +4,6 @@ import { SessionPage } from "../../../../features/auth/session-sync";
 import { formatWorkoutDate } from "../../../../features/workouts/details";
 import { fetchWorkoutSummary } from "../../../../features/workouts/fetch-summary";
 import { RecordDetails } from "../../../../features/workouts/personal-records";
-import { WorkoutDuration } from "../../../../features/workouts/workout-duration";
 import { Badge, ButtonLink } from "../../../../shared/ui";
 import { RepeatWorkoutButton } from "../../repeat-workout";
 import { completedWorkout, editCompleted } from "../../sections";
@@ -12,6 +11,7 @@ import { CopyPlanButton } from "../plans/copy-plan";
 import { CompletedHeader } from "./completed-header";
 import { DeleteWorkoutButton } from "./delete-workout-button";
 import { WorkoutResults } from "./workout-results";
+import { WorkoutStats } from "./workout-stats";
 import styles from "./results.module.css";
 
 export const metadata = { title: `${completedWorkout.title} — Fitlix` };
@@ -41,7 +41,7 @@ export default async function CompletedWorkoutPage({
               Завершена
             </Badge>
           </div>
-          <WorkoutDuration startedAt={result.startedAt} seconds={result.durationSeconds} />
+          <WorkoutStats result={result} />
           <WorkoutResults result={result} />
         </div>
         <div className={styles.management}>

@@ -101,7 +101,7 @@ internal fun RestPanel(rest: RestTimer, timer: Rest, number: Int) {
             Text("Пропустить", Modifier.clickable(role = Role.Button, onClick = rest::stop).padding(vertical = 12.dp),
                 style = T.label, color = ink)
         }
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(S.pill).background(if (paused) C.soft else C.onHero.copy(alpha = .2f))) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(S.pill).background(if (paused) C.soft else C.track)) {
             Spacer(Modifier.fillMaxHeight().fillMaxWidth(seconds.toFloat() / timer.duration)
                 .background(if (paused) C.secondary else C.highlight))
         }
@@ -119,7 +119,7 @@ internal fun FinishedRest(exercise: String, detail: String, action: String, onCo
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(28.dp).background(C.action, S.pill), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp).background(C.onHighlight, S.pill), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.check), contentDescription = null, tint = C.highlight)
             }
             Text("Отдых окончен", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },

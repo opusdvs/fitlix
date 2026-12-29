@@ -89,7 +89,7 @@
   padding-inline: var(--space-12);
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-field);
-  background: var(--color-bg-surface);
+  background: var(--color-field-editable);
   color: var(--color-text-primary);
   font: var(--font-body);
   letter-spacing: var(--tracking-body);
@@ -241,7 +241,7 @@
 .chosen button span:first-child {
   height: 24px;
   background: var(--color-brand-tint);
-  color: var(--color-brand-on-highlight);
+  color: var(--color-brand-action);
   border-radius: var(--radius-pill);
 }
 
@@ -453,6 +453,7 @@
 
   .chosen button span:first-child {
     background: var(--color-brand-highlight);
+    color: var(--color-brand-on-highlight);
   }
 
   .picker .back {

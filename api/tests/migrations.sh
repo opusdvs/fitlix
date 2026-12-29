@@ -89,6 +89,7 @@ grep -q '^applied 00026_summary_comparison.sql' <<< "$status"
 grep -q '^applied 00027_leg_exercises.sql' <<< "$status"
 grep -q '^applied 00028_exercise_favorites.sql' <<< "$status"
 grep -q '^applied 00029_workout_duration.sql' <<< "$status"
+grep -q '^applied 00030_exercise_notes.sql' <<< "$status"
 [[ $(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
@@ -103,6 +104,8 @@ forbidden "INSERT INTO exercises.personal_exercises(id, owner_id, name, type) VA
 forbidden 'UPDATE exercises.personal_exercises SET id = 1'
 forbidden 'UPDATE exercises.personal_exercises SET owner_id = 1'
 forbidden 'UPDATE exercises.shared_favorites SET owner_id = 1'
+forbidden 'UPDATE exercises.shared_notes SET owner_id = 1'
+forbidden 'UPDATE exercises.shared_notes SET exercise_id = 1'
 forbidden 'UPDATE workouts.workout_exercises SET exercise_id = 1'
 forbidden 'UPDATE workouts.workout_exercises SET workout_id = 1'
 forbidden 'UPDATE workouts.repeat_blocks SET duration_minutes = 2'

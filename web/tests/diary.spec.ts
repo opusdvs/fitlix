@@ -1010,6 +1010,40 @@ test("calendar keeps the selected past date through retry, reload and completion
   await expectOnlyRunDuration();
 });
 
+test("workout volume compares consecutive sessions and explains missing weights", async ({
+  page,
+}) => {
+  const first = await completedWorkout(page, "2024-12-15", "Ноги", "", { weightGrams: 75000 });
+  const last = await completedWorkout(page, "2024-12-18", "Грудь и кардио", "", {
+    weightGrams: 87500,
+  });
+  const volume = page.getByRole("region", { name: "Тренировочный объём" });
+  const breakdown = page.getByRole("region", { name: "Расчёт объёма" });
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(width === 1280 ? last : last + "/summary");
+    await expect(volume).toContainText("+150 кг");
+    await expect(volume).toContainText("1 050 кг");
+    await expect(volume).toContainText("900 кг");
+    await volume.getByRole("button", { name: "Как считали" }).click();
+    await expect(breakdown).toContainText("15 декабря");
+    await expect(breakdown).toContainText("+150 кг");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  const missing = await completedWorkout(page, "2024-12-17", "Жим", "", { weightGrams: null });
+  await page.goto(missing + "/summary");
+  await expect(volume).toContainText("Нет данных о весе");
+  await expect(volume).toContainText("15 декабря — 900 кг. Сравнить объём нельзя.");
+  await expect(volume).toContainText("1 подход · 12 повторов");
+  await page.goto(last + "/summary");
+  await expect(volume).toContainText("17 декабря вы записали только повторы.");
+  await expect(volume).not.toContainText("+150 кг");
+  await deleteCompletedWorkouts(
+    page,
+    [first, missing, last].map((record) => record.replace("/app/", "/api/v1/") + "/summary"),
+  );
+});
+
 type PreviousResults = {
   exerciseId?: string;
   weightGrams?: number | null;
@@ -1400,6 +1434,16 @@ test.describe("completed workouts alongside a plan", () => {
 
     await moveToToday(morning);
     await checkDay(today, "завершено 1 занятие, 1 план", "1 занятие · 1 план", [plan, "Утро"]);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(selected).toHaveCSS("background-color", "rgb(36, 107, 84)");
+    await expect(selected).toHaveCSS("color", "rgb(255, 255, 255)");
+    const markers = await selected.evaluate((day) => [
+      getComputedStyle(day, "::after").backgroundColor,
+      getComputedStyle(day, "::before").borderColor,
+    ]);
+    expect(markers).toEqual(["rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(selected).toHaveCSS("background-color", "rgb(20, 61, 53)");
     await openSource();
     await checkDay(source, "завершено 1 занятие", "1 занятие", ["Вечер"]);
 

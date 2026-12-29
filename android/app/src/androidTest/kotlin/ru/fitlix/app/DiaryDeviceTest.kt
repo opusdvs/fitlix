@@ -1,6 +1,10 @@
 package ru.fitlix.app
 
 import android.media.MediaMetadataRetriever
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
@@ -57,6 +61,7 @@ internal open class TestDiary : DiaryService {
     override suspend fun deleteSummary(id: String, version: Int): Unit = error("unexpected")
     override suspend fun history(id: String, countOnly: Boolean): ExerciseHistory = error("unexpected")
     override suspend fun setFavorite(id: String, isFavorite: Boolean): Unit = error("unexpected")
+    override suspend fun setExerciseNote(id: String, note: String?): Unit = error("unexpected")
     override suspend fun archive(id: String): Unit = error("unexpected")
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = error("unexpected")
 }
@@ -70,6 +75,53 @@ class DiaryDeviceTest {
         val node = compose.onNodeWithText(text)
         if (!node.isDisplayed()) node.performScrollTo()
         node.performClick()
+    }
+
+    @Test fun exerciseNoteCanBeEditedAndDeletedWithoutChangingTheWorkout() {
+        val writes = mutableListOf<String?>()
+        val service = object : TestDiary() {
+            override suspend fun setExerciseNote(id: String, note: String?) {
+                assertEquals("7", id)
+                writes.add(note)
+                if (writes.size == 1) throw java.io.IOException()
+            }
+        }
+        val workout = runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(notes = "Общая заметка", exercises = listOf(
+                Block("a", Exercise("7", "Жим ногами", "strength", false, "legs"),
+                    listOf(Lift("1", 80000, 10, true))),
+            )), false)
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Продолжить тренировку")
+        tap("Добавить заметку")
+        val field = compose.onNodeWithContentDescription("Текст заметки")
+        val text = "Спинка тренажёра на 4"
+        compose.onNodeWithText("Сохранить").assertIsNotEnabled()
+        field.performTextReplacement(text)
+        tap("Сохранить")
+        compose.onNodeWithText("Не удалось сохранить заметку. Попробуйте ещё раз.").assertExists()
+        field.assertTextEquals(text)
+        tap("Сохранить")
+        compose.onNodeWithText(text).assertExists()
+        tap("Изменить")
+        field.assertTextEquals(text).performTextReplacement("Спинка на 5")
+        tap("Сохранить")
+        compose.onNodeWithText("Спинка на 5").assertExists()
+        tap("Изменить")
+        tap("Удалить заметку")
+        tap("Отмена")
+        field.assertTextEquals("Спинка на 5")
+        tap("Удалить заметку")
+        tap("Удалить")
+        compose.onNodeWithText("Добавить заметку").assertExists()
+        compose.runOnIdle {
+            assertEquals(listOf(text, text, "Спинка на 5", null), writes)
+            assertEquals(workout, diary.recorder!!.state.value.confirmed)
+            assertFalse(diary.hasDraft)
+        }
     }
 
     @Test fun replacingCardioWarnsAboutUnmarkedDistanceAndStartsWithAnEmptySet() {
@@ -169,6 +221,52 @@ class DiaryDeviceTest {
         toggle("Раскрыть упражнение «Бег», позиция 2")
         compose.onNodeWithContentDescription("Бег, Время, мин, 1").assertTextEquals("20")
         compose.onNodeWithText("Бег выполнен").assertExists()
+    }
+
+    @Test fun onlyMarkingAStrengthSetGivesFeedbackEvenWhenSavingNeedsARetry() {
+        val service = object : TestDiary() {
+            var offline = false
+            override suspend fun update(workout: Workout, details: Boolean): Workout {
+                if (offline) throw java.io.IOException()
+                return super.update(workout, details)
+            }
+        }
+        runBlocking {
+            val first = service.start(null, null, 0)
+            service.update(first.copy(exercises = listOf(
+                Block("a", service.catalog().exercises.first(), listOf(Lift("set", 90000, 6))),
+                Block("b", Exercise("2", "Бег", "cardio", false), emptyList(), Cardio(5, null)),
+            )), false)
+        }
+        val feedback = object : HapticFeedback {
+            val signals = mutableListOf<HapticFeedbackType>()
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                signals.add(hapticFeedbackType)
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                FitlixTheme { DiaryScreen(diary, {}, "A") }
+            }
+        }
+        tap("Продолжить тренировку")
+        val mark = compose.onNodeWithContentDescription("Готов, подход 1")
+        compose.runOnIdle { service.offline = true }
+        tap("Отметить подход 1")
+        mark.assertIsOn()
+        val confirm = HapticFeedbackType.Confirm
+        compose.runOnIdle {
+            assertEquals(listOf(confirm), feedback.signals)
+            service.offline = false
+        }
+        tap("Повторить отправку")
+        compose.onNodeWithText("Изменения сохранены").assertExists()
+        tap("Отметить бег выполненным")
+        mark.performClick().assertIsOff()
+        compose.runOnIdle { assertEquals(listOf(confirm), feedback.signals) }
+        mark.performClick().assertIsOn()
+        compose.runOnIdle { assertEquals(listOf(confirm, confirm), feedback.signals) }
     }
 
     @Test fun restStartsFromBothSetControlsOnlyWhenEnabled() {

@@ -95,7 +95,7 @@ button.day,
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-field);
   border: 1px solid var(--color-border-input);
-  background: var(--color-bg-surface);
+  background: var(--color-field-editable);
   color: var(--color-text-primary);
   font: var(--font-body);
   letter-spacing: var(--tracking-body);
@@ -133,7 +133,7 @@ button.day,
   color: var(--color-text-primary);
   font: var(--font-body);
   letter-spacing: var(--tracking-body);
-  background: var(--color-bg-surface);
+  background: var(--color-field-editable);
   pointer-events: none;
 }
 
@@ -161,7 +161,7 @@ button.day,
 }
 
 .field :is(input, textarea):focus {
-  outline: 2px solid var(--color-brand-action);
+  outline: 2px solid var(--color-field-focus);
   outline-offset: -2px;
 }
 
@@ -189,13 +189,23 @@ button.day,
   width: 34px;
   height: 34px;
   border-radius: inherit;
-  background: var(--color-bg-surface);
+  background: var(--color-field-editable);
   border: 1.5px solid var(--color-border-input);
 }
 
 .checkbox:checked::before {
-  background: var(--color-state-success) url("./check.svg") center no-repeat;
+  background: var(--color-state-success);
   border-color: transparent;
+  grid-area: 1 / 1;
+}
+
+.checkbox:checked::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 18px;
+  height: 14px;
+  background: var(--color-state-on-success);
+  mask: url("./check.svg") center no-repeat;
 }
 
 .checkbox:disabled {
@@ -208,7 +218,8 @@ button.day,
     appearance: auto;
   }
 
-  .checkbox::before {
+  .checkbox::before,
+  .checkbox:checked::after {
     content: none;
   }
 }
@@ -270,13 +281,13 @@ button.day,
 }
 
 .day[aria-current="date"] {
-  box-shadow: inset 0 0 0 1.5px var(--color-brand-action);
+  box-shadow: inset 0 0 0 1.5px var(--color-field-focus);
 }
 
 .day[aria-pressed="true"],
 .day[data-selected="true"] {
-  background: var(--color-brand-action);
-  color: var(--color-brand-on-action);
+  background: var(--color-calendar-selected);
+  color: var(--color-calendar-on-selected);
 }
 
 .day[aria-current="date"]:is([aria-pressed="true"], [data-selected="true"]) {

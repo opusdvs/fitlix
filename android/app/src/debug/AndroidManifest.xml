@@ -2,6 +2,7 @@
     <application android:networkSecurityConfig="${debugSecurityConfig}">
         <activity
             android:name=".WorkoutDemoActivity"
+            android:configChanges="uiMode"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
     </application>

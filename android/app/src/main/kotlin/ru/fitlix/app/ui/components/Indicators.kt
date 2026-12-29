@@ -80,7 +80,7 @@ fun FitlixDayCell(
 ) {
     val (background, foreground) = when {
         !enabled -> Colors.soft to Colors.secondary
-        selected -> Colors.action to Colors.onAction
+        selected -> Colors.selected to Colors.onSelected
         marked -> Colors.tint to Colors.ink
         future -> Colors.surface to Colors.secondary
         else -> Colors.surface to Colors.primary
@@ -95,7 +95,7 @@ fun FitlixDayCell(
     val source = remember { MutableInteractionSource() }
     val outline = when {
         today && selected -> Modifier.border(2.dp, Colors.highlight, Shapes.field)
-        today -> Modifier.border(1.5.dp, Colors.action, Shapes.field)
+        today -> Modifier.border(1.5.dp, Colors.focus, Shapes.field)
         else -> Modifier
     }
     Box(

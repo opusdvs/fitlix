@@ -190,12 +190,12 @@ private fun CodeInput(state: TextFieldState, enabled: Boolean, invalid: Boolean)
                             val active = focused && state.selection.end.coerceAtMost(5) == index
                             val border = when {
                                 invalid -> Colors.error
-                                active -> Colors.action
+                                active -> Colors.focus
                                 else -> Colors.input
                             }
                             Box(
                                 Modifier.weight(1f).heightIn(min = Space.s56)
-                                    .background(if (enabled) Colors.surface else Colors.soft, Shapes.field)
+                                    .background(if (enabled) Colors.editable else Colors.soft, Shapes.field)
                                     .border(if (active) 2.dp else 1.dp, border, Shapes.field),
                                 contentAlignment = Alignment.Center,
                             ) {

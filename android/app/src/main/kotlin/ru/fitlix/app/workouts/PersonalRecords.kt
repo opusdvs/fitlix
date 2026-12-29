@@ -34,7 +34,7 @@ private fun RecordMark(label: String, values: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.weight(1.7f, fill = false).background(C.highlight, S.pill)
-            .padding(horizontal = 10.dp, vertical = 4.dp), style = T.caption, color = C.action)
+            .padding(horizontal = 10.dp, vertical = 4.dp), style = T.caption, color = C.onHighlight)
         Text(values, Modifier.weight(1f), style = T.label, color = C.ink, textAlign = TextAlign.End)
     }
 }

@@ -351,6 +351,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exercises/{id}/note": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Сохранить или заменить личную заметку к упражнению
+         * @description Заметка принадлежит текущему аккаунту. Сохранение не меняет версию, результаты или заметки тренировки.
+         */
+        put: operations["setExerciseNote"];
+        post?: never;
+        /** Удалить личную заметку к упражнению */
+        delete: operations["deleteExerciseNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/exercises/{id}/history": {
         parameters: {
             query?: never;
@@ -831,6 +858,7 @@ export interface components {
             personalRecords?: {
                 [key: string]: components["schemas"]["ExerciseRecords"];
             };
+            volume?: components["schemas"]["WorkoutVolume"];
             startedAt?: components["schemas"]["WorkoutStartedAt"];
             /**
              * Format: int64
@@ -847,6 +875,29 @@ export interface components {
             /** @description Первая завершённая запись в аккаунте независимо от даты занятия. */
             isFirstWorkout: boolean;
             exercises: components["schemas"]["WorkoutSummaryExercise"][];
+        };
+        /** @description Объём текущей тренировки. Кардио не входит в объём и число подходов. */
+        WorkoutVolume: {
+            /** @description Сумма произведений веса в граммах на число повторений. Для собственного веса учитывается только отягощение, пустое поле означает 0 г. Если ни один подход нельзя учесть, возвращается null. Строка сохраняет точность больших сумм. */
+            grams: string | null;
+            /** @description Сколько выполненных подходов вошло в сумму. Обычные силовые подходы без веса пропускаются. */
+            countedSets: number;
+            /** @description Все выполненные силовые подходы, включая подходы без веса. */
+            completedSets: number;
+            /** @description Силовые подходы без отметки выполнения. */
+            skippedSets: number;
+            /** @description Предыдущая завершённая тренировка владельца по дате и идентификатору, независимо от состава упражнений. Если её нет, поле отсутствует. */
+            comparison?: {
+                date: components["schemas"]["WorkoutDate"];
+                /** @description Объём предыдущей тренировки по тем же правилам. Если ни один подход нельзя учесть, возвращается null. */
+                grams: string | null;
+                /** @description Число учтённых подходов в предыдущей тренировке. */
+                countedSets: number;
+                /** @description Число выполненных силовых подходов в предыдущей тренировке. */
+                completedSets: number;
+                /** @description Текущий объём минус предыдущий в граммах. Если хотя бы в одной тренировке нет выполненных силовых подходов или объём неполный, возвращается null. */
+                deltaGrams: string | null;
+            };
         };
         ExerciseRecords: {
             /** @description Максимальный указанный вес в граммах, для собственного веса — отягощение. Отсутствует, если раньше вес не указывали. */
@@ -874,6 +925,10 @@ export interface components {
             position: number;
             name: components["schemas"]["ExerciseName"];
             isBodyweight: boolean;
+            /** @description Вклад каждого учтённого подхода в граммах по его исходному номеру. Подходы без данных для расчёта отсутствуют. */
+            volumeGramsBySet?: {
+                [key: string]: string;
+            };
             sets: components["schemas"]["WorkoutSummarySet"][];
             /** @description Предыдущие результаты из снимка повтора или последнего подходящего занятия владельца. Только совпавшие выполненные подходы в порядке текущей тренировки. Разница равна текущему значению минус предыдущее. */
             comparison?: {
@@ -1024,12 +1079,15 @@ export interface components {
             exerciseId: components["schemas"]["ExerciseId"];
             date: components["schemas"]["WorkoutDate"];
         };
+        /** @description Личная заметка к упражнению с переносами строк. Текст из одних пробельных символов недопустим. В каталоге и активной тренировке поле отсутствует, если заметки нет. */
+        ExerciseNote: string;
         /** @description В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false. */
         ExerciseFavorite: boolean;
         Exercise: {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
             isFavorite?: components["schemas"]["ExerciseFavorite"];
+            note?: components["schemas"]["ExerciseNote"];
             /** @description Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается. */
             isBodyweight?: boolean;
             name: components["schemas"]["ExerciseName"];
@@ -1040,6 +1098,7 @@ export interface components {
             id: components["schemas"]["ExerciseId"];
             isPersonal: boolean;
             isFavorite?: components["schemas"]["ExerciseFavorite"];
+            note?: components["schemas"]["ExerciseNote"];
             name: components["schemas"]["ExerciseName"];
             /** @enum {string} */
             type: "cardio";
@@ -2053,6 +2112,70 @@ export interface operations {
         };
         responses: {
             /** @description Отметка сохранена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setExerciseNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note: components["schemas"]["ExerciseNote"];
+                };
+            };
+        };
+        responses: {
+            /** @description Заметка сохранена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["InvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["ExerciseNotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteExerciseNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Публичный HTTPS-адрес приложения без пути и завершающего слеша, с портом, если он нестандартный. Android передаёт этот заголовок явно. */
+                Origin: components["parameters"]["Origin"];
+                "X-CSRF-Token": components["parameters"]["CSRFToken"];
+            };
+            path: {
+                id: components["schemas"]["ExerciseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Заметка удалена или уже отсутствовала */
             204: {
                 headers: {
                     [name: string]: unknown;

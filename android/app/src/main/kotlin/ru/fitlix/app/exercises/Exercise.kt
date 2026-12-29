@@ -11,6 +11,7 @@ internal data class Exercise(
     val muscleGroup: String? = null,
     val isBodyweight: Boolean = false,
     val isFavorite: Boolean = false,
+    val note: String? = null,
 ) {
     val isCardio get() = type == "cardio"
 }

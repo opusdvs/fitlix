@@ -56,7 +56,7 @@ fun FitlixButton(
         ButtonVariant.Highlight -> Colors.highlight to Colors.onHighlight
         ButtonVariant.Quiet -> Colors.soft to Colors.action
         ButtonVariant.Warning, ButtonVariant.WarningLarge -> Colors.errorBackground to Colors.error
-        ButtonVariant.Danger -> Colors.error to Colors.surface
+        ButtonVariant.Danger -> Colors.error to Colors.onError
     }
     val compact = variant == ButtonVariant.Quiet || variant == ButtonVariant.Warning ||
         variant == ButtonVariant.SecondaryCompact || variant == ButtonVariant.PrimaryCompact
@@ -130,7 +130,7 @@ fun FitlixCheckbox(
 internal fun CheckMark(checked: Boolean) {
     Box(
         Modifier.size(34.dp)
-            .background(if (checked) Colors.success else Colors.surface, Shapes.check)
+            .background(if (checked) Colors.success else Colors.editable, Shapes.check)
             .border(1.dp, if (checked) Color.Transparent else Colors.input, Shapes.check),
         contentAlignment = Alignment.Center,
     ) {

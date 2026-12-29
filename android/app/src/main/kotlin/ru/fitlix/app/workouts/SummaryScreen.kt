@@ -40,7 +40,7 @@ internal fun SummaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
             else -> Feedback(diary)
         }
         if (summary == null) return@DiaryPage
-        WorkoutDuration(summary) {
+        WorkoutStats(summary) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(summary.name.ifBlank { "Без названия" }, Modifier.weight(1f), style = T.button)
                 Text(summary.date.displayDate(), style = T.button, color = C.meta)

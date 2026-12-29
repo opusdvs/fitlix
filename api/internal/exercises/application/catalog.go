@@ -18,6 +18,7 @@ type Store interface {
 	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
 	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error)
 	SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error
+	SetNote(ctx context.Context, ownerID, id int64, note string) error
 	Archive(ctx context.Context, ownerID, id int64) error
 }
 
@@ -59,6 +60,17 @@ func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Dra
 
 func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error {
 	return c.Store.SetFavorite(ctx, ownerID, id, favorite)
+}
+
+// Only an explicit deletion may clear a note.
+func (c Catalog) ChangeNote(ctx context.Context, ownerID, id int64, note *string) error {
+	if note == nil {
+		return c.Store.SetNote(ctx, ownerID, id, "")
+	}
+	if !domain.ValidNote(*note) {
+		return domain.ErrInvalidExercise
+	}
+	return c.Store.SetNote(ctx, ownerID, id, *note)
 }
 
 func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {

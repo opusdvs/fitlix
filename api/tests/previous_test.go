@@ -260,4 +260,48 @@ func TestPreviousPostgres(t *testing.T) {
 			"weightGrams":{"previousValue":77500,"previousDate":"2025-01-15","improvement":{"position":1,"number":1,"value":82500}},
 			"reps":{"previousValue":15,"previousDate":"2025-01-12"}}}`)
 	})
+
+	t.Run("compare whole workout volumes", func(t *testing.T) {
+		bench := strings.Replace(blockB, `"exerciseId":"1"`, `"exerciseId":"18"`, 1)
+		first := strings.Replace(completedSet, "null", "60000", 1)
+		second := strings.Replace(weighted, "62750", "70000", 1)
+		finish(token, csrf, "2024-12-15", withSets(blockA, strings.Replace(completedSet, "null", "100000", 1)))
+		finish("previous-other", foreign, "2024-12-16", withSets(blockA, weighted))
+		current := finish(token, csrf, "2024-12-18", withSets(bench, first, second)+","+run)
+		wantComparison := func(response, expected string) {
+			t.Helper()
+			var summary struct{ Volume struct{ Comparison any } }
+			var want any
+			if err := json.Unmarshal([]byte(response), &summary); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(expected), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(summary.Volume.Comparison, want) {
+				t.Fatalf("volume comparison: got %v, want %s", summary.Volume.Comparison, expected)
+			}
+		}
+		wantComparison(check(summaryRequest(token, current), 200),
+			`{"date":"2024-12-15","grams":"1000000","countedSets":1,"completedSets":1,"deltaGrams":"160000"}`)
+		// Inserting an earlier session changes the baseline, even without usable weights.
+		missing := finish(token, csrf, "2024-12-17", withSets(bench, completedSet))
+		wantComparison(check(summaryRequest(token, current), 200),
+			`{"date":"2024-12-17","grams":null,"countedSets":0,"completedSets":1,"deltaGrams":null}`)
+		partial := finish(token, csrf, "2024-12-17", withSets(bench, completedSet, second))
+		wantComparison(check(summaryRequest(token, current), 200),
+			`{"date":"2024-12-17","grams":"560000","countedSets":1,"completedSets":2,"deltaGrams":null}`)
+		check(deleteSummaryRequest(token, csrf, partial, "3"), 204)
+		const move = `{"version":3,"utcOffsetMinutes":0,"name":"","date":"2024-12-19","notes":"",
+			"exercises":[{"position":1,"sets":[{"number":1,"weightGrams":100000,"reps":10}]}]}`
+		wantComparison(check(editSummaryRequest(token, csrf, missing, move), 200),
+			`{"date":"2024-12-18","grams":"1160000","countedSets":2,"completedSets":2,"deltaGrams":"-160000"}`)
+		equal := finish(token, csrf, "2024-12-19", withSets(bench, strings.Replace(completedSet, "null", "100000", 1)))
+		wantComparison(check(summaryRequest(token, equal), 200),
+			`{"date":"2024-12-19","grams":"1000000","countedSets":1,"completedSets":1,"deltaGrams":"0"}`)
+		finish(token, csrf, "2024-12-20", run)
+		afterRun := finish(token, csrf, "2024-12-21", withSets(bench, first))
+		wantComparison(check(summaryRequest(token, afterRun), 200),
+			`{"date":"2024-12-20","grams":null,"countedSets":0,"completedSets":0,"deltaGrams":null}`)
+	})
 }

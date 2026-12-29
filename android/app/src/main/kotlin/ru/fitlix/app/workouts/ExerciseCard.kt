@@ -36,7 +36,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 internal fun ExerciseCard(
     block: EditableBlock, index: Int, state: Recording, recorder: Recorder, enabled: Boolean,
     requesters: MutableMap<Pair<String, String>, FocusRequester>, order: ExerciseOrder, demo: Demo?,
-    onFocus: (String) -> Unit, onToggle: (Line) -> Unit, onReplace: () -> Unit,
+    onFocus: (String) -> Unit, onToggle: (Line) -> Unit, onNote: () -> Unit, onReplace: () -> Unit,
 ) {
     val item = block.exercise
     val plan = state.confirmed.planGoals.find { it.id == block.id }
@@ -113,6 +113,7 @@ internal fun ExerciseCard(
                     }
                 }
                 order.Controls(index, enabled)
+                if (!state.conflict) ExerciseNote(item, enabled, onNote)
                 if (block.cardio) {
                     plan?.cardio?.let { CardioHint("План", it) }
                     previous?.cardio?.let {
@@ -312,6 +313,7 @@ private fun RowScope.SetHint(
     }
 }
 
+@Composable
 private fun Modifier.previousResult(enabled: Boolean, label: String, onApply: () -> Unit) =
     fillMaxWidth().heightIn(min = 44.dp).clip(S.field).background(if (enabled) C.tint else C.soft)
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onApply)

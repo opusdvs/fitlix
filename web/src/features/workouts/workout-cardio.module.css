@@ -47,7 +47,8 @@
   content: "";
   flex: 0 0 16px;
   height: 16px;
-  background: url("./clock.svg") center no-repeat;
+  background: currentColor;
+  mask: url("./clock.svg") center no-repeat;
 }
 
 .cardio > div input[data-number] {
