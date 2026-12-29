@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId } from "react";
-import type { Exercise } from "./api";
+import type { CatalogData, Exercise } from "./api";
 import { Badge, Button, PencilIcon } from "../../shared/ui";
 import { historyHref } from "./history";
 import { exerciseMotion } from "./motion";
@@ -16,7 +16,7 @@ const bodyweightLabel = "Свой вес";
 
 type Selection = {
   counts: ReadonlyMap<string, number>;
-  plan?: boolean;
+  mode: "plan" | "replace" | "add";
   selectedIds: ReadonlySet<string>;
   toggle: (id: string) => void;
 };
@@ -36,6 +36,7 @@ export function ExerciseRow({
   count = 0,
   mode = "catalog",
   cardioCompleted = false,
+  labelOnly = false,
   onEdit,
   saving = false,
 }: {
@@ -43,6 +44,7 @@ export function ExerciseRow({
   count?: number;
   mode?: "catalog" | "picker" | "workout";
   cardioCompleted?: boolean;
+  labelOnly?: boolean;
   onEdit?: (item: Exercise) => void;
   saving?: boolean;
 }) {
@@ -78,6 +80,7 @@ export function ExerciseRow({
       )}
     </span>
   );
+  if (labelOnly) return label;
   if (item.isPersonal && onEdit) {
     return (
       <button
@@ -119,6 +122,88 @@ export function ExerciseRow({
   );
 }
 
+const lastPerformed = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+function ExerciseChoice({
+  item,
+  selection,
+  date,
+}: {
+  item: Exercise;
+  selection: Selection;
+  date?: string;
+}) {
+  const id = useId();
+  const count = selection.counts.get(item.id);
+  const countId = count ? `${id}-count` : undefined;
+  const dateId = date ? `${id}-date` : undefined;
+  const motion = date && exerciseMotion(item);
+  return (
+    <button
+      type="button"
+      className={styles.choice}
+      aria-label={`Выбрать ${date ? "из недавних" : "упражнение"} «${item.name}»`}
+      aria-pressed={selection.selectedIds.has(item.id)}
+      aria-describedby={[dateId, countId].filter(Boolean).join(" ") || undefined}
+      onClick={() => selection.toggle(item.id)}
+    >
+      {date && (
+        <span className={styles.icon} aria-hidden="true">
+          {motion ? <Figure pose={motion.pose(motion.preview)} /> : <PersonalIcon />}
+        </span>
+      )}
+      <span className={styles.label}>
+        <ExerciseRow item={item} mode="picker" labelOnly />
+        {count && (
+          <small id={countId}>
+            {selection.mode === "plan" ? "В плане" : "В тренировке"} ×{count}
+          </small>
+        )}
+      </span>
+      {date && (
+        <time dateTime={date} id={dateId}>
+          {lastPerformed.format(new Date(date)).replace(/\.$/, "")}
+        </time>
+      )}
+      <span aria-hidden="true" className={styles.mark} />
+    </button>
+  );
+}
+
+export function RecentExercises({
+  recent,
+  byId,
+  selection,
+}: {
+  recent: CatalogData["recent"];
+  byId: ReadonlyMap<string, Exercise>;
+  selection: Selection;
+}) {
+  const heading = useId();
+  return (
+    <section className={styles.recent}>
+      <h2 id={heading}>
+        Недавние <Badge aria-hidden="true">{recent.length}</Badge>
+      </h2>
+      <ul className={styles.list} aria-labelledby={heading}>
+        {recent.map(({ exerciseId: id, date }) => {
+          const item = byId.get(id);
+          if (!item) return null;
+          return (
+            <li key={id} data-selected={selection.selectedIds.has(id)}>
+              <ExerciseChoice item={item} selection={selection} date={date} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function ExerciseList({
   items,
   labelledBy,
@@ -134,33 +219,11 @@ export function ExerciseList({
         const { id, name } = item;
         const selected = selection?.selectedIds.has(id);
         const count = selection?.counts.get(id);
-        const countId = `${labelledBy}-${id}-count`;
         return (
           <li key={id} data-selected={selected}>
             <div className={styles.entry}>
-              {selection?.plan ? (
-                <button
-                  type="button"
-                  className={styles.choice}
-                  aria-label={`Выбрать упражнение «${name}»`}
-                  aria-pressed={selected}
-                  aria-describedby={count ? countId : undefined}
-                  onClick={() => selection.toggle(id)}
-                >
-                  <span className={styles.label}>
-                    <strong>{name}</strong>
-                    {item.type === "strength" && (
-                      <small>
-                        {item.isBodyweight && `${bodyweightLabel} · `}
-                        {muscleGroupLabels[item.muscleGroup]}
-                      </small>
-                    )}
-                    {item.type === "cardio" && <small>Кардио</small>}
-                    {item.isPersonal && <Badge className={styles.personal}>Личное</Badge>}
-                    {count && <small id={countId}>В плане ×{count}</small>}
-                  </span>
-                  <span aria-hidden="true" className={styles.mark} />
-                </button>
+              {selection && selection.mode !== "add" ? (
+                <ExerciseChoice item={item} selection={selection} />
               ) : (
                 <ExerciseRow
                   item={item}
@@ -180,7 +243,7 @@ export function ExerciseList({
                   История
                 </Link>
               )}
-              {selection && !selection.plan && (
+              {selection?.mode === "add" && (
                 <Button
                   variant="secondary"
                   className={styles.action}

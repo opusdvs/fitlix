@@ -65,6 +65,8 @@ func main() {
 	mux.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Archive))
 	mux.HandleFunc("PUT /api/v1/exercises/{id}/archive", auth.RequireSession(exercises.Archive))
 	mux.HandleFunc("PUT /api/v1/exercises/{id}/favorite", auth.RequireSession(exercises.SetFavorite))
+	mux.HandleFunc("PUT /api/v1/exercises/{id}/note", auth.RequireSession(exercises.ChangeNote))
+	mux.HandleFunc("DELETE /api/v1/exercises/{id}/note", auth.RequireSession(exercises.ChangeNote))
 	workouts := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: workoutStore}}
 	mux.HandleFunc("GET /api/v1/exercises/{id}/history", auth.RequireSession(workouts.ExerciseHistory))
 	mux.HandleFunc("POST /api/v1/workouts", auth.RequireSession(workouts.Start))

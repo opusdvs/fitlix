@@ -22,7 +22,7 @@ export type WorkoutExercise = Omit<components["schemas"]["WorkoutExercise"], "se
 };
 // The original goal type can differ from the current exercise type.
 export type EditableBlock = Omit<WorkoutExercise, "exercise"> & {
-  exercise: Pick<WorkoutExercise["exercise"], "id" | "type" | "name" | "isPersonal"> & {
+  exercise: Pick<WorkoutExercise["exercise"], "id" | "type" | "name" | "isPersonal" | "note"> & {
     isBodyweight?: boolean;
   };
 };

@@ -21,6 +21,7 @@ import ru.fitlix.app.home.Diary
 import ru.fitlix.app.home.displayDate
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.HistoryCount
+import ru.fitlix.app.workouts.ReplacementDialog
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
@@ -34,13 +35,20 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val filter = catalog.filter
     val selected = catalog.selected
     val enabled = !ui.loading
-    val results = remember(catalog.items, filter) { catalog.items?.filter(filter::matches) }
+    val replacing = catalog.replacement != null
+    val choice = selected.singleOrNull()
     val draft = when {
         plan -> diary.calendar.state.collectAsStateWithLifecycle().value.form?.draft
         catalog.picking -> ui.recorder?.state?.collectAsStateWithLifecycle()?.value?.draft
         else -> null
     }
     val blocks = draft?.blocks
+    val current = catalog.replacement?.let { replacement ->
+        blocks?.withIndex()?.find { it.value.id == replacement.blockId }
+    }
+    val results = remember(catalog.items, filter, current?.value?.exercise?.id) {
+        catalog.items?.filter { it.id != current?.value?.exercise?.id && filter.matches(it) }
+    }
     val counts = remember(blocks) { blocks?.groupingBy { it.exercise.id }?.eachCount().orEmpty() }
     val demos = rememberDemos()
     var demonstration by remember { mutableStateOf<Pair<String, Demo>?>(null) }
@@ -48,10 +56,17 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
         diary.edit(ExerciseForm(null, filter.query, filter.type == "cardio", filter.group))
     }
     val picker: @Composable ColumnScope.() -> Unit = {
-        val title = draft?.name?.takeIf { it.isNotBlank() } ?: if (plan) "План тренировки" else "Новая тренировка"
-        val date = draft?.date?.takeIf { it.isNotEmpty() }?.displayDate("d MMM")?.trimEnd('.')
-        ExerciseSelection(selected, listOfNotNull(title, date).joinToString(" · "), plan, enabled,
-            diary::select, diary::addSelected)
+        if (replacing) {
+            Text("НОВОЕ УПРАЖНЕНИЕ", style = T.meta, color = C.secondary)
+            Text(choice?.name ?: "Выберите из каталога", style = T.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            FitlixButton(if (current?.value?.hasInput == true) "Продолжить" else "Заменить",
+                diary::addSelected, Modifier.fillMaxWidth(), enabled = enabled && choice != null && current != null)
+        } else {
+            val title = draft?.name?.takeIf { it.isNotBlank() } ?: if (plan) "План тренировки" else "Новая тренировка"
+            val date = draft?.date?.takeIf { it.isNotEmpty() }?.displayDate("d MMM")?.trimEnd('.')
+            ExerciseSelection(selected, listOfNotNull(title, date).joinToString(" · "), plan, enabled,
+                diary::select, diary::addSelected)
+        }
     }
     val picking = catalog.picking && results != null
     DiaryPage(navigationBar = picking, bottom = if (picking) picker else null) {
@@ -60,7 +75,13 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 Brand()
                 FitlixButton("Закрыть", diary::back, variant = ButtonVariant.Quiet)
             }
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (replacing) {
+                Text("Выбор замены", style = T.title)
+                if (current != null) DiaryCard(hero = true, inset = 16.dp, gap = 4.dp) {
+                    Text("УПРАЖНЕНИЕ ${current.index + 1} ИЗ ${blocks.orEmpty().size}", style = T.meta, color = C.highlight)
+                    Text(current.value.exercise.name, style = T.section)
+                }
+            } else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Упражнения", Modifier.align(Alignment.CenterVertically), style = T.title)
                 TextButton(::create, enabled = enabled, contentPadding = PaddingValues(4.dp)) {
                     RhythmIcon(R.drawable.plus, Modifier.size(18.dp))
@@ -91,9 +112,11 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
             val favorites = !empty && filter.copy(query = filter.query.trim()) == Filter(favoritesOnly = true)
             val (title, hint) = when {
                 empty -> "Каталог пока пуст" to "Здесь появятся силовые и кардиоупражнения для ваших тренировок."
+                favorites && current != null && catalog.items.orEmpty().any { it.isFavorite } ->
+                    "В избранном нет других упражнений" to "Выберите замену из полного каталога."
                 favorites -> "В избранном пока пусто" to
                     "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
-                plan -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
+                plan || replacing -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
                 else -> "Ничего не найдено" to "Измените запрос, сбросьте фильтры или создайте своё упражнение."
             }
             DiaryCard(inset = 20.dp) {
@@ -102,21 +125,33 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                 if (favorites) FitlixButton("Показать все упражнения", { diary.filter(Filter()) }, Modifier.fillMaxWidth())
             }
         }
+        if (catalog.mode == CatalogMode.Add && catalog.recent.isNotEmpty() && filter.copy(query = filter.query.trim()) == Filter()) {
+            val byId = remember(results) { results.associateBy { it.id } }
+            CatalogCard { compact ->
+                Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Недавние", style = T.section, modifier = Modifier.semantics { heading() })
+                    FitlixBadge(catalog.recent.size.toString())
+                }
+                for (recent in catalog.recent) {
+                    val item = byId[recent.exerciseId] ?: continue
+                    HorizontalDivider(color = C.subtle)
+                    CatalogItem(diary, item, catalog, counts[item.id], compact, demos.demoFor(item), enabled, recent.date)
+                }
+            }
+        }
         for (cardio in listOf(false, true)) {
             val items = results.filter { it.isCardio == cardio }
             if (items.isEmpty()) continue
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!picking) Text(if (cardio) "Кардио" else "Силовые", style = T.section, modifier = Modifier.semantics { heading() })
-                BoxWithConstraints(Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card)) {
-                    val compact = maxWidth < 358.dp
-                    Column(Modifier.padding(horizontal = if (compact) 9.dp else 17.dp, vertical = 5.dp)) {
-                        items.forEachIndexed { index, item ->
-                            key(item.id) {
-                                if (index > 0) HorizontalDivider(color = C.subtle)
-                                val demo = demos.demoFor(item)
-                                CatalogItem(diary, item, catalog, counts[item.id], compact, demo, enabled) {
-                                    if (demo != null) demonstration = item.name to demo
-                                }
+                CatalogCard { compact ->
+                    items.forEachIndexed { index, item ->
+                        key(item.id) {
+                            if (index > 0) HorizontalDivider(color = C.subtle)
+                            val demo = demos.demoFor(item)
+                            CatalogItem(diary, item, catalog, counts[item.id], compact, demo, enabled) {
+                                if (demo != null) demonstration = item.name to demo
                             }
                         }
                     }
@@ -127,6 +162,9 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
             if (ui.running) "Вернуться к тренировке" else "Начать тренировку",
             { diary.start() }, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled,
         )
+    }
+    if (catalog.replacement?.confirming == true && choice != null && current != null) {
+        ReplacementDialog(current.value, choice.name, diary::back, diary::confirmReplacement)
     }
     catalog.form?.let { ExerciseEditor(diary, it) }
     demonstration?.let { (name, demo) -> DemoDialog(name, demo) { demonstration = null } }
@@ -170,27 +208,47 @@ private fun ExerciseSelection(
 }
 
 @Composable
+private fun CatalogCard(content: @Composable (compact: Boolean) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card)) {
+        val compact = maxWidth < 358.dp
+        Column(Modifier.padding(horizontal = if (compact) 9.dp else 17.dp, vertical = 5.dp)) {
+            content(compact)
+        }
+    }
+}
+
+@Composable
 private fun CatalogItem(
     diary: Diary, item: Exercise, catalog: Catalog, count: Int?, compact: Boolean,
-    demo: Demo?, enabled: Boolean, show: () -> Unit,
+    demo: Demo?, enabled: Boolean, recentDate: String? = null, show: () -> Unit = {},
 ) {
     val chosen = catalog.selected.any { it.id == item.id }
     val choice = Modifier.heightIn(min = 44.dp).clickable(enabled = enabled, role = Role.Button) { diary.select(item) }
         .semantics {
-            contentDescription = if (chosen) "Снять выбор: ${item.name}" else "Выбрать: ${item.name}"
+            val action = if (chosen) "Снять выбор" else "Выбрать"
+            contentDescription = if (recentDate == null) "$action: ${item.name}" else "$action из недавних: ${item.name}"
             selected = chosen
         }
     val plan = diary.pickingPlan
     val row = if (chosen) Modifier.background(C.tint, S.control) else Modifier
     Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (plan) {
-            Row(Modifier.weight(1f).then(choice).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (recentDate != null || plan || catalog.replacement != null) {
+            Row(Modifier.weight(1f).then(choice).padding(vertical = if (recentDate == null) 12.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (recentDate != null) {
+                    val size = Modifier.size(if (compact) 40.dp else 56.dp)
+                    if (demo != null) PreviewImage(demo, size)
+                    else Icon(painterResource(R.drawable.no_preview), null, size.background(C.soft, S.field), tint = C.secondary)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.name, style = T.button)
                     if (item.isCardio) Text("Кардио", style = T.small, color = C.secondary) else ExerciseGroup(item)
                     if (item.isPersonal) FitlixBadge("Личное")
-                    if (count != null) Text("В плане ×$count", style = T.small, color = C.secondary)
+                    if (count != null) Text(if (plan) "В плане ×$count" else "В тренировке ×$count", style = T.small, color = C.secondary)
                 }
+                if (recentDate != null) Text(recentDate.displayDate("d MMM").trimEnd('.'),
+                    Modifier.padding(horizontal = 8.dp), style = T.meta, color = C.secondary)
                 Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { CheckMark(chosen) }
             }
         } else {
@@ -208,7 +266,7 @@ private fun CatalogItem(
                 }
             }
         }
-        FavoriteStar(item, enabled) { diary.setFavorite(item.id, it) }
+        if (recentDate == null) FavoriteStar(item, enabled) { diary.setFavorite(item.id, it) }
     }
 }
 

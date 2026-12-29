@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.ExerciseCatalog
 import ru.fitlix.app.exercises.Filter
 import ru.fitlix.app.home.*
 import ru.fitlix.app.calendar.*
@@ -13,6 +14,85 @@ import java.io.IOException
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DiaryFlowTest {
+    @Test fun changingAnExerciseNoteKeepsPendingInputAndUpdatesEveryOccurrence() = runTest {
+        val server = RecoveryService()
+        val run = Exercise("33", "Бег", "cardio", false)
+        val squat = Exercise("1", "Приседания", "strength", false, "legs", note = "Стойка 5")
+        val workout = server.first.copy(notes = "Зал", exercises = listOf(
+            Block("a", run, emptyList(), Cardio(10, null)),
+            Block("b", squat, emptyList()),
+            Block("c", run, emptyList(), Cardio(null, null)),
+        ))
+        server.remote = workout
+        val diary = Diary(object : DiaryService by server {
+            override suspend fun setExerciseNote(id: String, note: String?) {
+                assertEquals(run.id, id)
+                assertEquals("Уклон 2%", note)
+            }
+        }, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        val recorder = checkNotNull(diary.recorder)
+        recorder.edit { copy(notes = "Зал утром") }
+        assertTrue(diary.saveExerciseNote(run.id, "Уклон 2%"))
+        val current = recorder.state.value
+        assertEquals(listOf("Уклон 2%", "Стойка 5", "Уклон 2%"), current.draft.blocks.map { it.exercise.note })
+        assertEquals("Зал утром", current.draft.notes)
+        assertEquals("Зал", current.confirmed.notes)
+        assertEquals(workout.version, current.confirmed.version)
+        assertFalse(current.resultsChanged)
+        assertTrue(current.detailsChanged)
+    }
+
+    @Test fun replacementKeepsNeighborsAndDiscardsOnlyConfirmedResults() = runTest {
+        val bench = Exercise("1", "Жим штанги лёжа", "strength", false, "chest")
+        val dumbbells = Exercise("2", "Жим гантелей лёжа", "strength", false, "chest")
+        val run = Exercise("3", "Бег", "cardio", false)
+        val original = listOf(
+            Block("a", bench, listOf(Lift("warmup", 40000, 12, true))),
+            Block("b", bench, listOf(Lift("first", 80000, 10, true), Lift("draft", 75000, 8))),
+            Block("c", run, emptyList(), Cardio(20, 3200)),
+        )
+        val server = RecoveryService().apply { remote = first.copy(exercises = original) }
+        val diary = Diary(object : DiaryService by server {
+            override suspend fun catalog() = ExerciseCatalog(listOf(bench, dumbbells, run))
+        }, backgroundScope) { fail() }
+        diary.resume()
+        testScheduler.runCurrent()
+        val recorder = checkNotNull(diary.recorder)
+        recorder.toggleExercise("a")
+        fun choose() {
+            diary.openReplacement("b")
+            testScheduler.runCurrent()
+            diary.select(run)
+            diary.filter(Filter(query = "гантел"))
+            diary.select(dumbbells)
+            assertEquals(listOf(dumbbells), diary.state.value.catalog.selected)
+            diary.addSelected()
+            assertTrue(diary.state.value.catalog.replacement?.confirming == true)
+        }
+        choose()
+        diary.back()
+        testScheduler.runCurrent()
+        assertEquals(Page.Workout, diary.state.value.page)
+        assertEquals(original, recorder.state.value.draft.blocks.map { it.result() })
+        assertTrue(server.requests.none { it.startsWith("PUT") })
+        choose()
+        diary.confirmReplacement()
+        diary.confirmReplacement()
+        testScheduler.runCurrent()
+        assertEquals(Page.Workout, diary.state.value.page)
+        val blocks = server.remote!!.exercises
+        assertEquals(listOf(bench, dumbbells, run), blocks.map { it.exercise })
+        assertEquals(original.first(), blocks.first())
+        assertEquals(original.last(), blocks.last())
+        assertEquals(setOf("a"), recorder.state.value.folded)
+        assertNotEquals("b", blocks[1].id)
+        val blank = blocks[1].sets.single()
+        assertEquals(Lift(blank.id, null, null), blank)
+        assertEquals(listOf("PUT 1"), server.requests.filter { it.startsWith("PUT") })
+    }
+
     @Test fun reopeningTheSameWorkoutPreservesTheRestDeadline() = runTest {
         val bench = Exercise("1", "Жим", "strength", false, "chest")
         val service = RecoveryService().apply {
@@ -46,7 +126,7 @@ class DiaryFlowTest {
             remote = first.copy(exercises = listOf(Block("existing", run, emptyList(), Cardio(5, null))))
         }
         val diary = Diary(object : DiaryService by server {
-            override suspend fun catalog() = listOf(run, bench, squat)
+            override suspend fun catalog() = ExerciseCatalog(listOf(run, bench, squat))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()
@@ -77,7 +157,7 @@ class DiaryFlowTest {
         val past = LocalDate.now().minusMonths(1)
         val diary = Diary(object : DiaryService by RecoveryService() {
             override suspend fun plan(id: String) = WorkoutPlan(id, 3, "Пропущено", past.toString(), "", emptyList())
-            override suspend fun catalog() = emptyList<Exercise>()
+            override suspend fun catalog() = ExerciseCatalog(emptyList())
         }, backgroundScope) { fail() }
         diary.openCalendar(past)
         testScheduler.runCurrent()
@@ -223,7 +303,7 @@ class DiaryFlowTest {
     @Test fun historyKeepsCatalogFiltersAndBackRestoresUnsavedPersonalEdits() = runTest {
         val exercise = Exercise("12", "Бег", "cardio", true)
         val diary = Diary(object : DiaryService by RecoveryService() {
-            override suspend fun catalog() = listOf(exercise)
+            override suspend fun catalog() = ExerciseCatalog(listOf(exercise))
             override suspend fun history(id: String, countOnly: Boolean) = ExerciseHistory(exercise, 0)
         }, backgroundScope) { fail() }
         diary.openCatalog(false)
@@ -287,7 +367,7 @@ class DiaryFlowTest {
         }
         val lift = Exercise("9", "Приседания", "strength", false, "legs")
         val diary = Diary(object : DiaryService by server {
-            override suspend fun catalog() = listOf(lift)
+            override suspend fun catalog() = ExerciseCatalog(listOf(lift))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()
@@ -307,7 +387,7 @@ class DiaryFlowTest {
         val squat = Exercise("1", "Приседания", "strength", false, "legs", true)
         val run = Exercise("6", "Бег", "cardio", false)
         val diary = Diary(object : DiaryService by service {
-            override suspend fun catalog() = listOf(run, squat)
+            override suspend fun catalog() = ExerciseCatalog(listOf(run, squat))
         }, backgroundScope) { fail() }
         diary.resume()
         testScheduler.runCurrent()

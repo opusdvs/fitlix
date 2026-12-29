@@ -38,8 +38,8 @@ internal fun DiaryInput(
     var focused by remember { mutableStateOf(false) }
     val color = when {
         invalid -> C.error
-        focused -> C.ink
-        done -> C.tint
+        focused -> C.focus
+        done -> C.successBackground
         else -> C.input
     }
     val compact = numeric && !metric
@@ -57,7 +57,7 @@ internal fun DiaryInput(
         }.semantics {
             contentDescription = label
             if (invalid) error("Проверьте значение")
-        }.background(if (done && !focused) C.tint else C.surface, S.field)
+        }.background(if (done && !focused) C.successBackground else C.editable, S.field)
             .border(if (focused) 2.dp else 1.dp, color, S.field),
         textStyle = style.copy(color = C.primary),
         enabled = enabled, singleLine = !multiline,

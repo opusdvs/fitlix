@@ -1,4 +1,5 @@
 import type { components, paths } from "../../shared/api/schema";
+import { validDate } from "../workouts/validation";
 import { muscleGroupLabels } from "./muscle-groups";
 
 export const endpoint = "/api/v1/exercises" satisfies keyof paths;
@@ -14,6 +15,7 @@ export function isExercise(value: unknown): value is Exercise {
     "isPersonal" in value &&
     typeof value.isPersonal === "boolean" &&
     (!("isFavorite" in value) || typeof value.isFavorite === "boolean") &&
+    (!("note" in value) || (typeof value.note === "string" && value.note.trim().length > 0)) &&
     "name" in value &&
     typeof value.name === "string" &&
     value.name.trim().length > 0 &&
@@ -44,7 +46,12 @@ async function failure(response: Response, id?: string): Promise<Failure> {
   return "unavailable";
 }
 
-export async function readExercises(response: Response): Promise<Exercise[]> {
+export type CatalogData = {
+  exercises: Exercise[];
+  recent: components["schemas"]["RecentExercise"][];
+};
+
+export async function readExercises(response: Response): Promise<CatalogData> {
   if (response.status !== 200) throw new Error("Exercise catalog unavailable");
   const data: unknown = await response.json();
   if (
@@ -56,7 +63,18 @@ export async function readExercises(response: Response): Promise<Exercise[]> {
   ) {
     throw new Error("Invalid exercise catalog");
   }
-  return data.exercises;
+  const recent = "recent" in data ? data.recent : [];
+  const available = new Set(data.exercises.map((item) => item.id));
+  if (
+    !Array.isArray(recent) ||
+    !recent.every(
+      (item) =>
+        typeof item?.date === "string" && validDate(item.date) && available.delete(item.exerciseId),
+    )
+  ) {
+    throw new Error("Invalid recent exercises");
+  }
+  return { exercises: data.exercises, recent };
 }
 
 export async function loadCatalog(signal: AbortSignal) {
@@ -111,21 +129,30 @@ export async function saveExercise(
 type FavoriteBody =
   paths["/api/v1/exercises/{id}/favorite"]["put"]["requestBody"]["content"]["application/json"];
 
-async function putExerciseAction(
+type NoteBody =
+  paths["/api/v1/exercises/{id}/note"]["put"]["requestBody"]["content"]["application/json"];
+
+async function exerciseAction(
   id: string,
   csrfToken: string,
-  action: { path: "favorite"; body: FavoriteBody } | { path: "archive" },
+  action:
+    | { path: "favorite"; body: FavoriteBody }
+    | { path: "archive" }
+    | { path: "note"; body: NoteBody | null },
+  signal?: AbortSignal,
 ): Promise<Failure | null> {
   const headers = new Headers({ "X-CSRF-Token": csrfToken });
-  if (action.path === "favorite") headers.set("Content-Type", "application/json");
+  const body = "body" in action ? action.body : undefined;
+  if (body) headers.set("Content-Type", "application/json");
+  const timeout = AbortSignal.timeout(15000);
   try {
     const response = await fetch(`${endpoint}/${id}/${action.path}`, {
-      method: "PUT",
+      method: body === null ? "DELETE" : "PUT",
       headers,
-      body: action.path === "favorite" ? JSON.stringify(action.body) : undefined,
+      body: body ? JSON.stringify(body) : undefined,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(15000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     return response.status === 204 ? null : await failure(response, id);
   } catch {
@@ -133,12 +160,26 @@ async function putExerciseAction(
   }
 }
 
+export function setExerciseNote(
+  id: string,
+  note: string | null,
+  csrfToken: string,
+  signal: AbortSignal,
+) {
+  return exerciseAction(
+    id,
+    csrfToken,
+    { path: "note", body: note === null ? null : { note } },
+    signal,
+  );
+}
+
 export async function setExerciseFavorite(
   id: string,
   isFavorite: boolean,
   csrfToken: string,
 ): Promise<"saved" | Failure> {
-  const error = await putExerciseAction(id, csrfToken, { path: "favorite", body: { isFavorite } });
+  const error = await exerciseAction(id, csrfToken, { path: "favorite", body: { isFavorite } });
   return error ?? "saved";
 }
 
@@ -146,6 +187,6 @@ export async function archiveExercise(
   id: string,
   csrfToken: string,
 ): Promise<"archived" | Failure> {
-  const error = await putExerciseAction(id, csrfToken, { path: "archive" });
+  const error = await exerciseAction(id, csrfToken, { path: "archive" });
   return error ?? "archived";
 }

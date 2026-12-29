@@ -4,10 +4,10 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useSession } from "../auth/session-sync";
-import { setExerciseFavorite, type Exercise } from "./api";
+import { setExerciseFavorite, type CatalogData, type Exercise } from "./api";
 import { ExerciseDialog } from "./exercise-dialog";
 import { Button, ButtonLink, EmptyState, PlusIcon } from "../../shared/ui";
-import { ExerciseList } from "./exercise-list";
+import { ExerciseList, RecentExercises } from "./exercise-list";
 import { filterExercises } from "./filter-exercises";
 import { exerciseSections, useExerciseFilters } from "./exercise-filters";
 import styles from "./exercise-catalog.module.css";
@@ -17,25 +17,44 @@ const noSubscription = () => () => {};
 const createSlot = () => document.getElementById("catalog-create");
 const serverSlot = () => null;
 
-type Selection = {
+type MultiSelection = {
   counts: ReadonlyMap<string, number>;
   add: (items: Exercise[]) => void;
   workoutName: string;
   workoutDate: ReactNode;
 } & ({ workoutHref: string; closePlan?: never } | { closePlan: () => void; workoutHref?: never });
 
-type Props = { items: Exercise[]; csrfToken: string } & (
+type Selection =
+  | MultiSelection
+  | {
+      counts: ReadonlyMap<string, number>;
+      workoutHref: string;
+      closePlan?: never;
+      current: Exercise;
+      position: number;
+      total: number;
+      replace: (item: Exercise) => void;
+      renderReplacement: (props: {
+        choice?: string;
+        pending: boolean;
+        onReplace: () => void;
+      }) => ReactNode;
+    };
+
+type Props = { data: CatalogData; csrfToken: string } & (
   | { selection: Selection; onUpdate?: never; onArchive?: never }
   | { selection?: never; onUpdate: (item: Exercise) => void; onArchive: (id: string) => void }
 );
 
-export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchive }: Props) {
+export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchive }: Props) {
+  const { exercises: items, recent } = data;
   const router = useRouter();
   const { endSession, checkSession } = useSession();
   const [savingFavorite, setSavingFavorite] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const slot = useSyncExternalStore(noSubscription, createSlot, serverSlot);
   const plan = !!selection?.closePlan;
+  const replacing = selection && "replace" in selection;
   const [action, setAction] = useState<
     { kind: "edit"; item: Exercise } | { kind: "create" } | null
   >(null);
@@ -56,8 +75,17 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
     }
     catalog = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ru"));
   }
+  const replacingFavorite = replacing && byId.get(selection.current.id)?.isFavorite;
+  if (replacing) catalog = catalog.filter((item) => item.id !== selection.current.id);
   const { query, filter, reset, search, adding, startAdding } = useExerciseFilters();
   const results = filterExercises(catalog, query, filter);
+  const showRecent =
+    selection &&
+    !replacing &&
+    !query.trim() &&
+    filter.type === "all" &&
+    !filter.personalOnly &&
+    !filter.favoritesOnly;
   const emptyFavorites =
     filter.favoritesOnly &&
     !filter.personalOnly &&
@@ -87,6 +115,7 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
 
   function toggle(id: string) {
     setSelectedIds((ids) => {
+      if (replacing) return new Set(ids.has(id) ? [] : [id]);
       const next = new Set(ids);
       if (!next.delete(id)) next.add(id);
       return next;
@@ -94,7 +123,7 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
   }
 
   function add(items: Exercise[]) {
-    if (!selection || adding || !items.length) return;
+    if (!selection || replacing || adding || !items.length) return;
     startAdding(() => selection.add(items));
   }
 
@@ -164,8 +193,12 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
         </div>
       ) : emptyFavorites ? (
         <EmptyState
-          title="В избранном пока пусто"
-          description="Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+          title={replacingFavorite ? "В избранном нет других упражнений" : "В избранном пока пусто"}
+          description={
+            replacingFavorite
+              ? "Выберите замену из полного каталога."
+              : "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
+          }
           action={<Button onClick={() => reset()}>Показать все упражнения</Button>}
         />
       ) : (
@@ -173,12 +206,19 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
           <EmptyState
             title="Ничего не найдено"
             description={
-              plan
+              plan || replacing
                 ? "Измените запрос или сбросьте фильтры."
                 : "Измените запрос, сбросьте фильтры или создайте своё упражнение."
             }
           />
         )
+      )}
+      {showRecent && recent.length > 0 && (
+        <RecentExercises
+          recent={recent}
+          byId={byId}
+          selection={{ counts: selection.counts, selectedIds, toggle, mode: plan ? "plan" : "add" }}
+        />
       )}
       {exerciseSections.map(({ type, title }) => {
         const group = results.filter((item) => item.type === type);
@@ -195,7 +235,14 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
               savingFavorite={savingFavorite}
               favoriteError={favoriteError}
               onFavorite={toggleFavorite}
-              selection={selection && { counts: selection.counts, selectedIds, toggle, plan }}
+              selection={
+                selection && {
+                  counts: selection.counts,
+                  selectedIds,
+                  toggle,
+                  mode: replacing ? "replace" : plan ? "plan" : "add",
+                }
+              }
               onEdit={selection ? undefined : (item) => setAction({ kind: "edit", item })}
             />
           </section>
@@ -207,57 +254,78 @@ export function ExerciseCatalog({ items, csrfToken, selection, onUpdate, onArchi
 
   return (
     <>
-      {slot && createPortal(create, slot)}
+      {slot && !replacing && createPortal(create, slot)}
       <div className={styles.results} inert={adding}>
         {content}
       </div>
       <aside className={styles.picker} aria-label={plan ? "План тренировки" : "Запись тренировки"}>
-        <div className={styles.card}>
-          <div className={styles.details}>
-            <div className={styles.date}>
-              {selection.workoutDate}
+        {replacing ? (
+          <>
+            <div className={styles.current}>
               <span>
-                {selection.workoutDate && " / "}
-                {plan ? "План" : "Запись"}
+                Упражнение {selection.position} из {selection.total}
               </span>
+              <strong>{selection.current.name}</strong>
             </div>
-            <h2>{selection.workoutName}</h2>
+            <div className={styles.card}>
+              {selection.renderReplacement({
+                choice: selected[0]?.name,
+                pending: adding,
+                onReplace: () => {
+                  const choice = selected[0];
+                  if (choice && !adding) startAdding(() => selection.replace(choice));
+                },
+              })}
+            </div>
+          </>
+        ) : (
+          <div className={styles.card}>
+            <div className={styles.details}>
+              <div className={styles.date}>
+                {selection.workoutDate}
+                <span>
+                  {selection.workoutDate && " / "}
+                  {plan ? "План" : "Запись"}
+                </span>
+              </div>
+              <h2>{selection.workoutName}</h2>
+            </div>
+            <div className={styles.summary}>
+              <strong aria-live="polite">Выбрано {selected.length}</strong>
+              {!!selected.length && <span className={styles.order}>В порядке выбора</span>}
+            </div>
+            {selected.length ? (
+              <ol className={styles.chosen} aria-label="Выбранные упражнения">
+                {selected.map(({ id, name }, index) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      aria-label={`Убрать «${name}» из выбора`}
+                      disabled={adding}
+                      onClick={() => toggle(id)}
+                    >
+                      <span aria-hidden="true">{index + 1}</span>
+                      <span className={styles.name}>{name}</span>
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className={styles.hint}>
+                Отметьте упражнения в каталоге. Они появятся в конце списка в порядке выбора.
+              </p>
+            )}
+            <Button
+              className={styles.confirm}
+              variant="highlight"
+              disabled={adding || !selected.length}
+              onClick={() => add(selected)}
+            >
+              {plan ? "Добавить в план" : "Добавить в тренировку"}
+            </Button>
           </div>
-          <div className={styles.summary}>
-            <strong aria-live="polite">Выбрано {selected.length}</strong>
-            {!!selected.length && <span className={styles.order}>В порядке выбора</span>}
-          </div>
-          {selected.length ? (
-            <ol className={styles.chosen} aria-label="Выбранные упражнения">
-              {selected.map(({ id, name }, index) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    aria-label={`Убрать «${name}» из выбора`}
-                    disabled={adding}
-                    onClick={() => toggle(id)}
-                  >
-                    <span aria-hidden="true">{index + 1}</span>
-                    <span className={styles.name}>{name}</span>
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className={styles.hint}>
-              Отметьте упражнения в каталоге. Они появятся в конце списка в порядке выбора.
-            </p>
-          )}
-          <Button
-            className={styles.confirm}
-            variant="highlight"
-            disabled={adding || !selected.length}
-            onClick={() => add(selected)}
-          >
-            {plan ? "Добавить в план" : "Добавить в тренировку"}
-          </Button>
-        </div>
+        )}
         {selection.closePlan ? (
           <Button
             className={styles.back}

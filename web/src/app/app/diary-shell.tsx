@@ -53,7 +53,7 @@ export function WorkoutHeader({
   const today = useToday();
   const date = active && formatWorkoutDate(active.date);
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-active={!!active}>
       <div className={styles.top}>
         <Brand />
         {children}
@@ -182,6 +182,16 @@ export function PlanCatalogHeader({ user, close }: { user: Profile; close: () =>
   );
 }
 
+function useWorkoutPicker() {
+  const params = useSearchParams();
+  const from = params.getAll("from");
+  return from.length === 1 && from[0] === "workout" ? params : null;
+}
+
+function CatalogTitle() {
+  return useWorkoutPicker()?.has("replace") ? "Выбор замены" : exercises.title;
+}
+
 function PageHeader({
   section,
   user,
@@ -211,7 +221,7 @@ function PageHeader({
         <span>Дневник тренировок</span>
       </div>
       <div className={styles.title} data-profile={section === profile}>
-        <h1>{section.title}</h1>
+        <h1>{section === exercises ? <CatalogTitle /> : section.title}</h1>
         {section === exercises && <div id="catalog-create" className={styles.createSlot} />}
         {section === home && <span>{date}</span>}
         {section === calendar && (
@@ -243,8 +253,7 @@ function PageHeader({
 function WorkoutLookup({ section }: { section: Section }) {
   const { canResume, reportActivity, status } = useWorkout();
   const { sessionSignal, checkSession } = useSession();
-  const from = useSearchParams().getAll("from");
-  const picker = section === exercises && from.length === 1 && from[0] === "workout";
+  const picker = !!useWorkoutPicker() && section === exercises;
 
   useEffect(() => {
     if (picker || canResume !== undefined || status === "starting") return;

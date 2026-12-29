@@ -21,28 +21,38 @@ type exercise struct {
 	IsPersonal   bool                `json:"isPersonal"`
 	IsBodyweight bool                `json:"isBodyweight,omitempty"`
 	IsFavorite   bool                `json:"isFavorite,omitempty"`
+	Note         string              `json:"note,omitempty"`
 }
 
 func response(item domain.Exercise) exercise {
 	return exercise{
-		ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup,
+		ID: item.ID, Name: item.Name, Type: item.Type, MuscleGroup: item.MuscleGroup, Note: item.Note,
 		IsPersonal: item.IsPersonal, IsBodyweight: item.IsBodyweight, IsFavorite: item.IsFavorite,
 	}
 }
 
 func (h Handler) List(w http.ResponseWriter, r *http.Request, ownerID int64) error {
-	items, err := h.Catalog.List(r.Context(), ownerID)
+	catalog, err := h.Catalog.List(r.Context(), ownerID)
 	if err != nil {
 		return err
 	}
-	result := make([]exercise, len(items))
-	for i, item := range items {
+	result := make([]exercise, len(catalog.Items))
+	for i, item := range catalog.Items {
 		result[i] = response(item)
+	}
+	type recentExercise struct {
+		ExerciseID int64  `json:"exerciseId,string"`
+		Date       string `json:"date"`
+	}
+	recent := make([]recentExercise, len(catalog.Recent))
+	for i, item := range catalog.Recent {
+		recent[i] = recentExercise(item)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	return json.NewEncoder(w).Encode(struct {
-		Exercises []exercise `json:"exercises"`
-	}{Exercises: result})
+		Exercises []exercise       `json:"exercises"`
+		Recent    []recentExercise `json:"recent,omitempty"`
+	}{Exercises: result, Recent: recent})
 }
 
 func readDraft(w http.ResponseWriter, r *http.Request) (domain.Draft, bool) {
@@ -122,6 +132,29 @@ func (h Handler) SetFavorite(w http.ResponseWriter, r *http.Request, ownerID int
 		return writeError(w, domain.ErrInvalidExercise)
 	}
 	if err := h.Catalog.SetFavorite(r.Context(), ownerID, id, *body["isFavorite"]); err != nil {
+		return writeError(w, err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (h Handler) ChangeNote(w http.ResponseWriter, r *http.Request, ownerID int64) error {
+	id, valid := exerciseID(r)
+	if !valid {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	var note *string
+	if r.Method == http.MethodPut {
+		var body map[string]*string
+		// Allow 2,000 Unicode characters even when JSON uses surrogate pairs.
+		if !httpapi.DecodeJSONLimit(w, r, &body, 32<<10) || len(body) != 1 || body["note"] == nil {
+			return writeError(w, domain.ErrInvalidExercise)
+		}
+		note = body["note"]
+	} else if r.Method != http.MethodDelete || r.ContentLength != 0 {
+		return writeError(w, domain.ErrInvalidExercise)
+	}
+	if err := h.Catalog.ChangeNote(r.Context(), ownerID, id, note); err != nil {
 		return writeError(w, err)
 	}
 	w.WriteHeader(http.StatusNoContent)

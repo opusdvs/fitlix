@@ -1,0 +1,92 @@
+.panel {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-16);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel > div {
+  display: grid;
+  gap: var(--space-4);
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.panel > div span {
+  font: var(--font-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-8) var(--space-12);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.pair strong,
+.loss p {
+  color: var(--color-text-primary);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.pair strong:last-child {
+  color: var(--color-brand-ink);
+}
+
+.loss {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border-radius: var(--radius-control);
+  background: var(--color-state-error-bg);
+  color: var(--color-state-error);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+}
+
+.loss p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.loss small {
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.panel button.confirm:enabled {
+  background: var(--color-state-error);
+  color: var(--color-state-on-error);
+}
+
+@media (width < 1024px) {
+  .panel {
+    gap: var(--space-8);
+  }
+  .panel > div {
+    font: var(--font-button);
+    letter-spacing: var(--tracking-button);
+    gap: 0;
+  }
+  .panel > div span {
+    color: var(--color-text-secondary);
+  }
+  .panel > div strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .panel > button:enabled {
+    background: var(--color-brand-action);
+    color: var(--color-brand-on-action);
+  }
+}

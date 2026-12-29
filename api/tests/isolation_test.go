@@ -16,7 +16,9 @@ import (
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
+	workouthttp "github.com/opusdvs/fitlix/api/internal/workouts/adapters/http"
 	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
+	workoutapp "github.com/opusdvs/fitlix/api/internal/workouts/application"
 )
 
 // Exercise the actual cookie, CSRF and SQL ownership checks together.
@@ -51,6 +53,11 @@ func TestIsolationPostgres(t *testing.T) {
 	mux.HandleFunc("DELETE "+catalog+"/{id}", identity.RequireSession(exercises.Archive))
 	mux.HandleFunc("PUT "+catalog+"/{id}/archive", identity.RequireSession(exercises.Archive))
 	mux.HandleFunc("PUT "+catalog+"/{id}/favorite", identity.RequireSession(exercises.SetFavorite))
+	mux.HandleFunc("PUT "+catalog+"/{id}/note", identity.RequireSession(exercises.ChangeNote))
+	mux.HandleFunc("DELETE "+catalog+"/{id}/note", identity.RequireSession(exercises.ChangeNote))
+	workouts := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: workoutStore}}
+	mux.HandleFunc("POST /api/v1/workouts", identity.RequireSession(workouts.Start))
+	mux.HandleFunc("GET /api/v1/workouts/active", identity.RequireSession(workouts.Active))
 	router := contractRouter(t)
 	request := func(method, path string, cookie *http.Cookie, csrf, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -155,6 +162,47 @@ func TestIsolationPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := catalog + "/" + target.ID
+	const press = catalog + "/7/note"
+	const note = `{"note":"Спинка тренажёра на 4"}`
+	request("PUT", press, a, alice.CSRFToken, note, 204)
+	request("PUT", path+"/note", a, alice.CSRFToken, `{"note":"Темп\nмедленный"}`, 204)
+	request("PUT", path+"/note", b, boris.CSRFToken, note, 404)
+	request("DELETE", path+"/note", b, boris.CSRFToken, "", 404)
+	request("DELETE", press, b, alice.CSRFToken, "", 403)
+	request("DELETE", press, b, boris.CSRFToken, "", 204)
+	if request("GET", catalog, b, "", "", 200).Body.String() != sharedAndOwn {
+		t.Fatal("notes exposed to another account")
+	}
+	if got := request("GET", catalog, a, "", "", 200).Body.String(); strings.Count(got, `"note":`) != 2 {
+		t.Fatal("missing notes in the owner's catalog")
+	}
+	run := strings.Replace(cardioBlock, `"33"`, `"`+target.ID+`"`, 1)
+	lift := strings.Replace(blockB, `"1"`, `"7"`, 1)
+	start := `{"utcOffsetMinutes":0,"exercises":[` + blockA + "," + lift + "," + run + `]}`
+	checkNotes := func(w *httptest.ResponseRecorder, want string) {
+		t.Helper()
+		var workout struct {
+			Version   int
+			Exercises []struct{ Exercise struct{ Note string } }
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &workout); err != nil {
+			t.Fatal(err)
+		}
+		blocks := workout.Exercises
+		if workout.Version != 1 || len(blocks) != 3 || blocks[0].Exercise.Note != "" ||
+			blocks[1].Exercise.Note != want || blocks[2].Exercise.Note != "Темп\nмедленный" {
+			t.Fatal("wrong notes or workout version", w.Body)
+		}
+	}
+	checkNotes(request("POST", "/api/v1/workouts", a, alice.CSRFToken, start, 201), "Спинка тренажёра на 4")
+	request("PUT", press, a, alice.CSRFToken, `{"note":"Спинка тренажёра на 5"}`, 204)
+	checkNotes(request("GET", "/api/v1/workouts/active", a, "", "", 200), "Спинка тренажёра на 5")
+	request("DELETE", press, a, alice.CSRFToken, "", 204)
+	checkNotes(request("GET", "/api/v1/workouts/active", a, "", "", 200), "")
+	request("DELETE", path+"/note", a, alice.CSRFToken, "", 204)
+	if request("GET", catalog, a, "", "", 200).Body.String() != own {
+		t.Fatal("removing notes changed the catalog")
+	}
 	const star = `{"isFavorite":true}`
 	const unstar = `{"isFavorite":false}`
 	for _, value := range []string{star, unstar} {

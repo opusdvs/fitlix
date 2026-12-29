@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -77,26 +78,29 @@ internal fun WorkoutClock(startedAt: String, date: String, preview: Boolean = fa
 }
 
 @Composable
-internal fun WorkoutDuration(summary: Summary, heading: (@Composable () -> Unit)? = null) {
+internal fun WorkoutStats(summary: Summary, heading: (@Composable () -> Unit)? = null) {
+    val volume = summary.volume
+    var expanded by rememberSaveable(summary.id) { mutableStateOf(false) }
     DiaryCard(hero = true, inset = 16.dp, gap = 8.dp) {
-        if (heading != null) {
-            heading()
-            HorizontalDivider(color = C.meta.copy(alpha = .25f))
-        }
-        DurationRow(summary.startedAt?.let { OffsetDateTime.parse(it) }, summary.durationSeconds)
+        heading?.invoke()
+        val start = summary.startedAt?.let { OffsetDateTime.parse(it) }
+        DurationRow(start, summary.durationSeconds, compact = volume != null)
+        if (volume != null) VolumeHeader(summary, volume, expanded) { expanded = !expanded }
     }
+    if (expanded && volume != null) VolumeBreakdown(summary, volume)
 }
 
 @Composable
-private fun DurationRow(start: OffsetDateTime?, seconds: Long?, preview: Boolean = false) {
+private fun DurationRow(start: OffsetDateTime?, seconds: Long?, preview: Boolean = false, compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("Длительность", style = T.label)
+            if (!compact || start == null) Text("Длительность", style = T.label)
             if (start != null && seconds != null) Text("${workoutInterval(start, seconds)} · включая отдых",
                 style = T.small, color = if (preview) C.secondary else C.meta)
             else if (preview) Text(backdatedNote, style = T.small, color = C.secondary)
         }
-        Text(durationLabel(seconds), style = if (preview) T.section else T.title,
+        if (compact) Text(durationLabel(seconds), style = T.button)
+        else Text(durationLabel(seconds), style = if (preview) T.section else T.title,
             color = if (preview) C.ink else C.highlight)
     }
 }

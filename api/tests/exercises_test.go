@@ -35,10 +35,12 @@ func TestExercisesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	items, err := (exercisepg.Catalog{DB: db}).List(t.Context(), 0)
+	reader := exerciseapp.Catalog{Store: exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}}
+	list, err := reader.List(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	items := list.Items
 	want := map[string]domain.MuscleGroup{
 		"Жим штанги лёжа":                  domain.Chest,
 		"Жим гантелей лёжа":                domain.Chest,
@@ -209,9 +211,12 @@ func TestArchiveHistoryPostgres(t *testing.T) {
 	}
 }
 
-func (c *catalogStub) List(context.Context, int64) ([]domain.Exercise, error) {
+func (c *catalogStub) ReadSnapshot(_ context.Context, _ int64, read exerciseapp.ReadCatalog) error {
 	c.calls++
-	return c.items, c.err
+	if c.err != nil {
+		return c.err
+	}
+	return read(c.items, func([]int64, int) ([]domain.RecentExercise, error) { return nil, nil })
 }
 
 func TestExercisesContract(t *testing.T) {
@@ -270,6 +275,11 @@ func (c *catalogStub) SetFavorite(context.Context, int64, int64, bool) error {
 	return c.err
 }
 
+func (c *catalogStub) SetNote(context.Context, int64, int64, string) error {
+	c.calls++
+	return c.err
+}
+
 func (c *catalogStub) Archive(context.Context, int64, int64) error {
 	c.calls++
 	return c.err
@@ -294,6 +304,8 @@ func TestExerciseWritesContract(t *testing.T) {
 	handler.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Archive))
 	handler.HandleFunc("PUT /api/v1/exercises/{id}/archive", auth.RequireSession(exercises.Archive))
 	handler.HandleFunc("PUT /api/v1/exercises/{id}/favorite", auth.RequireSession(exercises.SetFavorite))
+	handler.HandleFunc("PUT /api/v1/exercises/{id}/note", auth.RequireSession(exercises.ChangeNote))
+	handler.HandleFunc("DELETE /api/v1/exercises/{id}/note", auth.RequireSession(exercises.ChangeNote))
 	write := func(method, path, token, from, csrf, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/exercises"+path, strings.NewReader(body))
@@ -311,9 +323,11 @@ func TestExerciseWritesContract(t *testing.T) {
 	const valid = `{"name":"  Жим    Арнольда  ","type":"strength","muscleGroup":"shoulders"}`
 	const path = "/9007199254740993"
 	const favorite = `{"isFavorite":false}`
+	const note = `{"note":"Спинка тренажёра на 4"}`
 	for _, op := range []struct{ method, suffix, body string }{
 		{"POST", "", valid}, {"PUT", path, valid}, {"DELETE", path, ""}, {"PUT", path + "/archive", ""},
 		{"PUT", path + "/favorite", favorite},
+		{"PUT", path + "/note", note}, {"DELETE", path + "/note", ""},
 	} {
 		write(op.method, op.suffix, "expired", origin, csrf, op.body, 401)
 		write(op.method, op.suffix, "valid", "https://other.test", csrf, op.body, 403)
@@ -323,9 +337,18 @@ func TestExerciseWritesContract(t *testing.T) {
 		write("PUT", "/"+id, "valid", origin, csrf, valid, 400)
 		write("PUT", "/"+id+"/archive", "valid", origin, csrf, "", 400)
 		write("PUT", "/"+id+"/favorite", "valid", origin, csrf, favorite, 400)
+		write("PUT", "/"+id+"/note", "valid", origin, csrf, note, 400)
+		write("DELETE", "/"+id+"/note", "valid", origin, csrf, "", 400)
 		write("DELETE", "/"+id, "valid", origin, csrf, "", 400)
 	}
 	write("DELETE", path, "valid", origin, csrf, valid, 400)
+	write("DELETE", path+"/note", "valid", origin, csrf, note, 400)
+	for _, body := range []string{
+		`{}`, `{"note":null}`, `{"note":1}`, `{"note":""}`, `{"note":" \t\n"}`, `{"note":"x\u0000"}`,
+		`{"note":"x","ownerId":"7"}`, note + note, `{"note":"` + strings.Repeat("я", 2001) + `"}`,
+	} {
+		write("PUT", path+"/note", "valid", origin, csrf, body, 400)
+	}
 	write("PUT", path+"/archive", "valid", origin, csrf, valid, 400)
 	for _, body := range []string{"", `{}`, `{"isFavorite":null}`, `{"isFavorite":1}`, `{"isFavorite":true,"ownerId":"7"}`, favorite + favorite} {
 		write("PUT", path+"/favorite", "valid", origin, csrf, body, 400)
@@ -355,6 +378,8 @@ func TestExerciseWritesContract(t *testing.T) {
 	write("DELETE", path, "valid", origin, csrf, "", 204)
 	write("PUT", path+"/archive", "valid", origin, csrf, "", 204)
 	write("PUT", path+"/favorite", "valid", origin, csrf, favorite, 204)
+	write("PUT", path+"/note", "valid", origin, csrf, `{"note":"`+strings.Repeat("🏋", 2000)+`"}`, 204)
+	write("DELETE", path+"/note", "valid", origin, csrf, "", 204)
 	catalog.err = domain.ErrExerciseExists
 	write("PUT", path, "valid", origin, csrf, valid, 409)
 	catalog.err = domain.ErrExerciseNotFound
@@ -362,10 +387,14 @@ func TestExerciseWritesContract(t *testing.T) {
 	write("DELETE", path, "valid", origin, csrf, "", 404)
 	write("PUT", path+"/archive", "valid", origin, csrf, "", 404)
 	write("PUT", path+"/favorite", "valid", origin, csrf, favorite, 404)
+	write("PUT", path+"/note", "valid", origin, csrf, note, 404)
+	write("DELETE", path+"/note", "valid", origin, csrf, "", 404)
 	catalog.err = errors.New("offline")
 	post("valid", origin, csrf, valid, 503)
 	write("PUT", path, "valid", origin, csrf, valid, 503)
 	write("DELETE", path, "valid", origin, csrf, "", 503)
 	write("PUT", path+"/archive", "valid", origin, csrf, "", 503)
 	write("PUT", path+"/favorite", "valid", origin, csrf, favorite, 503)
+	write("PUT", path+"/note", "valid", origin, csrf, note, 503)
+	write("DELETE", path+"/note", "valid", origin, csrf, "", 503)
 }

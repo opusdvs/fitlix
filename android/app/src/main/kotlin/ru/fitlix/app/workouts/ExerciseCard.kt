@@ -8,11 +8,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -31,7 +36,7 @@ import ru.fitlix.app.ui.theme.RhythmType as T
 internal fun ExerciseCard(
     block: EditableBlock, index: Int, state: Recording, recorder: Recorder, enabled: Boolean,
     requesters: MutableMap<Pair<String, String>, FocusRequester>, order: ExerciseOrder, demo: Demo?,
-    onFocus: (String) -> Unit, onToggle: (Line) -> Unit,
+    onFocus: (String) -> Unit, onToggle: (Line) -> Unit, onNote: () -> Unit, onReplace: () -> Unit,
 ) {
     val item = block.exercise
     val plan = state.confirmed.planGoals.find { it.id == block.id }
@@ -40,6 +45,16 @@ internal fun ExerciseCard(
     var removeSet by remember { mutableStateOf<String?>(null) }
     var showDemo by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val result = remember(block, state.conflict) { if (state.conflict) null else block.completedResult() }
+    if (result != null && block.id in state.folded) {
+        DiaryCard(inset = 0.dp) {
+            CompletedHeader(item, index, enabled, Modifier.onGloballyPositioned(order.anchor(index)), summary = result) {
+                recorder.toggleExercise(block.id)
+            }
+        }
+        return
+    }
+
     fun applyPrevious(lineId: String) {
         if (previous == null) return
         focus.clearFocus()
@@ -64,11 +79,32 @@ internal fun ExerciseCard(
             val stackActions = maxWidth - inset * 2 < 310.dp
             Column(Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 5.dp, bottom = 17.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically,
+                if (result != null) {
+                    CompletedHeader(item, index, enabled) {
+                        focus.clearFocus()
+                        recorder.toggleExercise(block.id)
+                    }
+                } else {
+                    ExerciseRow(item, demo, compact, Modifier.fillMaxWidth(), workout = true,
+                        completed = block.cardio && block.lines.any { it.done }) { showDemo = true }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(gap)) {
                     order.Handle(index, item.name, enabled)
-                    ExerciseRow(item, demo, compact, Modifier.weight(1f), workout = true,
-                        completed = block.lines.any { it.done }) { showDemo = true }
+                    Spacer(Modifier.weight(1f))
+                    if (result != null && demo != null) {
+                        TextButton(onClick = { showDemo = true }) {
+                            Icon(painterResource(R.drawable.play_technique),
+                                "Показать технику упражнения «${item.name}»", tint = C.ink)
+                            if (!compact) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("Техника", color = C.ink, style = T.label)
+                            }
+                        }
+                    }
+                    if (!state.conflict) FitlixButton("Заменить", onReplace,
+                        Modifier.semantics { contentDescription = "Заменить упражнение «${item.name}», позиция ${index + 1}" },
+                        ButtonVariant.SecondaryCompact, enabled)
                     IconButton(
                         onClick = { if (block.hasInput) removeExercise = true else dropExercise() },
                         enabled = enabled, modifier = Modifier.size(44.dp).background(C.tint, S.control),
@@ -77,6 +113,7 @@ internal fun ExerciseCard(
                     }
                 }
                 order.Controls(index, enabled)
+                if (!state.conflict) ExerciseNote(item, enabled, onNote)
                 if (block.cardio) {
                     plan?.cardio?.let { CardioHint("План", it) }
                     previous?.cardio?.let {
@@ -172,6 +209,41 @@ internal fun ExerciseCard(
 }
 
 @Composable
+private fun CompletedHeader(
+    item: Exercise, index: Int, enabled: Boolean, modifier: Modifier = Modifier,
+    summary: String? = null, onClick: () -> Unit,
+) {
+    val collapsed = summary != null
+    val action = if (collapsed) "Раскрыть" else "Свернуть"
+    Row(
+        modifier.fillMaxWidth().clip(if (collapsed) S.card else S.control)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = "$action упражнение «${item.name}», позиция ${index + 1}"
+                stateDescription = summary ?: "Выполнено"
+            }
+            .then(if (collapsed) Modifier.padding(horizontal = 16.dp, vertical = 12.dp) else Modifier),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(24.dp).background(C.success, S.check), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.check), null, Modifier.size(16.dp), tint = C.onSuccess)
+        }
+        if (summary == null) {
+            ExerciseLabel(item, Modifier.weight(1f), workout = true, completed = true)
+        } else {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.name, style = T.section)
+                Text(summary, style = T.small, color = C.ink)
+            }
+        }
+        Box(Modifier.size(44.dp).background(C.soft, S.control), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.chevron_right), null,
+                Modifier.size(8.dp, 14.dp).rotate(if (collapsed) 90f else -90f), tint = C.ink)
+        }
+    }
+}
+
+@Composable
 private fun RowScope.SetActions(
     name: String, enabled: Boolean, withLabel: Boolean, onCopy: () -> Unit, onRemove: () -> Unit,
 ) {
@@ -241,6 +313,7 @@ private fun RowScope.SetHint(
     }
 }
 
+@Composable
 private fun Modifier.previousResult(enabled: Boolean, label: String, onApply: () -> Unit) =
     fillMaxWidth().heightIn(min = 44.dp).clip(S.field).background(if (enabled) C.tint else C.soft)
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onApply)

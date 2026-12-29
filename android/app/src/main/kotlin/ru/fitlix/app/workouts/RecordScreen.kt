@@ -76,16 +76,17 @@ internal fun RecordScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     Text(summary.date.displayDate("d MMMM yyyy"), Modifier.weight(1f), color = C.secondary, style = T.label)
                     FitlixBadge("Завершена", tone = BadgeTone.Success)
                 }
-                WorkoutDuration(summary)
+                WorkoutStats(summary)
                 summary.exercises.forEach { block ->
                     DiaryCard(gap = 8.dp) {
                         ResultTitle(block.name, resultKind(block.cardio != null, block.isBodyweight),
                             onHistory = if (enabled && block.exerciseId.isNotBlank()) {
                                 { diary.openHistory(block.exerciseId) }
                             } else null)
-                        ResultMetrics(block.result(), block.isBodyweight)
+                        ResultMetrics(block.result(), block.isBodyweight, summary.personalRecords[block.exerciseId])
                     }
                 }
+                RecordDetails(summary)
                 if (summary.notes.isNotBlank()) Text(summary.notes, style = T.label, color = C.secondary)
             }
         }

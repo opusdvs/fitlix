@@ -85,6 +85,12 @@
   background: url("./logo.svg") center no-repeat;
 }
 
+@media (prefers-color-scheme: dark) {
+  .brand::before {
+    background-image: url("./logo-inverse.svg");
+  }
+}
+
 .account,
 .meta {
   display: none;
@@ -216,9 +222,12 @@ button.collapse {
     margin-bottom: var(--space-4);
   }
 
+  .header[data-active="true"] {
+    row-gap: var(--space-4);
+  }
+
   .header:has(> [role="progressbar"]) {
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--space-4);
   }
 
   .header:has(> [role="progressbar"]) .top {
@@ -467,6 +476,26 @@ button.collapse {
   .shell[data-workout="true"] .header .top {
     display: flex;
     grid-area: 1 / 2;
+  }
+
+  .shell[data-workout="true"] .header[data-active="true"] {
+    grid-template-columns: minmax(0, 1fr) 36% auto;
+  }
+
+  .shell[data-workout="true"] .header[data-active="true"] .top {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+
+  .header > [data-workout-clock] {
+    grid-area: 2 / 2;
+    align-self: center;
+    border: 0;
+    padding: 0;
+  }
+
+  .header > [role="progressbar"] {
+    grid-area: 2 / 3;
   }
 
   .shell[data-workout="true"] .header .top .brand {

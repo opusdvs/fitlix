@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"math/big"
+	"time"
+)
 
 func (d Details) ValidateSummaryEdit(now time.Time, offset int) error {
 	local, err := localTime(now, offset)
@@ -17,10 +20,56 @@ type WorkoutTiming struct {
 
 type Summary struct {
 	Details
-	Timing         *WorkoutTiming
-	ID             int64
-	IsFirstWorkout bool
-	Exercises      []ExerciseResult
+	PersonalRecords map[int64]*ExerciseRecords
+	Timing          *WorkoutTiming
+	ID              int64
+	IsFirstWorkout  bool
+	SkippedSets     int
+	PreviousVolume  *PreviousVolume
+	Exercises       []ExerciseResult
+}
+
+type PreviousVolume struct {
+	Date string
+	WorkoutVolume
+}
+
+type WorkoutVolume struct {
+	Grams         big.Int
+	CountedSets   int
+	CompletedSets int
+}
+
+func (v WorkoutVolume) DeltaGrams(previous WorkoutVolume) *big.Int {
+	if v.CountedSets == 0 || v.CountedSets != v.CompletedSets ||
+		previous.CountedSets == 0 || previous.CountedSets != previous.CompletedSets {
+		return nil
+	}
+	return new(big.Int).Sub(&v.Grams, &previous.Grams)
+}
+
+func (s SetResult) VolumeGrams(bodyweight bool) (int64, bool) {
+	if s.WeightGrams == nil {
+		// A blank bodyweight set was performed without extra load.
+		return 0, bodyweight
+	}
+	return int64(*s.WeightGrams) * int64(s.Reps), true
+}
+
+// Summary contains only completed results. Each product fits in int64,
+// but the sum of several valid sets can exceed it.
+func (s Summary) Volume() WorkoutVolume {
+	var volume WorkoutVolume
+	for _, block := range s.Exercises {
+		volume.CompletedSets += len(block.Sets)
+		for _, set := range block.Sets {
+			if grams, ok := set.VolumeGrams(block.IsBodyweight); ok {
+				volume.CountedSets++
+				volume.Grams.Add(&volume.Grams, big.NewInt(grams))
+			}
+		}
+	}
+	return volume
 }
 
 type ExerciseResult struct {

@@ -10,7 +10,7 @@
 }
 
 .dialog::backdrop {
-  background: rgb(22 46 41 / 48%);
+  background: var(--color-bg-scrim);
 }
 
 .dialog[open],
@@ -69,7 +69,7 @@
 .group select {
   min-height: 48px;
   padding-inline: var(--space-12);
-  background: var(--color-bg-surface);
+  background: var(--color-field-editable);
   color: var(--color-text-primary);
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-field);
@@ -144,7 +144,7 @@
 }
 
 .archiveDialog::backdrop {
-  background: rgb(0 0 0 / 57%);
+  background: var(--color-bg-scrim-strong);
 }
 
 .archiveDialog p:not([role="alert"]) {
@@ -155,10 +155,10 @@
 
 .archiveDialog .keep:enabled {
   background: var(--color-bg-soft);
-  color: var(--color-bg-hero);
+  color: var(--color-brand-action);
 }
 
 .confirmArchive:enabled {
   background: var(--color-state-error);
-  color: var(--color-brand-on-action);
+  color: var(--color-state-on-error);
 }

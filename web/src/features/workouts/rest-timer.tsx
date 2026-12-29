@@ -5,6 +5,7 @@ import { Button, Checkbox } from "../../shared/ui";
 import type { nextAction } from "./actions";
 import type { WorkoutExercise } from "./api";
 import { describeCardioGoal } from "./cardio";
+import { vibrate } from "./haptics";
 import {
   afterSetMark,
   extendRest,
@@ -44,12 +45,7 @@ export function useRestTimer(userId: string) {
   useEffect(() => {
     if (!timer?.finished || signalled.current === timer) return;
     signalled.current = timer;
-    if (document.visibilityState !== "visible") return;
-    try {
-      navigator.vibrate?.(180);
-    } catch {
-      // The browser may block vibration. The visual signal stays on screen.
-    }
+    vibrate(180);
   }, [timer]);
 
   function settings() {

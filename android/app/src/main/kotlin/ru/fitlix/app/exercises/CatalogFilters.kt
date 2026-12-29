@@ -92,7 +92,7 @@ internal fun GroupPicker(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(C.surface, S.field)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(C.editable, S.field)
             .border(1.dp, C.input, S.field).clickable(enabled = enabled) { open = true }
             .semantics { contentDescription = "Группа мышц" }.padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {

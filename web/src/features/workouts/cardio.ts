@@ -29,15 +29,16 @@ export function hasCardioData(cardio?: CardioDraft) {
   return !!cardio && (cardio.durationMinutes !== null || cardio.distanceMeters !== null);
 }
 
-export function describeCardioGoal({
-  durationMinutes,
-  distanceMeters,
-}: Pick<CardioDraft, CardioField>) {
-  const goals = [];
-  if (typeof durationMinutes === "number") goals.push(`${durationMinutes} мин`);
+export function cardioMetrics({ durationMinutes, distanceMeters }: Pick<CardioDraft, CardioField>) {
+  const metrics = [];
+  if (typeof durationMinutes === "number") metrics.push(`${durationMinutes} мин`);
   if (typeof distanceMeters === "number")
-    goals.push(`${displayValue("distanceMeters", distanceMeters)} км`);
-  return goals.join(" · ");
+    metrics.push(`${displayValue("distanceMeters", distanceMeters)} км`);
+  return metrics;
+}
+
+export function describeCardioGoal(goal: Pick<CardioDraft, CardioField>) {
+  return cardioMetrics(goal).join(" · ");
 }
 
 export function cardioParts(cardio: CardioDraft, showDistance: boolean, showMark: boolean) {

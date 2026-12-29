@@ -1,9 +1,39 @@
 import type { WorkoutExercise } from "./api";
+import { isExerciseCompleted } from "./blocks";
 import { countSets, setLabels } from "./sets";
 import styles from "./workout-progress.module.css";
 
 export function WorkoutProgress({ exercises }: { exercises: WorkoutExercise[] }) {
-  const { completed, total } = countSets(exercises);
+  const marks = exercises.map(isExerciseCompleted);
+  const total = marks.length;
+  const completed = marks.filter(Boolean).length;
+  const percent = total ? Math.round((completed * 100) / total) : 0;
+
+  return (
+    <>
+      <SetProgress {...countSets(exercises)} />
+      <div className={styles.exercises} data-empty={!total}>
+        <div className={styles.summary}>
+          Упражнения
+          <output aria-label="Выполненные упражнения">
+            {completed} из {total} · <span>{percent} %</span>
+          </output>
+        </div>
+        <div
+          className={styles.scale}
+          aria-hidden="true"
+          style={{ gap: `min(var(--space-4), ${25 / Math.max(1, total)}%)` }}
+        >
+          {exercises.map(({ id }, index) => (
+            <span key={id} data-completed={marks[index]} />
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SetProgress({ completed, total }: ReturnType<typeof countSets>) {
   if (!total) return null;
 
   const { label, unit } = setLabels(total);

@@ -13,15 +13,16 @@ import {
 } from "react";
 import { EmptyState, ErrorState, SkeletonCard } from "../../shared/ui";
 import { useSession } from "../auth/session-sync";
-import type { Exercise } from "../exercises/api";
+import { setExerciseNote, type Exercise } from "../exercises/api";
 import { startWorkout, type ActiveWorkout, type WorkoutExercise } from "./api";
 import { blockActions, newExerciseBlock } from "./blocks";
 import { emptyCardio } from "./cardio";
 import { clearDrafts, hasDrafts } from "./draft-storage";
 import { recoverStart, type ListUpdate } from "./editor";
+import { vibrate } from "./haptics";
 import { startFromRecord, type RecordStart, type StartConflict } from "./start-from-record";
 import { useRestTimer } from "./rest-timer";
-import { canComplete, setCompleted } from "./sets";
+import { canComplete, newSet, setCompleted } from "./sets";
 import { useWorkoutEditor } from "./use-workout-editor";
 
 // A start conflict confirms an active workout without disclosing its ID.
@@ -42,9 +43,12 @@ type Workout = {
   returnToWorkout: () => void;
   discardDrafts: () => void;
   selection: WorkoutExercise[];
-  addedBlockRef: RefObject<string | null>;
+  folded: ReadonlySet<string>;
+  toggleExercise: (id: string) => void;
+  addedBlockRef: RefObject<string[] | null>;
   setSelection: (update: ListUpdate) => void;
   update: (item: Exercise) => void;
+  saveNote: (id: string, note: string | null) => Promise<boolean>;
   removeFromSelection: (id: string) => void;
 };
 
@@ -66,11 +70,13 @@ export function WorkoutProvider({
   const router = useRouter();
   const pathname = usePathname();
   const [activity, setActivity] = useState<Activity>();
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const reportActivity = useCallback<Workout["reportActivity"]>((result) => {
     if (result === "unavailable") setActivity((previous) => previous ?? null);
     else setActivity(result && { id: result.id });
   }, []);
   const onRetire = useCallback((id: string) => {
+    setFolded(new Set());
     setActivity((current) => (current === "conflict" || current?.id === id ? null : current));
   }, []);
   const rest = useRestTimer(userId);
@@ -83,7 +89,7 @@ export function WorkoutProvider({
     target?: string | RecordStart;
   } | null>(null);
   const [selection, setSelection] = useState<WorkoutExercise[]>([]);
-  const addedBlockRef = useRef<string | null>(null);
+  const addedBlockRef = useRef<string[] | null>(null);
   const unconfirmed = useRef<WorkoutExercise[]>([]);
   const status = attempt?.status ?? "idle";
 
@@ -131,6 +137,15 @@ export function WorkoutProvider({
     return "started";
   };
 
+  function toggleExercise(id: string) {
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   function updateSelection(update: ListUpdate) {
     setSelection(update);
     unconfirmed.current = update(unconfirmed.current);
@@ -150,6 +165,25 @@ export function WorkoutProvider({
       );
     updateSelection(apply);
     editor.catalogChange(apply);
+  }
+
+  async function saveNote(id: string, note: string | null) {
+    const error = await setExerciseNote(id, note, csrfToken, sessionSignal);
+    if (sessionSignal.aborted) return false;
+    if (error === "unauthorized") endSession();
+    if (error === "forbidden") checkSession();
+    if (error) return false;
+    const apply: ListUpdate = (items) =>
+      items.map((block) => {
+        if (block.exercise.id !== id) return block;
+        const exercise = { ...block.exercise };
+        if (note === null) delete exercise.note;
+        else exercise.note = note;
+        return { ...block, exercise };
+      });
+    updateSelection(apply);
+    editor.catalogChange(apply);
+    return true;
   }
 
   function removeFromSelection(id: string) {
@@ -180,9 +214,12 @@ export function WorkoutProvider({
         },
         discardDrafts: () => clearDrafts(userId),
         selection,
+        folded,
+        toggleExercise,
         setSelection,
         addedBlockRef,
         update,
+        saveNote,
         removeFromSelection,
       }}
     >
@@ -271,6 +308,7 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     if (!active || !set || block?.exercise.type !== "strength" || (completed && !canComplete(set)))
       return;
     actions.editSets(blockId, (sets) => setCompleted(sets, setId, completed));
+    if (completed && !set.completed) vibrate(30);
     rest.mark(active.id, blockId, setId, set.completed, completed);
   }
 
@@ -279,8 +317,18 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
       newExerciseBlock(exercise, { repeat: !!active?.sourceWorkout }),
     );
     if (!blocks.length) return;
-    addedBlockRef.current = blocks[0].id;
+    addedBlockRef.current = blocks.map((block) => block.id);
     edit((current) => [...current, ...blocks]);
+  }
+
+  function replace(block: WorkoutExercise, exercise: Exercise) {
+    if (!active || block.exercise.id === exercise.id) return;
+    // History hints, plan goals and in-flight saves all refer to the old block ID.
+    const replacement = newExerciseBlock(exercise);
+    if (exercise.type === "strength") replacement.sets = [newSet()];
+    addedBlockRef.current = [replacement.id];
+    edit((current) => current.map((item) => (item.id === block.id ? replacement : item)));
+    if (rest.timer?.blockId === block.id) rest.setTimer(null);
   }
 
   function resolveSelection(append: boolean) {
@@ -298,6 +346,7 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     restored: editor.restored,
     locked: status === "starting",
     add,
+    replace,
     ...actions,
     rest,
     markSet,

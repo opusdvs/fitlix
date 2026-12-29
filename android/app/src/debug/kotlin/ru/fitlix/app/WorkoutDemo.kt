@@ -1,5 +1,6 @@
 package ru.fitlix.app
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -279,6 +280,7 @@ private fun AddButton(label: String, onClick: () -> Unit) {
 }
 
 @Preview(widthDp = 390, heightDp = 900)
+@Preview(widthDp = 390, heightDp = 900, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(widthDp = 320, heightDp = 568, fontScale = 1.3f)
 @Composable
 private fun WorkoutPreview() = FitlixTheme { WorkoutDemo() }
@@ -289,7 +291,7 @@ class WorkoutDemoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent { FitlixTheme { WorkoutDemo() } }
     }

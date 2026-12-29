@@ -100,6 +100,58 @@ it("shows a read-only calendar record with the full date, results and plain text
   expect(html).not.toMatch(/Сохранено|Первая запись|Итоги тренировки|<(input|form)\b/);
 });
 
+it.each([SummaryPage, CompletedWorkoutPage])(
+  "marks personal records under their sets on %s",
+  async (Page) => {
+    const html = await render(
+      Response.json({
+        ...summary,
+        isFirstWorkout: false,
+        exercises: [
+          {
+            ...summary.exercises[0],
+            sets: [
+              { number: 1, weightGrams: 82500, reps: 6 },
+              { number: 3, weightGrams: null, reps: 12 },
+            ],
+            comparison: {
+              date: "2024-02-25",
+              sets: [
+                {
+                  previous: { number: 1, weightGrams: 77500, reps: 6 },
+                  weightGramsDelta: 5000,
+                  repsDelta: 0,
+                },
+              ],
+            },
+          },
+        ],
+        personalRecords: {
+          "7": {
+            weightGrams: {
+              previousDate: "2024-02-20",
+              previousValue: 80000,
+              improvement: { position: 1, number: 1, value: 82500 },
+            },
+            reps: {
+              previousDate: "2024-02-25",
+              previousValue: 10,
+              improvement: { position: 1, number: 3, value: 12 },
+            },
+          },
+        },
+      }),
+      Page,
+    );
+    expect(html).toMatch(
+      />1<\/th>.*Рекорд по весу.*80 → 82,5 кг.*>3<\/th>.*Рекорд по повторениям.*10 → 12/,
+    );
+    expect(html).toContain("Личные рекорды");
+    expect(html).toContain("20 февраля");
+    if (Page === SummaryPage) expect(html).toContain("+5 кг");
+  },
+);
+
 it("uses the calendar name fallback and hides blank notes", async () => {
   const html = await render(
     Response.json({ ...summary, notes: " \n ", name: "" }),
@@ -154,6 +206,107 @@ it.each([
   expect(html).toContain("18:00–18:45");
   expect(html).toContain("45 мин");
   expect(html).toContain("21 минута");
+});
+
+it("labels partial volume when one completed set has no weight", async () => {
+  const html = await render(
+    Response.json({
+      ...summary,
+      volume: {
+        grams: "753000",
+        countedSets: 1,
+        completedSets: 2,
+        skippedSets: 1,
+        comparison: {
+          date: "2024-02-26",
+          grams: "900000",
+          countedSets: 1,
+          completedSets: 1,
+          deltaGrams: null,
+        },
+      },
+      exercises: [
+        { ...summary.exercises[0], volumeGramsBySet: { 1: "753000" } },
+        summary.exercises[1],
+      ],
+    }),
+  );
+  expect(html).toContain("753 кг");
+  expect(html).toContain("Неполный объём");
+  expect(html).toContain("Учтён 1 из 3 подходов");
+  expect(html).not.toContain("−147 кг");
+});
+
+it.each([
+  ["1000000", 2, 2, "160000", "+160 кг"],
+  ["1160250", 2, 2, "-250", "−0,25 кг"],
+  ["1160000", 2, 2, "0", "Без изменений"],
+  ["0", 2, 2, "1160000", "+1\u00a0160 кг"],
+  ["500000", 1, 2, null, "26 февраля вес указан не во всех подходах."],
+  [null, 0, 2, null, "26 февраля вы записали только повторы."],
+  [null, 0, 0, null, "26 февраля было только кардио."],
+] as const)(
+  "compares volume against %s grams from %i of %i sets",
+  async (previous, countedSets, completedSets, deltaGrams, expected) => {
+    const html = await render(
+      Response.json({
+        ...summary,
+        isFirstWorkout: false,
+        volume: {
+          grams: "1160000",
+          countedSets: 2,
+          completedSets: 2,
+          skippedSets: 1,
+          comparison: {
+            date: "2024-02-26",
+            grams: previous,
+            countedSets,
+            completedSets,
+            deltaGrams,
+          },
+        },
+        exercises: [
+          {
+            ...summary.exercises[0],
+            sets: [
+              { number: 1, weightGrams: 60000, reps: 10 },
+              { number: 2, weightGrams: 70000, reps: 8 },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(html).toContain("1\u00a0160 кг");
+    expect(html).toContain(expected);
+    if (deltaGrams === null) expect(html).not.toMatch(/[+−][\d\s,]+ кг/);
+  },
+);
+
+it("keeps repetitions and the previous total visible when current weights are missing", async () => {
+  const html = await render(
+    Response.json({
+      ...summary,
+      isFirstWorkout: false,
+      volume: {
+        grams: null,
+        countedSets: 0,
+        completedSets: 1,
+        skippedSets: 0,
+        comparison: {
+          date: "2024-02-26",
+          grams: "900000",
+          countedSets: 1,
+          completedSets: 1,
+          deltaGrams: null,
+        },
+      },
+      exercises: [{ ...summary.exercises[0], sets: [{ number: 1, weightGrams: null, reps: 12 }] }],
+    }),
+  );
+  expect(html).toContain("Нет данных о весе");
+  expect(html).toContain("26 февраля — 900 кг. Сравнить объём нельзя.");
+  expect(html).toContain("1 подход · 12 повторов");
+  expect(html).not.toContain("−900 кг");
 });
 
 it("reads the completed workout with the owner's cookie and renders only recorded metrics", async () => {
@@ -262,7 +415,7 @@ it("renders a short comparison and both destinations in the saved summary", asyn
   expect(html).not.toContain("Первая запись");
 });
 
-it("keeps comparisons out of the calendar record", async () => {
+it("keeps per-exercise comparisons out of the calendar record", async () => {
   const html = await render(Response.json(compared), CompletedWorkoutPage);
   expect(html).not.toMatch(/Разница|15 дек|Без изменений|Что изменилось/);
   expect(html).toContain("82,75");
@@ -380,6 +533,25 @@ it("keeps duplicate blocks and zero extra weight, omits missing distance and the
 
 it.each([
   [
+    "a volume difference based on a partial total",
+    Response.json({
+      ...summary,
+      volume: {
+        grams: "753000",
+        countedSets: 1,
+        completedSets: 2,
+        skippedSets: 1,
+        comparison: {
+          date: "2024-02-26",
+          grams: "900000",
+          countedSets: 1,
+          completedSets: 1,
+          deltaGrams: "-147000",
+        },
+      },
+    }),
+  ],
+  [
     "a comparison with an invalid date",
     Response.json({
       ...compared,
@@ -412,6 +584,21 @@ it.each([
     Response.json({
       ...compared,
       exercises: [{ ...compared.exercises[0], sets: [{ number: 5, weightGrams: 90000, reps: 6 }] }],
+    }),
+  ],
+  [
+    "a personal record attributed to a skipped set",
+    Response.json({
+      ...summary,
+      personalRecords: {
+        "7": {
+          reps: {
+            previousDate: "2024-02-25",
+            previousValue: 10,
+            improvement: { position: 1, number: 2, value: 12 },
+          },
+        },
+      },
     }),
   ],
   [

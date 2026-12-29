@@ -14,6 +14,19 @@ class RecorderTest {
     private val bench = Exercise("1", "Жим", "strength", false, "chest")
     private val run = Exercise("2", "Бег", "cardio", false)
 
+    @Test fun markReportsOnlyAcceptedChanges() = runTest {
+        val workout = first.copy(exercises = listOf(
+            Block("a", bench, listOf(Lift("set", 90000, 6), Lift("empty", null, null))),
+        ))
+        val recorder = Recorder(workout, this, { data, _ -> data.copy(version = data.version + 1) }, {})
+        assertFalse(recorder.mark("a", "empty", true, 1000))
+        assertFalse(recorder.mark("a", "removed", true, 1000))
+        assertTrue(recorder.mark("a", "set", true, 1000))
+        assertFalse(recorder.mark("a", "set", true, 1000))
+        assertTrue(recorder.mark("a", "set", false, 2000))
+        assertFalse(recorder.mark("a", "set", false, 2000))
+    }
+
     @Test fun onlyANewStrengthMarkStartsTheChosenRest() = runTest {
         val workout = first.copy(exercises = listOf(
             Block("a", bench, listOf(Lift("set", null, 10), Lift("empty", null, null))),

@@ -1,7 +1,9 @@
+import { Fragment } from "react";
 import { formatWorkoutDate, previousDate } from "../../../../features/workouts/details";
 import { displayValue, type Metric } from "../../../../features/workouts/metrics";
 import metrics from "../../../../features/workouts/result-metrics.module.css";
-import type { SummaryExercise } from "../../../../features/workouts/summary";
+import { RecordRows } from "../../../../features/workouts/personal-records";
+import type { ExerciseRecords, SummaryExercise } from "../../../../features/workouts/summary";
 import { repetitionUnit } from "../../../../features/workouts/summary-changes";
 import styles from "./results.module.css";
 
@@ -80,19 +82,27 @@ function CardioRows({ item }: { item: Extract<SummaryExercise, { cardio: unknown
   );
 }
 
-function StrengthRows({ item }: { item: Strength }) {
+function StrengthRows({ item, records }: { item: Strength; records?: ExerciseRecords }) {
   const changes = new Map(item.comparison?.sets.map((change) => [change.previous.number, change]));
   return (
     <tbody>
       {item.sets.map((set) => {
         const change = changes.get(set.number);
         return (
-          <tr key={set.number}>
-            <th scope="row">{set.number}</th>
-            <td>{change ? setLabel(change.previous, item.isBodyweight) : "—"}</td>
-            <td>{setLabel(set, item.isBodyweight)}</td>
-            <SetDifference change={change} current={set} />
-          </tr>
+          <Fragment key={set.number}>
+            <tr>
+              <th scope="row">{set.number}</th>
+              <td>{change ? setLabel(change.previous, item.isBodyweight) : "—"}</td>
+              <td>{setLabel(set, item.isBodyweight)}</td>
+              <SetDifference change={change} current={set} />
+            </tr>
+            <RecordRows
+              records={records}
+              position={item.position}
+              number={set.number}
+              columns={4}
+            />
+          </Fragment>
         );
       })}
     </tbody>
@@ -101,10 +111,12 @@ function StrengthRows({ item }: { item: Strength }) {
 
 export function ComparisonTable({
   item,
+  records,
   name,
   date,
 }: {
   item: SummaryExercise;
+  records?: ExerciseRecords;
   name: string;
   date: string;
 }) {
@@ -140,7 +152,7 @@ export function ComparisonTable({
             <th scope="col">Разница</th>
           </tr>
         </thead>
-        {cardio ? <CardioRows item={item} /> : <StrengthRows item={item} />}
+        {cardio ? <CardioRows item={item} /> : <StrengthRows item={item} records={records} />}
       </table>
       {!cardio && (
         <span className={styles.legend}>

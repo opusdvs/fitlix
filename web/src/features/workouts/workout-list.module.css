@@ -122,6 +122,15 @@
   position: relative;
 }
 
+.list li:has(.handle:focus) {
+  z-index: 1;
+}
+
+.list li:has(.handle:focus) .card {
+  outline: 2px solid var(--color-field-focus);
+  outline-offset: -2px;
+}
+
 .workout:has(> .hint),
 .workout[data-conflict="true"] {
   gap: var(--space-12);
@@ -163,6 +172,193 @@
 
 .row > * {
   min-width: 0;
+}
+
+.card[data-folded="true"] {
+  padding: 0;
+}
+
+.toggle,
+.technique {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  color: var(--color-brand-ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.toggle {
+  flex: 1;
+  gap: var(--space-8);
+  min-height: 44px;
+  text-align: left;
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+  color: var(--color-text-primary);
+}
+
+.toggle > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toggle[aria-expanded="false"] {
+  margin: -1px;
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-card);
+}
+
+.toggle::before,
+.toggle::after {
+  content: "";
+  flex: none;
+}
+
+.toggle::before {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-check);
+  background: var(--color-state-success) url("../../shared/ui/check.svg") center / 12px auto
+    no-repeat;
+}
+
+.toggle::after,
+.technique {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  justify-content: center;
+}
+
+.technique span {
+  display: none;
+}
+
+.toggle::after {
+  border-radius: var(--radius-control);
+  background: var(--color-bg-soft) url("../../shared/ui/chevron-right.svg") center / 8px auto
+    no-repeat;
+  transform: rotate(-90deg);
+}
+
+.toggle[aria-expanded="false"]::after {
+  transform: rotate(90deg);
+}
+
+.toggle:hover::after,
+.technique:hover {
+  background-color: var(--color-brand-tint);
+}
+
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2) var(--space-8);
+  color: var(--color-brand-ink);
+  text-wrap: balance;
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.result strong {
+  color: var(--color-text-primary);
+  font: var(--font-section);
+  letter-spacing: var(--tracking-section);
+}
+
+.metric {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.exercise {
+  flex: 1;
+}
+
+.row .replace {
+  flex: none;
+  padding-inline: var(--space-12);
+  min-height: 44px;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.card:has(.toggle, .replace) {
+  container-type: inline-size;
+}
+
+@container (width < 330px) {
+  .row:has(.replace) .technique span {
+    display: none;
+  }
+}
+
+@container (510px <= width < 600px) {
+  .toggle[aria-expanded="false"] {
+    padding-inline: var(--space-12);
+  }
+
+  .result strong {
+    font: var(--font-button);
+    letter-spacing: var(--tracking-button);
+  }
+}
+
+@container (width >= 600px) {
+  .toggle {
+    gap: var(--space-12);
+  }
+
+  .toggle[aria-expanded="false"] {
+    padding: var(--space-16) var(--space-24);
+  }
+
+  .result {
+    font: var(--font-label);
+    letter-spacing: var(--tracking-label);
+  }
+}
+
+@container (width < 510px) {
+  .row:has(.replace, .toggle[aria-expanded="true"]) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-block: var(--space-4);
+    row-gap: var(--space-4);
+  }
+
+  .row:has(.replace) .exercise,
+  .row .toggle[aria-expanded="true"] {
+    flex-basis: 100%;
+    order: -1;
+  }
+
+  .row .handle {
+    margin-right: auto;
+  }
+
+  .technique {
+    width: auto;
+    padding-inline: var(--space-8);
+    gap: var(--space-8);
+    font: var(--font-label);
+    letter-spacing: var(--tracking-label);
+  }
+
+  .technique span {
+    display: inline;
+  }
+
+  .result {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 .handle,
@@ -275,7 +471,7 @@
 }
 
 .dialog::backdrop {
-  background: rgb(22 46 41 / 48%);
+  background: var(--color-bg-scrim);
 }
 
 .dialog[open] {
@@ -285,5 +481,5 @@
 
 .dialog .confirm {
   background: var(--color-state-error);
-  color: var(--color-brand-on-action);
+  color: var(--color-state-on-error);
 }

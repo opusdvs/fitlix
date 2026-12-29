@@ -84,7 +84,7 @@
 }
 
 .dialog::backdrop {
-  background: rgb(22 46 41 / 48%);
+  background: var(--color-bg-scrim);
 }
 
 .dialog h2 {

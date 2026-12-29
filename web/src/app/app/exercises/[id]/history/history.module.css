@@ -70,7 +70,8 @@
   content: "";
   width: 20px;
   height: 20px;
-  background: url("../../../../../shared/ui/arrow-up-right.svg") center no-repeat;
+  background: currentColor;
+  mask: url("../../../../../shared/ui/arrow-up-right.svg") center no-repeat;
 }
 
 @media (width < 1024px) {

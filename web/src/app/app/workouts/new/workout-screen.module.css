@@ -20,7 +20,8 @@
   content: "";
   width: 17px;
   height: 13px;
-  background: url("../../../../shared/ui/check.svg") center no-repeat;
+  background: currentColor;
+  mask: url("../../../../shared/ui/check.svg") center no-repeat;
 }
 
 @media (width < 1024px) {

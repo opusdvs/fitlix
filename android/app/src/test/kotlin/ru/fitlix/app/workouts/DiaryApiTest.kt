@@ -33,12 +33,23 @@ class DiaryApiTest {
         }
     }
 
+    @Test fun recentExercisesKeepTheOrderAndDatesReturnedWithTheCatalog() = withDiary { server, api ->
+        server.enqueue(MockResponse().setBody("""{"exercises":[
+            {"id":"33","name":"Бег","type":"cardio","isPersonal":false},
+            {"id":"1","name":"Приседания","type":"strength","muscleGroup":"legs","isPersonal":false}
+        ],"recent":[{"exerciseId":"1","date":"2024-12-16"},{"exerciseId":"33","date":"2024-12-14"}]}"""))
+        val catalog = api.catalog()
+        assertEquals(listOf("1" to "2024-12-16", "33" to "2024-12-14"), catalog.recent.map { it.exerciseId to it.date })
+    }
+
     @Test fun favoritesBelongToTheSessionAndMissingFlagsDefaultToFalse() = withDiary { server, api ->
         server.enqueue(MockResponse().setBody("""{"exercises":[
             {"id":"3","name":"Бег","type":"cardio","isPersonal":false,"isFavorite":true},
             {"id":"4","name":"Гребля","type":"cardio","isPersonal":true}
         ]}"""))
-        assertEquals(listOf(true, false), api.catalog().map { it.isFavorite })
+        val catalog = api.catalog()
+        assertTrue(catalog.recent.isEmpty())
+        assertEquals(listOf(true, false), catalog.exercises.map { it.isFavorite })
         server.takeRequest()
         for (favorite in listOf(false, true)) {
             server.enqueue(MockResponse().setResponseCode(204))
@@ -49,6 +60,28 @@ class DiaryApiTest {
             assertEquals(token, sent.getHeader("X-CSRF-Token"))
             assertEquals("""{"isFavorite":$favorite}""", sent.body.readUtf8())
         }
+    }
+
+    @Test fun exerciseNotesUseTheCurrentSessionAndReappearInTheActiveWorkout() = withDiary { server, api ->
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.setExerciseNote("7", "Спинка на 4")
+        val saved = server.takeRequest()
+        assertEquals("PUT /api/v1/exercises/7/note HTTP/1.1", saved.requestLine)
+        assertEquals(token, saved.getHeader("X-CSRF-Token"))
+        assertEquals("""{"note":"Спинка на 4"}""", saved.body.readUtf8())
+
+        server.enqueue(MockResponse().setBody(active.dropLast(3) + """[{
+            "id":"a","exercise":{"id":"7","name":"Жим ногами","type":"strength",
+            "isPersonal":false,"muscleGroup":"legs","note":"Спинка на 4"},"sets":[]}]}"""))
+        assertEquals("Спинка на 4", api.active()!!.exercises.single().exercise.note)
+        server.takeRequest()
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        api.setExerciseNote("7", null)
+        val deleted = server.takeRequest()
+        assertEquals("DELETE /api/v1/exercises/7/note HTTP/1.1", deleted.requestLine)
+        assertEquals(token, deleted.getHeader("X-CSRF-Token"))
+        assertEquals(0L, deleted.bodySize)
     }
 
     @Test fun startFromPlanUsesCurrentSessionAndOpensExistingWorkout() = withDiary { server, api ->

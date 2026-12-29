@@ -10,8 +10,11 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	exercisehttp "github.com/opusdvs/fitlix/api/internal/exercises/adapters/http"
 	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
+	exerciseapp "github.com/opusdvs/fitlix/api/internal/exercises/application"
 	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
+	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
@@ -35,6 +38,22 @@ func TestHistoryPostgres(t *testing.T) {
 	owner, csrf := loginWorkoutUser(t, db, auth, "history")
 	other, _ := loginWorkoutUser(t, db, auth, "history-other")
 	defer db.Exec(ctx, "DELETE FROM identity.users WHERE id IN ($1,$2)", owner, other)
+	list := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: exercises}}
+	catalogHandler := (authhttp.Handler{Auth: auth}).RequireSession(list.List)
+	type recentItem struct{ ExerciseID, Date string }
+	recent := func(token string, want ...recentItem) {
+		t.Helper()
+		req := workoutRequest(token, "", "")
+		req.URL.Path = "/api/v1/exercises"
+		body := checkContract(t, router, catalogHandler, req, 200).Body.Bytes()
+		var got struct{ Recent []recentItem }
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Recent, want) {
+			t.Fatalf("recent exercises: got %v, want %v", got.Recent, want)
+		}
+	}
 	check := func(req *http.Request, status int) []byte {
 		t.Helper()
 		return checkContract(t, router, handler, req, status).Body.Bytes()
@@ -109,7 +128,10 @@ func TestHistoryPostgres(t *testing.T) {
 	personal := strings.Replace(cardioBlock, `"33"`, `"`+run+`"`, 1)
 	first := start(withSets(blockA, fullSet) + "," + withCardio(personal, `{"durationMinutes":17,"distanceMeters":null,"completed":true}`))
 	history("history", run)
+	recent("history")
 	finish(first)
+	recent("history", recentItem{run, "2024-02-29"})
+	recent("history-other")
 	history("history", "1")
 	intervals := entry{first, "2024-02-29", "", []result{{Position: 2, Cardio: &cardio{17, nil}}}}
 	for _, favorite := range []bool{true, false} {
@@ -126,6 +148,7 @@ func TestHistoryPostgres(t *testing.T) {
 	}
 	history("history", run, intervals)
 	history("history", strconv.FormatInt(create(), 10))
+	recent("history")
 	check(historyRequest("history-other", run, ""), 404)
 
 	second := start(strings.Join([]string{
@@ -136,6 +159,7 @@ func TestHistoryPostgres(t *testing.T) {
 	finish(second)
 	third := start(withSets(blockA, completedSet) + "," + withCardio(cardioBlock, `{"durationMinutes":15,"distanceMeters":null,"completed":false}`))
 	finish(third)
+	recent("history", recentItem{"1", "2024-02-29"}, recentItem{"33", "2024-02-29"})
 	for _, favorite := range []bool{true, false} {
 		if err := exercises.SetFavorite(ctx, owner, 33, favorite); err != nil {
 			t.Fatal(err)
@@ -154,4 +178,15 @@ func TestHistoryPostgres(t *testing.T) {
 	history("history", "1", repeated, entry{third, "2024-02-28", "Зал", []result{{Position: 1, Sets: []set{{1, new(0), 12}}}}})
 	check(deleteSummaryRequest("history", csrf, third, "4"), 204)
 	history("history", "1", repeated)
+	fourth := start(withCardio(cardioBlock, `{"durationMinutes":10,"distanceMeters":null,"completed":true}`))
+	finish(fourth)
+	recent("history", recentItem{"33", "2024-02-29"}, recentItem{"1", "2024-02-29"})
+	check(deleteSummaryRequest("history", csrf, fourth, "3"), 204)
+	recent("history", recentItem{"1", "2024-02-29"}, recentItem{"33", "2024-02-29"})
+	for range 2 {
+		finish(start(withSets(blockA, completedSet)))
+	}
+	recent("history", recentItem{"1", "2024-02-29"}, recentItem{"33", "2024-02-29"})
+	finish(start(withSets(blockA, completedSet)))
+	recent("history", recentItem{"1", "2024-02-29"})
 }

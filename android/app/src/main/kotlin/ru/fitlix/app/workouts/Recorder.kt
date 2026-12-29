@@ -17,6 +17,7 @@ internal data class Recording(
     val forbidden: Boolean = false,
     val localError: Boolean = false,
     val restored: Boolean = false,
+    val folded: Set<String> = emptySet(),
 ) {
     val detailsChanged get() = draft.name != confirmed.name || draft.notes != confirmed.notes || draft.date != confirmed.date
     val resultsChanged get() = !draft.validResults || draft.blocks.size != confirmed.exercises.size ||
@@ -69,13 +70,40 @@ internal class Recorder(
         if (state.value.failure == null && !state.value.conflict) schedule(if (immediate) 0 else 700)
     }
 
-    fun mark(blockId: String, lineId: String, completed: Boolean, now: Long) {
-        if (!scope.isActive) return
-        val block = state.value.draft.blocks.find { it.id == blockId } ?: return
-        val line = block.lines.find { it.id == lineId } ?: return
-        if (line.done == completed || (completed && !line.ready(block.cardio))) return
+    // A workout PUT also returns exercise metadata. Serialize the writes so an
+    // older response cannot overwrite a note the account has already accepted.
+    suspend fun saveExerciseNote(id: String, note: String?, send: suspend (String, String?) -> Unit) {
+        mutex.withLock {
+            send(id, note)
+            fun Workout.withNote() = copy(exercises = exercises.map {
+                if (it.exercise.id == id) it.copy(exercise = it.exercise.copy(note = note)) else it
+            })
+            mutable.update { current ->
+                val blocks = current.draft.blocks.map {
+                    if (it.exercise.id == id) it.copy(exercise = it.exercise.copy(note = note)) else it
+                }
+                current.copy(confirmed = current.confirmed.withNote(), sent = current.sent?.withNote(),
+                    draft = current.draft.copy(blocks = blocks))
+            }
+            if (pending) persist()
+        }
+    }
+
+    fun toggleExercise(blockId: String) {
+        mutable.update { current ->
+            val folded = current.folded
+            current.copy(folded = if (blockId in folded) folded - blockId else folded + blockId)
+        }
+    }
+
+    fun mark(blockId: String, lineId: String, completed: Boolean, now: Long): Boolean {
+        if (!scope.isActive) return false
+        val block = state.value.draft.blocks.find { it.id == blockId } ?: return false
+        val line = block.lines.find { it.id == lineId } ?: return false
+        if (line.done == completed || (completed && !line.ready(block.cardio))) return false
         edit(true) { change(blockId) { it.replace(line.copy(done = completed)) } }
         if (!block.cardio) rest.marked(state.value.confirmed.id, blockId, lineId, completed, now)
+        return true
     }
 
     fun retry() {

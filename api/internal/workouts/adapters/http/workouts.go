@@ -59,6 +59,7 @@ type exercise struct {
 	MuscleGroup  string `json:"muscleGroup,omitempty"`
 	IsPersonal   bool   `json:"isPersonal"`
 	IsBodyweight bool   `json:"isBodyweight,omitempty"`
+	Note         string `json:"note,omitempty"`
 }
 
 type workoutSet struct {
@@ -135,6 +136,7 @@ func response(workout domain.ActiveWorkout) activeWorkout {
 	blocks := make([]workoutExercise, len(workout.Exercises))
 	for i, block := range workout.Exercises {
 		value := exercisePayload(block.Exercise)
+		value.Note = block.Exercise.Note
 		sets := make([]workoutSet, len(block.Sets))
 		for j, set := range block.Sets {
 			sets[j] = workoutSet{ID: set.ID, WeightGrams: set.WeightGrams, Reps: set.Reps, Completed: set.IsCompleted()}

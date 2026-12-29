@@ -11,7 +11,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import ru.fitlix.app.serverClock
 
-internal class ApiClient(private val origin: String) {
+internal class ApiClient(private val origin: String, private val authorization: String? = null) {
     private val client = OkHttpClient.Builder()
         .callTimeout(15, TimeUnit.SECONDS)
         .followRedirects(false)
@@ -37,6 +37,7 @@ internal class ApiClient(private val origin: String) {
         read: (Response) -> T,
     ): T {
         val request = Request.Builder().url("$origin/api/v1/$path").apply {
+            if (authorization != null) header("Authorization", authorization)
             if (method != "GET") header("Origin", origin)
             if (cookie != null) header("Cookie", "$cookieName=${cookie.value}")
             if (auth != null && method != "GET") header("X-CSRF-Token", auth.csrfToken)

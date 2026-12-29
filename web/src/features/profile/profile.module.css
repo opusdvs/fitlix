@@ -66,7 +66,7 @@
 }
 
 .dialog::backdrop {
-  background: rgb(22 46 41 / 48%);
+  background: var(--color-bg-scrim);
 }
 
 .dialog[open] {
@@ -96,7 +96,7 @@
 }
 
 .dialog[data-draft="true"]::backdrop {
-  background: rgb(0 0 0 / 57%);
+  background: var(--color-bg-scrim-strong);
 }
 
 .dialog[data-draft="true"] .actions {
@@ -113,7 +113,7 @@
 }
 
 .dialog[data-draft="true"] button[data-variant="secondary"]:enabled {
-  color: var(--color-bg-hero);
+  color: var(--color-brand-action);
 }
 
 @media (min-width: 1024px) {
@@ -137,7 +137,7 @@
 
 .confirmDeletion:enabled {
   background: var(--color-state-error);
-  color: var(--color-brand-on-action);
+  color: var(--color-state-on-error);
 }
 
 .deletion .dialog {

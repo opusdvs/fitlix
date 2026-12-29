@@ -18,6 +18,7 @@ android {
         targetSdk = 37
         versionCode = 3
         versionName = "0.1.0"
+        manifestPlaceholders["launcherActivity"] = ".MainActivity"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -29,6 +30,13 @@ android {
         }
         release {
             buildConfigField("String", "ORIGIN", "\"https://fitlix.ru\"")
+        }
+        create("stage") {
+            applicationIdSuffix = ".stage"
+            versionNameSuffix = "-stage"
+            manifestPlaceholders["launcherActivity"] = ".StageActivity"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("String", "ORIGIN", "\"https://staging.fitlix.ru\"")
         }
     }
 

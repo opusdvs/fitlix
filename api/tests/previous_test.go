@@ -2,6 +2,7 @@ package tests
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"reflect"
@@ -183,4 +184,124 @@ func TestPreviousPostgres(t *testing.T) {
 		{"position":2,"sets":[{"number":2,"weightGrams":65250,"reps":10}]},
 		{"position":3,"cardio":{"durationMinutes":15,"distanceMeters":3000}}]}`), 200)
 	checkComparisons(t, check(summaryRequest(token, next), 200), `[null,null]`)
+
+	t.Run("personal records use all earlier completed sets, independently of comparisons", func(t *testing.T) {
+		squat := strings.Replace(blockA, `"exerciseId":"1"`, `"exerciseId":"3"`, 1)
+		second := strings.Replace(blockB, `"exerciseId":"1"`, `"exerciseId":"3"`, 1)
+		set := func(n, grams, reps int) string {
+			return fmt.Sprintf(`{"id":"20000000-0000-4000-8000-%012d","weightGrams":%d,"reps":%d,"completed":true}`, n, grams, reps)
+		}
+		wantRecords := func(response, expected string) {
+			t.Helper()
+			var summary struct{ PersonalRecords any }
+			var want any
+			if err := json.Unmarshal([]byte(response), &summary); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(expected), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(summary.PersonalRecords, want) {
+				t.Fatalf("personal records: got %v, want %s", summary.PersonalRecords, expected)
+			}
+		}
+		first := finish(token, csrf, "2025-01-11", withSets(squat, set(1, 80000, 6)))
+		wantRecords(check(summaryRequest(token, first), 200), "null")
+		finish("previous-other", foreign, "2025-01-12", withSets(squat, set(1, 90000, 20)))
+		finish(token, csrf, "2025-01-15", withSets(squat, set(1, 77500, 10)))
+		skipped := strings.Replace(set(2, 99000, 22), "true", "false", 1)
+		current := finish(token, csrf, "2025-01-18", withSets(squat, skipped, set(3, 82500, 6))+","+
+			withSets(second, set(4, 82500, 4), set(5, 60000, 12))+","+run)
+		const records = `{"3":{
+			"weightGrams":{"previousValue":80000,"previousDate":"2025-01-11","improvement":{"position":1,"number":2,"value":82500}},
+			"reps":{"previousValue":10,"previousDate":"2025-01-15","improvement":{"position":2,"number":2,"value":12}}}}`
+		wantRecords(check(summaryRequest(token, current), 200), records)
+		// A later session on the same day repeats both bests in one set.
+		tie := finish(token, csrf, "2025-01-18", withSets(squat, set(1, 82500, 12)))
+		wantRecords(check(summaryRequest(token, tie), 200), `{"3":{
+			"weightGrams":{"previousValue":82500,"previousDate":"2025-01-18"},
+			"reps":{"previousValue":12,"previousDate":"2025-01-18"}}}`)
+		wantRecords(check(summaryRequest(token, current), 200), records)
+
+		// Re-reading history must see corrections and deletions, even after a later workout.
+		const edit = `{"version":3,"utcOffsetMinutes":0,"name":"","date":"2025-01-11","notes":"",
+			"exercises":[{"position":1,"sets":[{"number":1,"weightGrams":85000,"reps":6}]}]}`
+		check(editSummaryRequest(token, csrf, first, edit), 200)
+		wantRecords(check(summaryRequest(token, current), 200), `{"3":{
+			"weightGrams":{"previousValue":85000,"previousDate":"2025-01-11"},
+			"reps":{"previousValue":10,"previousDate":"2025-01-15","improvement":{"position":2,"number":2,"value":12}}}}`)
+		check(deleteSummaryRequest(token, csrf, first, "4"), 204)
+		check(deleteSummaryRequest(token, csrf, current, "3"), 204)
+		const both = `{"3":{
+			"weightGrams":{"previousValue":77500,"previousDate":"2025-01-15","improvement":{"position":1,"number":1,"value":82500}},
+			"reps":{"previousValue":10,"previousDate":"2025-01-15","improvement":{"position":1,"number":1,"value":12}}}}`
+		wantRecords(check(summaryRequest(token, tie), 200), both)
+		// Clearing the weight keeps only the reps improvement, including in the PUT response.
+		const clearWeight = `{"version":3,"utcOffsetMinutes":0,"name":"","date":"2025-01-18","notes":"",
+			"exercises":[{"position":1,"sets":[{"number":1,"weightGrams":null,"reps":12}]}]}`
+		wantRecords(check(editSummaryRequest(token, csrf, tie, clearWeight), 200), `{"3":{
+			"weightGrams":{"previousValue":77500,"previousDate":"2025-01-15"},
+			"reps":{"previousValue":10,"previousDate":"2025-01-15","improvement":{"position":1,"number":1,"value":12}}}}`)
+		// Moving the workout before its baseline removes both records.
+		move := strings.NewReplacer(`"version":3`, `"version":4`, "2025-01-18", "2025-01-11").Replace(clearWeight)
+		wantRecords(check(editSummaryRequest(token, csrf, tie, move), 200), "null")
+		// With no prior weight, only the highest reps set can break a record.
+		next := finish(token, csrf, "2025-01-12", withSets(squat, set(1, 60000, 13), set(2, 50000, 15)))
+		wantRecords(check(summaryRequest(token, next), 200), `{"3":{
+			"reps":{"previousValue":12,"previousDate":"2025-01-11","improvement":{"position":1,"number":2,"value":15}}}}`)
+
+		// Removing a marked set before completion must leave only the weight record.
+		id := workoutID(check(workoutRequest(token, csrf, `{"utcOffsetMinutes":0,"date":"2025-01-20"}`), 201))
+		weight := set(1, 82500, 6)
+		check(exerciseListRequest(token, csrf, id, `{"version":1,"exercises":[`+withSets(squat, weight, set(2, 40000, 16))+`]}`), 200)
+		check(exerciseListRequest(token, csrf, id, `{"version":2,"exercises":[`+withSets(squat, weight)+`]}`), 200)
+		check(completionRequest(token, csrf, id, `{"version":3}`), 200)
+		wantRecords(check(summaryRequest(token, id), 200), `{"3":{
+			"weightGrams":{"previousValue":77500,"previousDate":"2025-01-15","improvement":{"position":1,"number":1,"value":82500}},
+			"reps":{"previousValue":15,"previousDate":"2025-01-12"}}}`)
+	})
+
+	t.Run("compare whole workout volumes", func(t *testing.T) {
+		bench := strings.Replace(blockB, `"exerciseId":"1"`, `"exerciseId":"18"`, 1)
+		first := strings.Replace(completedSet, "null", "60000", 1)
+		second := strings.Replace(weighted, "62750", "70000", 1)
+		finish(token, csrf, "2024-12-15", withSets(blockA, strings.Replace(completedSet, "null", "100000", 1)))
+		finish("previous-other", foreign, "2024-12-16", withSets(blockA, weighted))
+		current := finish(token, csrf, "2024-12-18", withSets(bench, first, second)+","+run)
+		wantComparison := func(response, expected string) {
+			t.Helper()
+			var summary struct{ Volume struct{ Comparison any } }
+			var want any
+			if err := json.Unmarshal([]byte(response), &summary); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(expected), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(summary.Volume.Comparison, want) {
+				t.Fatalf("volume comparison: got %v, want %s", summary.Volume.Comparison, expected)
+			}
+		}
+		wantComparison(check(summaryRequest(token, current), 200),
+			`{"date":"2024-12-15","grams":"1000000","countedSets":1,"completedSets":1,"deltaGrams":"160000"}`)
+		// Inserting an earlier session changes the baseline, even without usable weights.
+		missing := finish(token, csrf, "2024-12-17", withSets(bench, completedSet))
+		wantComparison(check(summaryRequest(token, current), 200),
+			`{"date":"2024-12-17","grams":null,"countedSets":0,"completedSets":1,"deltaGrams":null}`)
+		partial := finish(token, csrf, "2024-12-17", withSets(bench, completedSet, second))
+		wantComparison(check(summaryRequest(token, current), 200),
+			`{"date":"2024-12-17","grams":"560000","countedSets":1,"completedSets":2,"deltaGrams":null}`)
+		check(deleteSummaryRequest(token, csrf, partial, "3"), 204)
+		const move = `{"version":3,"utcOffsetMinutes":0,"name":"","date":"2024-12-19","notes":"",
+			"exercises":[{"position":1,"sets":[{"number":1,"weightGrams":100000,"reps":10}]}]}`
+		wantComparison(check(editSummaryRequest(token, csrf, missing, move), 200),
+			`{"date":"2024-12-18","grams":"1160000","countedSets":2,"completedSets":2,"deltaGrams":"-160000"}`)
+		equal := finish(token, csrf, "2024-12-19", withSets(bench, strings.Replace(completedSet, "null", "100000", 1)))
+		wantComparison(check(summaryRequest(token, equal), 200),
+			`{"date":"2024-12-19","grams":"1000000","countedSets":1,"completedSets":1,"deltaGrams":"0"}`)
+		finish(token, csrf, "2024-12-20", run)
+		afterRun := finish(token, csrf, "2024-12-21", withSets(bench, first))
+		wantComparison(check(summaryRequest(token, afterRun), 200),
+			`{"date":"2024-12-20","grams":null,"countedSets":0,"completedSets":0,"deltaGrams":null}`)
+	})
 }

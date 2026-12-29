@@ -28,6 +28,12 @@
   background: url("./app/logo.svg") center no-repeat;
 }
 
+@media (prefers-color-scheme: dark) {
+  .brand::before {
+    background-image: url("./app/logo-inverse.svg");
+  }
+}
+
 .entry {
   display: grid;
   place-items: center;

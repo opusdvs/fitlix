@@ -88,12 +88,12 @@
   height: var(--space-56);
   border: 1px solid var(--color-border-input);
   border-radius: var(--radius-field);
-  background: var(--color-bg-surface);
+  background: var(--color-field-editable);
   color: var(--color-text-primary);
 }
 
 .digits input:focus ~ [data-active="true"] {
-  outline: 2px solid var(--color-state-success);
+  outline: 2px solid var(--color-field-focus);
   outline-offset: 1px;
 }
 

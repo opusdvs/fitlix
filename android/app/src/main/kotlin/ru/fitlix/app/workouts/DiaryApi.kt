@@ -1,14 +1,12 @@
 package ru.fitlix.app.workouts
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import ru.fitlix.app.calendar.*
 import ru.fitlix.app.exercises.Exercise
+import ru.fitlix.app.exercises.ExerciseCatalog
 import ru.fitlix.app.home.Overview
 import ru.fitlix.app.identity.SessionRepository
 import java.time.LocalDate
-
-@Serializable private class Catalog(val exercises: List<Exercise>)
 
 internal interface DiaryService : CalendarService, ProgressService {
     suspend fun overview(date: LocalDate): Overview
@@ -16,9 +14,10 @@ internal interface DiaryService : CalendarService, ProgressService {
     suspend fun start(planId: String?, version: Int?, offset: Int): Workout
     suspend fun startDate(date: LocalDate, offset: Int): Workout
     suspend fun repeat(id: String, version: Int, offset: Int): Workout
-    suspend fun catalog(): List<Exercise>
+    suspend fun catalog(): ExerciseCatalog
     suspend fun saveExercise(id: String?, name: String, group: String?): Exercise
     suspend fun setFavorite(id: String, isFavorite: Boolean)
+    suspend fun setExerciseNote(id: String, note: String?)
     suspend fun archive(id: String)
     suspend fun update(workout: Workout, details: Boolean): Workout
     suspend fun complete(workout: Workout)
@@ -68,7 +67,7 @@ internal class DiaryApi(private val session: SessionRepository, private val owne
         }, alternate = 201,
     )
 
-    override suspend fun catalog() = fetch<Catalog>("exercises").exercises
+    override suspend fun catalog() = fetch<ExerciseCatalog>("exercises")
 
     override suspend fun saveExercise(id: String?, name: String, group: String?): Exercise = fetch(
         if (id == null) "exercises" else "exercises/$id", if (id == null) "POST" else "PUT",
@@ -82,6 +81,12 @@ internal class DiaryApi(private val session: SessionRepository, private val owne
     override suspend fun setFavorite(id: String, isFavorite: Boolean) = session.request(owner) { client, auth ->
         val body = buildJsonObject { put("isFavorite", isFavorite) }
         client.call("PUT", "exercises/$id/favorite", body.toString(), auth) {}
+    }
+
+    override suspend fun setExerciseNote(id: String, note: String?) = session.request(owner) { client, auth ->
+        val path = "exercises/$id/note"
+        if (note == null) client.call("DELETE", path, auth = auth) {}
+        else client.call("PUT", path, buildJsonObject { put("note", note) }.toString(), auth) {}
     }
 
     override suspend fun archive(id: String) = session.request(owner) { client, auth ->

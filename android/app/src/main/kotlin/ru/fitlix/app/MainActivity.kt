@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ru.fitlix.app.identity.AccountViewModel
@@ -18,37 +19,46 @@ import ru.fitlix.app.workouts.DiaryApi
 import ru.fitlix.app.workouts.KeystoreDraftStore
 import ru.fitlix.app.workouts.deviceRestTimer
 
-class MainActivity : ComponentActivity() {
-    private val model by viewModels<AccountViewModel> {
-        viewModelFactory {
-            initializer {
-                val session = SessionRepository(IdentityApi(BuildConfig.ORIGIN), KeystoreSessionStore(applicationContext))
-                val context = applicationContext
-                AccountViewModel(session, service = { DiaryApi(session, it) },
-                    drafts = { KeystoreDraftStore(context, it) }, restTimer = { deviceRestTimer(context, it) })
-            }
-        }
-    }
+open class MainActivity : ComponentActivity() {
+    private var model: AccountViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val light = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(
-            statusBarStyle = light,
-            navigationBarStyle = light,
+            statusBarStyle = bars,
+            navigationBarStyle = bars,
         )
+        connect()
+    }
+
+    internal open fun connect() = showDiary(IdentityApi(BuildConfig.ORIGIN))
+
+    internal fun showDiary(api: IdentityApi) {
+        val account by viewModels<AccountViewModel> {
+            viewModelFactory {
+                initializer {
+                    val context = applicationContext
+                    val session = SessionRepository(api, KeystoreSessionStore(context))
+                    AccountViewModel(session, service = { DiaryApi(session, it) },
+                        drafts = { KeystoreDraftStore(context, it) }, restTimer = { deviceRestTimer(context, it) })
+                }
+            }
+        }
+        model = account
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) account.start()
         setContent {
-            FitlixTheme { FitlixApp(model) }
+            FitlixTheme { FitlixApp(account) }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        model.start()
+        model?.start()
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) model.stop()
+        if (!isChangingConfigurations) model?.stop()
         super.onStop()
     }
 }

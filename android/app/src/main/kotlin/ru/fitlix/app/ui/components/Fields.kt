@@ -98,15 +98,14 @@ private fun Field(
     val outlined = focused || numberStatus == NumberFieldStatus.Current
     val background = when {
         !enabled -> Colors.soft
-        error != null -> Colors.surface
+        error != null -> Colors.editable
         editing -> Colors.tint
         done -> Colors.successBackground
-        else -> Colors.surface
+        else -> Colors.editable
     }
     val border = when {
         error != null -> Colors.error
-        editing -> Colors.ink
-        outlined -> Colors.action
+        outlined -> Colors.focus
         done -> Color.Transparent
         else -> Colors.input
     }

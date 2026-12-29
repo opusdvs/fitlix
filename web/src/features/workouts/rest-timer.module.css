@@ -117,7 +117,7 @@ button.clock[data-variant] {
   overflow: hidden;
   border-radius: 2px;
   height: 4px;
-  background: rgb(255 255 255 / 20%);
+  background: var(--color-bg-track);
 }
 
 .track div {
@@ -202,7 +202,7 @@ button.clock[data-variant] {
   flex: 0 0 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--color-brand-action);
+  background: var(--color-brand-on-highlight);
   mask:
     linear-gradient(black 0 0),
     url("../../shared/ui/check.svg") center no-repeat;

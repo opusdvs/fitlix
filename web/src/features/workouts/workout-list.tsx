@@ -1,11 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, ButtonLink, EmptyState } from "../../shared/ui";
 import { ExerciseRow } from "../exercises/exercise-list";
+import { exerciseMotion } from "../exercises/motion";
+import { PlayIcon, TechniqueButton } from "../exercises/technique-button";
 import { PlanTechnique } from "./plan-technique";
-import type { ActiveWorkout, EditableBlock } from "./api";
-import type { blockActions } from "./blocks";
+import type { ActiveWorkout, EditableBlock, WorkoutExercise } from "./api";
+import { completedMetrics, hasResults, type blockActions } from "./blocks";
 import { useWorkout, type useWorkoutList } from "./workout";
 import { WorkoutSets } from "./workout-sets";
 import type { ResultTarget } from "./actions";
@@ -13,8 +15,10 @@ import { describeCardio, hasCardioData } from "./cardio";
 import type { WorkoutComparison } from "./compare-workouts";
 import { ComparisonCards, ConflictNotice } from "./workout-conflict";
 import { WorkoutCardio } from "./workout-cardio";
+import { ExerciseNote } from "./exercise-note";
 import { describeSets, filled, type SetDraft } from "./sets";
 import { useReorder } from "./use-reorder";
+import { showAddedExercises, useExerciseMotion } from "./use-exercise-motion";
 import styles from "./workout-list.module.css";
 
 export function WorkoutList({
@@ -35,7 +39,7 @@ export function WorkoutList({
   onResultFocus: (target: ResultTarget) => void;
 }) {
   const { items, pendingSelection, resolveSelection } = list;
-  const { addedBlockRef, editor } = useWorkout();
+  const { addedBlockRef, editor, folded, toggleExercise } = useWorkout();
   // The initial server render is confirmed too. A local addition needs its first save
   // before the absence of a previous result is meaningful.
   const confirmed = editor.confirmed ?? list.active;
@@ -103,11 +107,24 @@ export function WorkoutList({
           {!!items.length && (
             <Blocks
               workout={list}
-              title={({ exercise, cardio }) => (
-                <ExerciseRow item={exercise} mode="workout" cardioCompleted={cardio?.completed} />
-              )}
+              title={({ exercise, cardio }, toggle) =>
+                toggle ? (
+                  <CompletedExercise exercise={exercise} {...toggle} />
+                ) : (
+                  <div className={styles.exercise}>
+                    <ExerciseRow
+                      item={exercise}
+                      mode="workout"
+                      cardioCompleted={cardio?.completed}
+                    />
+                  </div>
+                )
+              }
               recording={{
-                active: !!list.active,
+                workoutId: list.active?.id,
+                catalogHref,
+                folded,
+                toggleExercise,
                 markSet: list.markSet,
                 planGoals: list.active?.planGoals,
                 previousResults: list.active?.previousResults,
@@ -126,13 +143,14 @@ export function WorkoutList({
   );
 }
 
-type Recording = {
-  active: boolean;
+type Recording = Pick<ReturnType<typeof useWorkout>, "folded" | "toggleExercise"> & {
+  workoutId?: string;
+  catalogHref: string;
   markSet: ReturnType<typeof useWorkoutList>["markSet"];
   planGoals?: ActiveWorkout["planGoals"];
   previousResults?: ActiveWorkout["previousResults"];
   confirmedRepeatIds?: Set<string>;
-  addedBlockRef: RefObject<string | null>;
+  addedBlockRef: RefObject<string[] | null>;
   differences?: WorkoutComparison["blocks"];
   onResultFocus: (target: ResultTarget) => void;
   onBlur: () => void;
@@ -144,10 +162,62 @@ type Plan = {
   summary: (block: EditableBlock) => ReactNode;
 };
 
+type ExerciseToggle = {
+  label: string;
+  result: string[];
+  collapsed: boolean;
+  onToggle: () => void;
+};
+
 type BlockProps<T extends EditableBlock> = {
-  title: (block: T) => ReactNode;
+  title: (block: T, toggle?: ExerciseToggle) => ReactNode;
   workout: ReturnType<typeof blockActions> & { items: T[]; locked: boolean };
 } & ({ recording: Recording; plan?: never } | { plan: Plan; recording?: never });
+
+function CompletedExercise({
+  exercise,
+  label,
+  result,
+  collapsed,
+  onToggle,
+}: ExerciseToggle & { exercise: WorkoutExercise["exercise"] }) {
+  const motion = exerciseMotion(exercise);
+  const resultId = useId();
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-label={`${collapsed ? "Раскрыть" : "Свернуть"} упражнение ${label}`}
+        aria-describedby={collapsed ? resultId : undefined}
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+      >
+        {collapsed ? (
+          <span className={styles.result}>
+            <strong>{exercise.name}</strong>
+            <span id={resultId}>
+              {result.map((metric, index) => (
+                <span key={metric}>
+                  {index > 0 && " · "}
+                  <span className={styles.metric}>{metric}</span>
+                </span>
+              ))}
+            </span>
+          </span>
+        ) : (
+          <ExerciseRow item={exercise} mode="workout" cardioCompleted labelOnly />
+        )}
+      </button>
+      {!collapsed && motion && (
+        <TechniqueButton name={exercise.name} motion={motion} className={styles.technique}>
+          <PlayIcon />
+          <span>Техника</span>
+        </TechniqueButton>
+      )}
+    </>
+  );
+}
 
 export function Blocks<T extends EditableBlock>({
   workout,
@@ -165,12 +235,15 @@ export function Blocks<T extends EditableBlock>({
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [message, setMessage] = useState("");
   const { list, preview, handle } = useReorder(reorder);
+  const capture = useExerciseMotion(list);
 
   // Wait for route navigation and the action bar's layout before scrolling.
   useLayoutEffect(() => {
     if (!addedBlockRef) return;
-    const id = addedBlockRef.current;
-    if (!id) return;
+    const added = addedBlockRef.current;
+    if (!added || !list.current) return;
+    const [id] = added;
+    showAddedExercises(list.current, added);
     const frame = requestAnimationFrame(() => {
       if (repeat) {
         const block = items.find((item) => item.id === id);
@@ -181,10 +254,6 @@ export function Blocks<T extends EditableBlock>({
     });
     return () => cancelAnimationFrame(frame);
   }, [addedBlockRef, items, list, onResultFocus, repeat]);
-
-  function hasResults(block: EditableBlock) {
-    return block.sets.some(filled) || hasCardioData(block.cardio);
-  }
 
   function requestRemoval(block: EditableBlock, set?: SetDraft, position?: number) {
     const name = `«${block.exercise.name}»`;
@@ -198,6 +267,7 @@ export function Blocks<T extends EditableBlock>({
             ?.focus();
         });
       } else {
+        capture("remove", block.id);
         remove(block.id);
         setMessage(`Убрано упражнение ${name}`);
       }
@@ -219,9 +289,9 @@ export function Blocks<T extends EditableBlock>({
   function reorder(id: string, to: number) {
     const block = items.find((item) => item.id === id);
     if (!block || locked || to < 0 || to >= items.length) return;
+    capture("move", id);
     move(id, to);
     setMessage(`${block.exercise.name}. Позиция ${to + 1} из ${items.length}`);
-    focusHandle(to);
   }
 
   function focusHandle(to: number) {
@@ -257,7 +327,10 @@ export function Blocks<T extends EditableBlock>({
                 : "after"
               : undefined;
           const label = `«${exercise.name}», позиция ${index + 1}`;
-          const collapsed = plan?.focusedCardioId && id !== plan.focusedCardioId;
+          const result = recording?.workoutId && !differences ? completedMetrics(block) : null;
+          const foldedResult = result !== null && !!recording?.folded.has(id);
+          const collapsedPlan = plan?.focusedCardioId && id !== plan.focusedCardioId;
+          const collapsed = collapsedPlan || foldedResult;
           return (
             <li key={id} data-drop={drop} data-block={id}>
               <div
@@ -265,9 +338,9 @@ export function Blocks<T extends EditableBlock>({
                 data-moving={dragging}
                 style={dragging ? { transform: `translateY(${preview.shift}px)` } : undefined}
               >
-                <div className={styles.card}>
+                <div className={styles.card} data-folded={foldedResult}>
                   <div className={styles.row}>
-                    {items.length > 1 && (
+                    {!foldedResult && items.length > 1 && (
                       <button
                         type="button"
                         className={styles.handle}
@@ -302,7 +375,7 @@ export function Blocks<T extends EditableBlock>({
                       </button>
                     )}
                     {plan && <PlanTechnique block={block} />}
-                    {collapsed ? (
+                    {collapsedPlan ? (
                       <button
                         type="button"
                         className={styles.summary}
@@ -318,30 +391,56 @@ export function Blocks<T extends EditableBlock>({
                         <span>{plan.summary(block)}</span>
                       </button>
                     ) : (
-                      title(block)
+                      title(
+                        block,
+                        result === null
+                          ? undefined
+                          : {
+                              label,
+                              result,
+                              collapsed: foldedResult,
+                              onToggle: () => {
+                                setExpanded(null);
+                                recording?.toggleExercise(id);
+                              },
+                            },
+                      )
                     )}
-                    <Button
-                      variant="secondary"
-                      className={styles.remove}
-                      disabled={locked}
-                      aria-label={`Убрать из ${source} «${exercise.name}»`}
-                      aria-description={`Позиция ${index + 1} из ${items.length}`}
-                      aria-haspopup={hasResults(block) ? "dialog" : undefined}
-                      onClick={() => requestRemoval(block)}
-                    >
-                      <svg
-                        width="22"
-                        height="22"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        aria-hidden="true"
+                    {recording?.workoutId && !differences && !foldedResult && !locked && (
+                      <ButtonLink
+                        className={styles.replace}
+                        variant="secondary"
+                        aria-label={`Заменить упражнение ${label}`}
+                        prefetch={false}
+                        href={`${recording.catalogHref}&workout=${recording.workoutId}&replace=${encodeURIComponent(id)}`}
                       >
-                        <path d="M6 6l12 12M6 18L18 6" />
-                      </svg>
-                    </Button>
+                        Заменить
+                      </ButtonLink>
+                    )}
+                    {!foldedResult && (
+                      <Button
+                        variant="secondary"
+                        className={styles.remove}
+                        disabled={locked}
+                        aria-label={`Убрать из ${source} «${exercise.name}»`}
+                        aria-description={`Позиция ${index + 1} из ${items.length}`}
+                        aria-haspopup={hasResults(block) ? "dialog" : undefined}
+                        onClick={() => requestRemoval(block)}
+                      >
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M6 18L18 6" />
+                        </svg>
+                      </Button>
+                    )}
                   </div>
                   {open && items.length > 1 && (
                     <div className={styles.controls}>
@@ -361,6 +460,9 @@ export function Blocks<T extends EditableBlock>({
                       </Button>
                     </div>
                   )}
+                  {recording?.workoutId && !differences && !collapsed && (
+                    <ExerciseNote key={exercise.id} exercise={exercise} locked={locked} />
+                  )}
                   {!collapsed && cardio && (
                     <WorkoutCardio
                       name={exercise.name}
@@ -369,7 +471,7 @@ export function Blocks<T extends EditableBlock>({
                       goal={goal && "cardio" in goal ? goal.cardio : undefined}
                       previous={previous && "cardio" in previous ? previous : undefined}
                       noHistoryId={noHistoryId}
-                      showCompletion={!!recording?.active && (cardio.completed || !!differences)}
+                      showCompletion={!!recording?.workoutId && (cardio.completed || !!differences)}
                       locked={locked}
                       onFocus={() => onResultFocus?.({ blockId: id, setId: null })}
                       onBlur={recording?.onBlur}
@@ -385,7 +487,7 @@ export function Blocks<T extends EditableBlock>({
                       noHistoryId={noHistoryId}
                       extraWeightHintId={extraWeightHintId}
                       mark={
-                        recording?.active
+                        recording?.workoutId
                           ? (setId, done) => recording.markSet(id, setId, done)
                           : undefined
                       }

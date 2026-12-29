@@ -723,6 +723,16 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Exercise'
+                  recent:
+                    type: array
+                    description: >
+                      Доступные упражнения из трёх последних завершённых тренировок владельца.
+                      Учитывается хотя бы один выполненный подход или отмеченное кардио.
+                      Каждое упражнение встречается один раз, с датой последнего выполнения.
+                      Сначала идут более поздние даты, затем больший идентификатор тренировки,
+                      внутри тренировки сохраняется порядок упражнений. Пустой список можно опустить.
+                    items:
+                      $ref: '#/components/schemas/RecentExercise'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '503':
@@ -867,6 +877,63 @@ paths:
       responses:
         '204':
           description: Отметка сохранена
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/exercises/{id}/note:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ExerciseId'
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/CSRFToken'
+    put:
+      operationId: setExerciseNote
+      summary: Сохранить или заменить личную заметку к упражнению
+      description: Заметка принадлежит текущему аккаунту. Сохранение не меняет версию, результаты или заметки тренировки.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [note]
+              properties:
+                note:
+                  $ref: '#/components/schemas/ExerciseNote'
+      responses:
+        '204':
+          description: Заметка сохранена
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ExerciseNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: deleteExerciseNote
+      summary: Удалить личную заметку к упражнению
+      security:
+        - session: []
+      responses:
+        '204':
+          description: Заметка удалена или уже отсутствовала
         '400':
           $ref: '#/components/responses/InvalidRequest'
         '401':
@@ -1882,6 +1949,13 @@ components:
       additionalProperties: false
       required: [id, status, date, name, notes, version, isFirstWorkout, exercises]
       properties:
+        personalRecords:
+          type: object
+          description: Максимумы по идентификатору силового упражнения. Учитываются выполненные подходы во всех более ранних завершённых тренировках владельца по дате и идентификатору, включая исправления и исключая удалённые записи. Все вхождения упражнения объединяются. Без прежних результатов поле отсутствует.
+          additionalProperties:
+            $ref: '#/components/schemas/ExerciseRecords'
+        volume:
+          $ref: '#/components/schemas/WorkoutVolume'
         startedAt:
           $ref: '#/components/schemas/WorkoutStartedAt'
         durationSeconds:
@@ -1911,6 +1985,94 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/WorkoutSummaryExercise'
+    WorkoutVolume:
+      type: object
+      additionalProperties: false
+      required: [grams, countedSets, completedSets, skippedSets]
+      description: Объём текущей тренировки. Кардио не входит в объём и число подходов.
+      properties:
+        grams:
+          type: string
+          nullable: true
+          pattern: '^(0|[1-9][0-9]*)$'
+          description: Сумма произведений веса в граммах на число повторений. Для собственного веса учитывается только отягощение, пустое поле означает 0 г. Если ни один подход нельзя учесть, возвращается null. Строка сохраняет точность больших сумм.
+        countedSets:
+          type: integer
+          minimum: 0
+          description: Сколько выполненных подходов вошло в сумму. Обычные силовые подходы без веса пропускаются.
+        completedSets:
+          type: integer
+          minimum: 0
+          description: Все выполненные силовые подходы, включая подходы без веса.
+        skippedSets:
+          type: integer
+          minimum: 0
+          description: Силовые подходы без отметки выполнения.
+        comparison:
+          type: object
+          additionalProperties: false
+          required: [date, grams, countedSets, completedSets, deltaGrams]
+          description: Предыдущая завершённая тренировка владельца по дате и идентификатору, независимо от состава упражнений. Если её нет, поле отсутствует.
+          properties:
+            date:
+              $ref: '#/components/schemas/WorkoutDate'
+            grams:
+              type: string
+              nullable: true
+              pattern: '^(0|[1-9][0-9]*)$'
+              description: Объём предыдущей тренировки по тем же правилам. Если ни один подход нельзя учесть, возвращается null.
+            countedSets:
+              type: integer
+              minimum: 0
+              description: Число учтённых подходов в предыдущей тренировке.
+            completedSets:
+              type: integer
+              minimum: 0
+              description: Число выполненных силовых подходов в предыдущей тренировке.
+            deltaGrams:
+              type: string
+              nullable: true
+              pattern: '^(0|-?[1-9][0-9]*)$'
+              description: Текущий объём минус предыдущий в граммах. Если хотя бы в одной тренировке нет выполненных силовых подходов или объём неполный, возвращается null.
+    ExerciseRecords:
+      type: object
+      additionalProperties: false
+      required: [reps]
+      properties:
+        weightGrams:
+          description: Максимальный указанный вес в граммах, для собственного веса — отягощение. Отсутствует, если раньше вес не указывали.
+          allOf:
+            - $ref: '#/components/schemas/PersonalRecord'
+        reps:
+          $ref: '#/components/schemas/PersonalRecord'
+    PersonalRecord:
+      type: object
+      additionalProperties: false
+      required: [previousValue, previousDate]
+      properties:
+        previousValue:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Максимум за один подход до этого занятия.
+        previousDate:
+          $ref: '#/components/schemas/WorkoutDate'
+        improvement:
+          type: object
+          additionalProperties: false
+          required: [position, number, value]
+          description: Первый выполненный подход с наибольшим результатом текущей тренировки. Присутствует только при строгом превышении прежнего максимума. Позиция упражнения и номер подхода сохранены до фильтрации пропусков.
+          properties:
+            position:
+              type: integer
+              minimum: 1
+            number:
+              type: integer
+              minimum: 1
+            value:
+              type: integer
+              format: int32
+              minimum: 1
     WorkoutSummaryExercise:
       type: object
       description: Для силового упражнения передаются выполненные подходы, для кардио — объект cardio. Номера упражнений и подходов сохранены до фильтрации.
@@ -1928,6 +2090,12 @@ components:
               $ref: '#/components/schemas/ExerciseName'
             isBodyweight:
               type: boolean
+            volumeGramsBySet:
+              type: object
+              description: Вклад каждого учтённого подхода в граммах по его исходному номеру. Подходы без данных для расчёта отсутствуют.
+              additionalProperties:
+                type: string
+                pattern: '^(0|[1-9][0-9]*)$'
             sets:
               type: array
               minItems: 1
@@ -2258,6 +2426,20 @@ components:
                 description: Все выполненные блоки выбранного упражнения в порядке записи. Тип результата сохраняется при смене типа упражнения в каталоге.
                 items:
                   $ref: '#/components/schemas/WorkoutBlockResult'
+    RecentExercise:
+      type: object
+      additionalProperties: false
+      required: [exerciseId, date]
+      properties:
+        exerciseId:
+          $ref: '#/components/schemas/ExerciseId'
+        date:
+          $ref: '#/components/schemas/WorkoutDate'
+    ExerciseNote:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      description: Личная заметка к упражнению с переносами строк. Текст из одних пробельных символов недопустим. В каталоге и активной тренировке поле отсутствует, если заметки нет.
     ExerciseFavorite:
       type: boolean
       description: В каталоге текущего аккаунта упражнение отмечено звёздочкой. В ответах каталога отсутствие поля означает false.
@@ -2273,6 +2455,8 @@ components:
               type: boolean
             isFavorite:
               $ref: '#/components/schemas/ExerciseFavorite'
+            note:
+              $ref: '#/components/schemas/ExerciseNote'
             isBodyweight:
               type: boolean
               description: Общее силовое упражнение с собственным весом. Если поле отсутствует, метка не показывается.
@@ -2293,6 +2477,8 @@ components:
               type: boolean
             isFavorite:
               $ref: '#/components/schemas/ExerciseFavorite'
+            note:
+              $ref: '#/components/schemas/ExerciseNote'
             name:
               $ref: '#/components/schemas/ExerciseName'
             type:
