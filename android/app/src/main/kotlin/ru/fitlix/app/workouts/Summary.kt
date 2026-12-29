@@ -8,7 +8,17 @@ internal data class Summary(
     val id: String, val name: String, val date: String, val notes: String,
     val exercises: List<ResultBlock>, val isFirstWorkout: Boolean, val version: Int = 1,
     val startedAt: String? = null, val durationSeconds: Long? = null,
+    val personalRecords: Map<String, ExerciseRecords> = emptyMap(),
 )
+
+@Serializable
+internal data class ExerciseRecords(val reps: PersonalRecord, val weightGrams: PersonalRecord? = null)
+
+@Serializable
+internal data class PersonalRecord(val previousValue: Int, val previousDate: String, val improvement: RecordSet? = null)
+
+@Serializable
+internal data class RecordSet(val position: Int, val number: Int, val value: Int)
 
 @Serializable
 internal data class ResultBlock(

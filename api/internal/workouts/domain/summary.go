@@ -17,10 +17,11 @@ type WorkoutTiming struct {
 
 type Summary struct {
 	Details
-	Timing         *WorkoutTiming
-	ID             int64
-	IsFirstWorkout bool
-	Exercises      []ExerciseResult
+	PersonalRecords map[int64]*ExerciseRecords
+	Timing          *WorkoutTiming
+	ID              int64
+	IsFirstWorkout  bool
+	Exercises       []ExerciseResult
 }
 
 type ExerciseResult struct {

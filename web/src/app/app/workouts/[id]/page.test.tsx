@@ -100,6 +100,58 @@ it("shows a read-only calendar record with the full date, results and plain text
   expect(html).not.toMatch(/Сохранено|Первая запись|Итоги тренировки|<(input|form)\b/);
 });
 
+it.each([SummaryPage, CompletedWorkoutPage])(
+  "marks personal records under their sets on %s",
+  async (Page) => {
+    const html = await render(
+      Response.json({
+        ...summary,
+        isFirstWorkout: false,
+        exercises: [
+          {
+            ...summary.exercises[0],
+            sets: [
+              { number: 1, weightGrams: 82500, reps: 6 },
+              { number: 3, weightGrams: null, reps: 12 },
+            ],
+            comparison: {
+              date: "2024-02-25",
+              sets: [
+                {
+                  previous: { number: 1, weightGrams: 77500, reps: 6 },
+                  weightGramsDelta: 5000,
+                  repsDelta: 0,
+                },
+              ],
+            },
+          },
+        ],
+        personalRecords: {
+          "7": {
+            weightGrams: {
+              previousDate: "2024-02-20",
+              previousValue: 80000,
+              improvement: { position: 1, number: 1, value: 82500 },
+            },
+            reps: {
+              previousDate: "2024-02-25",
+              previousValue: 10,
+              improvement: { position: 1, number: 3, value: 12 },
+            },
+          },
+        },
+      }),
+      Page,
+    );
+    expect(html).toMatch(
+      />1<\/th>.*Рекорд по весу.*80 → 82,5 кг.*>3<\/th>.*Рекорд по повторениям.*10 → 12/,
+    );
+    expect(html).toContain("Личные рекорды");
+    expect(html).toContain("20 февраля");
+    if (Page === SummaryPage) expect(html).toContain("+5 кг");
+  },
+);
+
 it("uses the calendar name fallback and hides blank notes", async () => {
   const html = await render(
     Response.json({ ...summary, notes: " \n ", name: "" }),
@@ -412,6 +464,21 @@ it.each([
     Response.json({
       ...compared,
       exercises: [{ ...compared.exercises[0], sets: [{ number: 5, weightGrams: 90000, reps: 6 }] }],
+    }),
+  ],
+  [
+    "a personal record attributed to a skipped set",
+    Response.json({
+      ...summary,
+      personalRecords: {
+        "7": {
+          reps: {
+            previousDate: "2024-02-25",
+            previousValue: 10,
+            improvement: { position: 1, number: 2, value: 12 },
+          },
+        },
+      },
     }),
   ],
   [

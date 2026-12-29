@@ -1193,7 +1193,15 @@ for (const width of [320, 390, 1440]) {
       await expect(card.getByRole("cell")).toHaveText([weight, "12"]);
       await card.getByRole("link", { name: /^Открыть тренировку/ }).click();
       await expect(page).toHaveURL(url);
-      await expect(main.getByRole("table", { name }).getByRole("cell")).toHaveText([weight, "12"]);
+      const results = main.getByRole("table", { name });
+      await expect(results.getByRole("cell")).toHaveText(
+        url === newer ? [weight, "12", /Рекорд по весу\s*62,75 → 65 кг/] : [weight, "12"],
+      );
+      if (url === newer) {
+        await main.getByText("Личные рекорды").click();
+        await expect(main.getByText("+2,25 кг", { exact: true })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
       await main.getByRole("link", { name, exact: true }).click();
       await expect(page).toHaveURL(history);
     }
@@ -1822,6 +1830,14 @@ for (const width of [390, 1280]) {
     await expect(bench.getByRole("cell", { name: "62,75 × 12" })).toBeVisible();
     await expect(bench.getByRole("cell", { name: "— × 14" })).toBeVisible();
     await expect(bench.getByRole("cell", { name: "+2 повтора" })).toBeVisible();
+    await expect(bench.getByText("Рекорд по повторениям")).toBeVisible();
+    await expect(bench.getByText("12 → 14")).toBeVisible();
+    await expect(bench.getByText("Рекорд по весу")).toHaveCount(0);
+    const records = main.locator("details").filter({ hasText: "Личные рекорды" });
+    await records.locator("summary").click();
+    await expect(records.getByText("Подход № 1")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await records.locator("summary").click();
     await expect(run.getByRole("cell", { name: "20 мин" })).toHaveCount(2);
     await expect(run.getByRole("cell", { name: "Без изменений" })).toBeVisible();
     await expect(run.getByRole("cell", { name: "+0,2 км" })).toBeVisible();
@@ -1870,6 +1886,7 @@ for (const width of [390, 1280]) {
       ).toBeVisible();
       await main.getByRole("link", { name: "Сравнить результаты" }).click();
       await expect(bench.getByRole("cell", { name: "+2 повтора" })).toBeVisible();
+      await expect(bench.getByText("Рекорд по повторениям")).toHaveCount(0);
     }
     await deleteCompletedWorkouts(page, [summaryPath]);
   });
@@ -1917,7 +1934,8 @@ test("opens each completed workout and returns to its day across months and relo
   await day.click();
   await main.getByRole("link", { name: /Вечер/ }).click();
   await expect(page).toHaveURL(second);
-  await expect(main.locator("time")).toHaveText("15 декабря 2022");
+  await expect(main.locator("time:visible")).toHaveText("15 декабря 2022");
+  await expect(main.getByText("Без изменений", { exact: true })).toBeVisible();
   await expect(main.getByRole("cell")).toHaveText(["62,75", "12"]);
   const run = main.getByRole("region", { name: "Бег" });
   await expect(run).toContainText("20 минут");
@@ -2061,6 +2079,7 @@ test("requires a fresh deletion confirmation after a completed workout changes i
 test("edits completed results together, discards local changes and moves the entry across years", async ({
   page,
 }) => {
+  await completedWorkout(page, "2021-12-14", "Прошлая тренировка", "");
   const record = await completedWorkout(
     page,
     "2021-12-15",
@@ -2138,8 +2157,12 @@ test("edits completed results together, discards local changes and moves the ent
   await button("Повторить").click();
   await expect(page).toHaveURL(record);
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("После правки");
-  await expect(main.locator("time")).toHaveText("2 января 2022");
-  await expect(main.getByRole("cell")).toHaveText(["65,25", "11"]);
+  await expect(main.locator("time:visible")).toHaveText("2 января 2022");
+  await expect(main.getByRole("cell")).toHaveText([
+    "65,25",
+    "11",
+    /Рекорд по весу\s*62,75 → 65,25 кг/,
+  ]);
   await edit.click();
   await expect(name).toHaveValue("После правки");
   await date.fill("2021-12-15");

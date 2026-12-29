@@ -4,6 +4,7 @@ import { validDate, validStartedAt } from "./validation";
 
 export const summaryPath = "/api/v1/workouts/{id}/summary" satisfies keyof paths;
 export type WorkoutSummary = components["schemas"]["WorkoutSummary"];
+export type ExerciseRecords = components["schemas"]["ExerciseRecords"];
 export type SummaryExercise = components["schemas"]["WorkoutSummaryExercise"];
 export type WorkoutBlockResult = components["schemas"]["WorkoutBlockResult"];
 
@@ -126,6 +127,37 @@ function validTiming(value: object) {
   );
 }
 
+function validRecords(value: unknown, date: string, exercises: SummaryExercise[]) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const strength = exercises.filter((block) => "sets" in block);
+  const positions = new Map(strength.map((block) => [block.position, block]));
+  const ids = new Set(strength.map((block) => block.exerciseId));
+  return Object.entries(value as Record<string, ExerciseRecords>).every(([id, records]) => {
+    if (!ids.has(id) || !records?.reps) return false;
+    return (["weightGrams", "reps"] as const).every((metric) => {
+      const record = records[metric];
+      if (record === undefined) return metric === "weightGrams";
+      if (
+        !record ||
+        typeof record.previousDate !== "string" ||
+        !validDate(record.previousDate) ||
+        record.previousDate > date ||
+        record.previousValue === null ||
+        !validMetric(metric, record.previousValue)
+      )
+        return false;
+      const best = record.improvement;
+      if (best === undefined) return true;
+      if (!best || !positive(best.value) || best.value <= record.previousValue) return false;
+      const block = positions.get(best.position);
+      return (
+        block?.exerciseId === id &&
+        block.sets.some((set) => set.number === best.number && set[metric] === best.value)
+      );
+    });
+  });
+}
+
 export function isSummary(value: unknown, id: string): value is WorkoutSummary {
   return (
     !!value &&
@@ -153,7 +185,9 @@ export function isSummary(value: unknown, id: string): value is WorkoutSummary {
     value.exercises.every(
       (item, i, items) =>
         isResult(item) && validComparison(item) && (!i || item.position > items[i - 1].position),
-    )
+    ) &&
+    (!("personalRecords" in value) ||
+      validRecords(value.personalRecords, value.date, value.exercises))
   );
 }
 

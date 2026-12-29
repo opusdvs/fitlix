@@ -53,6 +53,25 @@ class ProgressApiTest {
         assertEquals(5, record.exercises.last().comparison!!.cardio!!.durationMinutesDelta)
     }
 
+    @Test fun personalRecordsKeepTheOriginalBlockAndSetAndStayOutOfEdits() = runBlocking {
+        val result = summary.replace(""""exercises":""", """
+            "personalRecords":{"1":{
+                "weightGrams":{"previousValue":80000,"previousDate":"2026-12-11"},
+                "reps":{"previousValue":10,"previousDate":"2026-12-15",
+                    "improvement":{"position":2,"number":3,"value":12}}}},
+            "exercises":""")
+        server.enqueue(MockResponse().setBody(result))
+        val current = api.summary("7")
+        val records = current.personalRecords.getValue("1")
+        assertNull(records.weightGrams?.improvement)
+        assertEquals(RecordSet(2, 3, 12), records.reps.improvement)
+        assertEquals("2026-12-15", records.reps.previousDate)
+        server.takeRequest()
+        server.enqueue(MockResponse().setBody(summary))
+        assertTrue(api.editSummary(current, 0).personalRecords.isEmpty())
+        assertFalse(server.takeRequest().body.readUtf8().contains("personalRecords"))
+    }
+
     @Test fun editSendsOnlyVersionDetailsAndCompletedResultsWithOriginalNumbers() = runBlocking {
         server.enqueue(MockResponse().setBody(summary))
         val record = api.summary("7")

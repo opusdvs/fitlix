@@ -827,6 +827,10 @@ export interface components {
          */
         WorkoutStartedAt: string;
         WorkoutSummary: {
+            /** @description Максимумы по идентификатору силового упражнения. Учитываются выполненные подходы во всех более ранних завершённых тренировках владельца по дате и идентификатору, включая исправления и исключая удалённые записи. Все вхождения упражнения объединяются. Без прежних результатов поле отсутствует. */
+            personalRecords?: {
+                [key: string]: components["schemas"]["ExerciseRecords"];
+            };
             startedAt?: components["schemas"]["WorkoutStartedAt"];
             /**
              * Format: int64
@@ -843,6 +847,26 @@ export interface components {
             /** @description Первая завершённая запись в аккаунте независимо от даты занятия. */
             isFirstWorkout: boolean;
             exercises: components["schemas"]["WorkoutSummaryExercise"][];
+        };
+        ExerciseRecords: {
+            /** @description Максимальный указанный вес в граммах, для собственного веса — отягощение. Отсутствует, если раньше вес не указывали. */
+            weightGrams?: components["schemas"]["PersonalRecord"];
+            reps: components["schemas"]["PersonalRecord"];
+        };
+        PersonalRecord: {
+            /**
+             * Format: int32
+             * @description Максимум за один подход до этого занятия.
+             */
+            previousValue: number;
+            previousDate: components["schemas"]["WorkoutDate"];
+            /** @description Первый выполненный подход с наибольшим результатом текущей тренировки. Присутствует только при строгом превышении прежнего максимума. Позиция упражнения и номер подхода сохранены до фильтрации пропусков. */
+            improvement?: {
+                position: number;
+                number: number;
+                /** Format: int32 */
+                value: number;
+            };
         };
         /** @description Для силового упражнения передаются выполненные подходы, для кардио — объект cardio. Номера упражнений и подходов сохранены до фильтрации. */
         WorkoutSummaryExercise: {

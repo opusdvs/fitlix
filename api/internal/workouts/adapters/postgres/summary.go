@@ -18,7 +18,10 @@ func (s Store) DeleteSummary(ctx context.Context, ownerID, id int64, version int
 
 func (s Store) Summary(ctx context.Context, ownerID, id int64) (result domain.Summary, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		return s.readSummary(ctx, tx, ownerID, id, false, &result)
+		if err := s.readSummary(ctx, tx, ownerID, id, false, &result); err != nil {
+			return err
+		}
+		return loadPersonalRecords(ctx, tx, ownerID, &result)
 	})
 	return
 }
@@ -158,6 +161,9 @@ func (s Store) UpdateSummary(ctx context.Context, ownerID, id int64, details dom
 			return err
 		}
 		if saved.Version != details.Version {
+			if err := loadPersonalRecords(ctx, tx, ownerID, &saved); err != nil {
+				return err
+			}
 			return domain.ErrConflict
 		}
 		if err := saved.ValidateResults(results); err != nil {
@@ -182,7 +188,7 @@ func (s Store) UpdateSummary(ctx context.Context, ownerID, id int64, details dom
 			saved.Exercises[i].Sets = result.Sets
 			saved.Exercises[i].Cardio = result.Cardio
 		}
-		return nil
+		return loadPersonalRecords(ctx, tx, ownerID, &saved)
 	})
 	return
 }

@@ -38,7 +38,7 @@ internal fun resultKind(cardio: Boolean, bodyweight: Boolean) = when {
 }
 
 @Composable
-internal fun ResultMetrics(result: BlockResult, bodyweight: Boolean) {
+internal fun ResultMetrics(result: BlockResult, bodyweight: Boolean, records: ExerciseRecords? = null) {
     val cardio = result.cardio
     if (cardio != null) {
         cardio.durationMinutes?.let { Metric("Длительность", count(it, "минута", "минуты", "минут")) }
@@ -49,6 +49,7 @@ internal fun ResultMetrics(result: BlockResult, bodyweight: Boolean) {
         result.sets.forEach { set ->
             SetRow(set.number.toString(), formatAmount(set.weightGrams).ifEmpty { "—" }, set.reps.toString(),
                 description = "Подход ${set.number}, ${set.display(bodyweight, units = true)}")
+            RecordMarks(records, result.position, set.number)
         }
     }
 }

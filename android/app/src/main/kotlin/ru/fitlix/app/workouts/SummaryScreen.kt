@@ -49,10 +49,12 @@ internal fun SummaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
         summary.exercises.forEach { block ->
             DiaryCard(gap = 8.dp) {
                 ResultTitle(block.name, resultKind(block.cardio != null, block.isBodyweight))
-                if (block.comparison != null) ComparisonTable(block, summary.date)
-                else ResultMetrics(block.result(), block.isBodyweight)
+                val records = summary.personalRecords[block.exerciseId]
+                if (block.comparison != null) ComparisonTable(block, summary.date, records)
+                else ResultMetrics(block.result(), block.isBodyweight, records)
             }
         }
+        RecordDetails(summary)
         if (summary.notes.isNotBlank()) Text(summary.notes, style = T.label, color = C.secondary)
         if (changes != null) {
             DiaryCard(gap = 16.dp) {
@@ -70,7 +72,7 @@ internal fun SummaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
 }
 
 @Composable
-private fun ComparisonTable(block: ResultBlock, date: String) {
+private fun ComparisonTable(block: ResultBlock, date: String, records: ExerciseRecords?) {
     val previous = block.comparison?.date ?: return
     val cardio = block.cardio != null
     fun heading(day: String, role: String): String {
@@ -81,7 +83,10 @@ private fun ComparisonTable(block: ResultBlock, date: String) {
     ChangeRow(ComparisonRow(if (cardio) "" else "№", heading(previous, "Ранее"), heading(date, "Сейчас"), "Разница"),
         cardio, heading = true)
     if (!cardio) HorizontalDivider(color = C.subtle)
-    block.comparisonRows().forEach { ChangeRow(it, cardio) }
+    block.comparisonRows().forEachIndexed { index, row ->
+        ChangeRow(row, cardio)
+        if (!cardio) RecordMarks(records, block.position, block.sets[index].number)
+    }
     if (!cardio) Text((if (block.isBodyweight) "Доп. вес" else "Вес") + " в кг × повторения",
         style = T.small, color = C.secondary)
 }

@@ -1892,6 +1892,11 @@ components:
       additionalProperties: false
       required: [id, status, date, name, notes, version, isFirstWorkout, exercises]
       properties:
+        personalRecords:
+          type: object
+          description: Максимумы по идентификатору силового упражнения. Учитываются выполненные подходы во всех более ранних завершённых тренировках владельца по дате и идентификатору, включая исправления и исключая удалённые записи. Все вхождения упражнения объединяются. Без прежних результатов поле отсутствует.
+          additionalProperties:
+            $ref: '#/components/schemas/ExerciseRecords'
         startedAt:
           $ref: '#/components/schemas/WorkoutStartedAt'
         durationSeconds:
@@ -1921,6 +1926,45 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/WorkoutSummaryExercise'
+    ExerciseRecords:
+      type: object
+      additionalProperties: false
+      required: [reps]
+      properties:
+        weightGrams:
+          description: Максимальный указанный вес в граммах, для собственного веса — отягощение. Отсутствует, если раньше вес не указывали.
+          allOf:
+            - $ref: '#/components/schemas/PersonalRecord'
+        reps:
+          $ref: '#/components/schemas/PersonalRecord'
+    PersonalRecord:
+      type: object
+      additionalProperties: false
+      required: [previousValue, previousDate]
+      properties:
+        previousValue:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Максимум за один подход до этого занятия.
+        previousDate:
+          $ref: '#/components/schemas/WorkoutDate'
+        improvement:
+          type: object
+          additionalProperties: false
+          required: [position, number, value]
+          description: Первый выполненный подход с наибольшим результатом текущей тренировки. Присутствует только при строгом превышении прежнего максимума. Позиция упражнения и номер подхода сохранены до фильтрации пропусков.
+          properties:
+            position:
+              type: integer
+              minimum: 1
+            number:
+              type: integer
+              minimum: 1
+            value:
+              type: integer
+              format: int32
+              minimum: 1
     WorkoutSummaryExercise:
       type: object
       description: Для силового упражнения передаются выполненные подходы, для кардио — объект cardio. Номера упражнений и подходов сохранены до фильтрации.

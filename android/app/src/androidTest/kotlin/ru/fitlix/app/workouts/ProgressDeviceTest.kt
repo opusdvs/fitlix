@@ -65,6 +65,29 @@ class ProgressDeviceTest {
         compose.onNodeWithText("Верх").assertExists()
     }
 
+    @Test fun personalRecordsRemainSeparateFromTheLastSession() {
+        service.current = service.current.copy(
+            exercises = listOf(ResultBlock("Жим", 2, exerciseId = "1",
+                sets = listOf(ResultSet(1, 82500, 6), ResultSet(3, null, 12)),
+                comparison = ResultComparison("2024-12-15", listOf(SetChange(ResultSet(1, 77500, 6), 5000, 0))))),
+            personalRecords = mapOf("1" to ExerciseRecords(
+                weightGrams = PersonalRecord(80000, "2024-12-11", RecordSet(2, 1, 82500)),
+                reps = PersonalRecord(10, "2024-12-15", RecordSet(2, 3, 12)),
+            )),
+        )
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        compose.runOnIdle { diary.showSummary("7") }
+        compose.onNodeWithText("+5 кг").assertExists()
+        compose.onNodeWithText("Рекорд по весу").assertExists()
+        compose.onNodeWithText("80 → 82,5 кг").assertExists()
+        compose.onNodeWithText("Рекорд по повторениям").assertExists()
+        compose.onNodeWithText("10 → 12").assertExists()
+        tap("Личные рекорды")
+        compose.onNodeWithText("11 декабря").assertExists()
+        compose.onNodeWithText("Подход № 3").assertExists()
+        compose.runOnIdle { assertEquals(1, service.reads) }
+    }
+
     @Test fun failedSummaryKeepsSavedStatusAndRetriesOnlySummaryGet() {
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
         compose.runOnIdle {

@@ -3,6 +3,7 @@ import { requireSession } from "../../../../../features/auth/session";
 import { SessionPage } from "../../../../../features/auth/session-sync";
 import { formatWorkoutDate } from "../../../../../features/workouts/details";
 import { fetchWorkoutSummary } from "../../../../../features/workouts/fetch-summary";
+import { RecordDetails } from "../../../../../features/workouts/personal-records";
 import { describeChanges } from "../../../../../features/workouts/summary-changes";
 import { WorkoutDuration } from "../../../../../features/workouts/workout-duration";
 import { Badge, ButtonLink } from "../../../../../shared/ui";
@@ -54,9 +55,10 @@ export default async function SummaryPage({ params }: { params: Promise<{ id: st
               </time>
             </div>
           </WorkoutDuration>
-          <WorkoutResults exercises={result.exercises} comparisonDate={result.date} />
+          <WorkoutResults result={result} comparisonDate={result.date} />
         </div>
         <aside className={changes ? styles.card : styles.actions}>
+          <RecordDetails result={result} />
           {changes && (
             <>
               <h2>Что изменилось</h2>
