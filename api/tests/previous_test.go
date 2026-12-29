@@ -249,5 +249,15 @@ func TestPreviousPostgres(t *testing.T) {
 		next := finish(token, csrf, "2025-01-12", withSets(squat, set(1, 60000, 13), set(2, 50000, 15)))
 		wantRecords(check(summaryRequest(token, next), 200), `{"3":{
 			"reps":{"previousValue":12,"previousDate":"2025-01-11","improvement":{"position":1,"number":2,"value":15}}}}`)
+
+		// Removing a marked set before completion must leave only the weight record.
+		id := workoutID(check(workoutRequest(token, csrf, `{"utcOffsetMinutes":0,"date":"2025-01-20"}`), 201))
+		weight := set(1, 82500, 6)
+		check(exerciseListRequest(token, csrf, id, `{"version":1,"exercises":[`+withSets(squat, weight, set(2, 40000, 16))+`]}`), 200)
+		check(exerciseListRequest(token, csrf, id, `{"version":2,"exercises":[`+withSets(squat, weight)+`]}`), 200)
+		check(completionRequest(token, csrf, id, `{"version":3}`), 200)
+		wantRecords(check(summaryRequest(token, id), 200), `{"3":{
+			"weightGrams":{"previousValue":77500,"previousDate":"2025-01-15","improvement":{"position":1,"number":1,"value":82500}},
+			"reps":{"previousValue":15,"previousDate":"2025-01-12"}}}`)
 	})
 }

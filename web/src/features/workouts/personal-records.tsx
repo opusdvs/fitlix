@@ -1,9 +1,7 @@
 import { formatWorkoutDate, previousDate } from "./details";
 import { displayValue } from "./metrics";
-import type { ExerciseRecords, WorkoutSummary } from "./summary";
+import { recordMetrics, type ExerciseRecords, type WorkoutSummary } from "./summary";
 import styles from "./personal-records.module.css";
-
-const metrics = ["weightGrams", "reps"] as const;
 
 export function RecordRows({
   records,
@@ -17,7 +15,7 @@ export function RecordRows({
   columns: number;
 }) {
   if (!records) return null;
-  return metrics.map((metric) => {
+  return recordMetrics.map((metric) => {
     const record = records[metric];
     const best = record?.improvement;
     if (!best || best.position !== position || best.number !== number) return null;
@@ -56,7 +54,7 @@ export function RecordDetails({ result }: { result: WorkoutSummary }) {
   }
   if (!groups.size) return null;
   const count = Object.values(personalRecords).reduce(
-    (sum, entry) => sum + metrics.filter((key) => entry[key]?.improvement).length,
+    (sum, entry) => sum + recordMetrics.filter((key) => entry[key]?.improvement).length,
     0,
   );
   return (
@@ -75,7 +73,7 @@ export function RecordDetails({ result }: { result: WorkoutSummary }) {
             </tr>
           </thead>
           <tbody>
-            {metrics.map((metric) => {
+            {recordMetrics.map((metric) => {
               const record = personalRecords[id][metric];
               if (!record) return null;
               const { previousDate: day, previousValue: before, improvement: best } = record;

@@ -1935,7 +1935,9 @@ test("opens each completed workout and returns to its day across months and relo
   await main.getByRole("link", { name: /Вечер/ }).click();
   await expect(page).toHaveURL(second);
   await expect(main.locator("time:visible")).toHaveText("15 декабря 2022");
-  await expect(main.getByText("Без изменений", { exact: true })).toBeVisible();
+  await expect(main.locator("summary").filter({ hasText: "Личные рекорды" })).toContainText(
+    "Без изменений",
+  );
   await expect(main.getByRole("cell")).toHaveText(["62,75", "12"]);
   const run = main.getByRole("region", { name: "Бег" });
   await expect(run).toContainText("20 минут");
@@ -2079,7 +2081,7 @@ test("requires a fresh deletion confirmation after a completed workout changes i
 test("edits completed results together, discards local changes and moves the entry across years", async ({
   page,
 }) => {
-  await completedWorkout(page, "2021-12-14", "Прошлая тренировка", "");
+  await completedWorkout(page, "2021-11-14", "Прошлая тренировка", "");
   const record = await completedWorkout(
     page,
     "2021-12-15",

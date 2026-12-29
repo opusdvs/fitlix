@@ -5,6 +5,7 @@ import { validDate, validStartedAt } from "./validation";
 export const summaryPath = "/api/v1/workouts/{id}/summary" satisfies keyof paths;
 export type WorkoutSummary = components["schemas"]["WorkoutSummary"];
 export type ExerciseRecords = components["schemas"]["ExerciseRecords"];
+export const recordMetrics = ["weightGrams", "reps"] as const;
 export type SummaryExercise = components["schemas"]["WorkoutSummaryExercise"];
 export type WorkoutBlockResult = components["schemas"]["WorkoutBlockResult"];
 
@@ -134,7 +135,7 @@ function validRecords(value: unknown, date: string, exercises: SummaryExercise[]
   const ids = new Set(strength.map((block) => block.exerciseId));
   return Object.entries(value as Record<string, ExerciseRecords>).every(([id, records]) => {
     if (!ids.has(id) || !records?.reps) return false;
-    return (["weightGrams", "reps"] as const).every((metric) => {
+    return recordMetrics.every((metric) => {
       const record = records[metric];
       if (record === undefined) return metric === "weightGrams";
       if (
