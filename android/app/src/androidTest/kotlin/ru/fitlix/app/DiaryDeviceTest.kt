@@ -1,6 +1,7 @@
 package ru.fitlix.app
 
 import android.media.MediaMetadataRetriever
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -9,7 +10,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.runtime.mutableStateOf
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
@@ -67,7 +68,7 @@ internal open class TestDiary : DiaryService {
 }
 
 class DiaryDeviceTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val scope = MainScope()
     @After fun close() { scope.cancel() }
 
@@ -186,6 +187,7 @@ class DiaryDeviceTest {
     }
 
     @Test fun completedExercisesCollapseIndependentlyAndKeepTheMarks() {
+        compose.configureFormWindow()
         val service = object : TestDiary() {
             override suspend fun catalog() = ExerciseCatalog(super.catalog().exercises + Exercise("2", "Бег", "cardio", false))
         }
@@ -209,8 +211,8 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Выбрать: Бег").performScrollTo().performClick()
         tap("Добавить в тренировку")
         weight.assertDoesNotExist()
-        compose.onNodeWithContentDescription("Бег, Время, мин, 1").performScrollTo().performTextReplacement("20")
-        tap("Отметить бег выполненным")
+        compose.enterWithKeyboard("Бег, Время, мин, 1", "20", "Отметить бег выполненным")
+            .assertIsEnabled().performClick()
         toggle("Свернуть упражнение «Бег», позиция 2")
         toggle("Раскрыть упражнение «Приседания», позиция 1")
         weight.assertTextEquals("60").performScrollTo().performTextReplacement("65")
