@@ -24,12 +24,14 @@ class ExerciseMotionTest {
 
     @Before fun openPlan() {
         val today = LocalDate.now()
-        diary.openCalendar(today)
-        diary.calendar.create()
-        diary.calendar.add(listOf(
-            Exercise("3", "Жим ногами", "strength", false, "legs"),
-            Exercise("2", "Бег", "cardio", false),
-        ))
+        compose.runOnIdle {
+            diary.openCalendar(today)
+            diary.calendar.create()
+            diary.calendar.add(listOf(
+                Exercise("3", "Жим ногами", "strength", false, "legs"),
+                Exercise("2", "Бег", "cardio", false),
+            ))
+        }
         compose.setContent {
             if (diary.state.collectAsState().value.page == Page.Calendar) {
                 val state = diary.calendar.state.collectAsState().value

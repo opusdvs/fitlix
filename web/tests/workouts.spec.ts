@@ -267,11 +267,13 @@ test("cardio saves time alone, corrections, marks and conflicts in a mixed worko
   await expect(saved).toBeVisible();
 });
 
-// The calendar case starts an empty workout. Reuse it for the editing suite
-// so the integration stack stays within its shared IP login limit.
+// The calendar case starts an empty workout for the editing suite. The motion
+// cases use isolated local drafts. Only the final reorder case starts that workout.
 let account: Awaited<ReturnType<typeof testAccount>>;
+let draftAccount: Awaited<ReturnType<typeof testAccount>>;
 test.beforeAll(async ({ browser }) => {
   account = await testAccount(browser);
+  draftAccount = await testAccount(browser);
 });
 
 test("calendar start blocks repeated clicks and recovers a lost response", async ({ page }) => {
@@ -1524,7 +1526,7 @@ test.describe("editing an active workout", () => {
 });
 
 test("returning from the catalog animates only the exercises just added", async ({ page }) => {
-  await authenticate(page);
+  await page.context().addCookies(draftAccount.cookies);
   await page.goto(path);
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await addExercise(page, "Бег");
@@ -1551,7 +1553,7 @@ test("exercise movement follows the motion preference without losing focus or in
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await authenticate(page);
+  await page.context().addCookies(draftAccount.cookies);
   await page.goto(path);
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await page.getByRole("button", { name: "Выбрать упражнение «Бег»" }).click();
@@ -1599,7 +1601,7 @@ test("exercise movement follows the motion preference without losing focus or in
 test("removing an exercise closes the gap while the remaining result stays editable", async ({
   page,
 }) => {
-  await authenticate(page);
+  await page.context().addCookies(draftAccount.cookies);
   await page.goto(path);
   await page.getByRole("link", { name: "Открыть каталог" }).click();
   await page.getByRole("button", { name: "Выбрать упражнение «Приседания»" }).click();
@@ -1627,7 +1629,7 @@ test("removing an exercise closes the gap while the remaining result stays edita
 
 test("repeat, reorder and remove individual blocks with a shared save queue", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await authenticate(page);
+  await page.context().addCookies(draftAccount.cookies);
   await page.goto(path);
   const list = page.getByRole("list", { name: "Упражнения" });
   const names = list.locator("strong");
