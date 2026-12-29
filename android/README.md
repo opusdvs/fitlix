@@ -40,6 +40,13 @@ adb devices
 adb shell am start -n ru.fitlix.app.debug/ru.fitlix.app.MainActivity
 ```
 
+## Сборка для staging
+
+Из каталога `android/` выполните `./gradlew assembleStage`. Установите `app/build/outputs/apk/stage/app-stage.apk` или выполните `./gradlew installStage`. Приложение «Fitlix Stage» (`ru.fitlix.app.stage`) устанавливается рядом с обычным Fitlix. Отладка отключена. Для обновлений используйте тот же локальный ключ debug.
+
+1. Откройте «Fitlix Stage», введите [пароль стенда](../deploy/README.md#staging) и нажмите «Подключиться». Приложение само подставляет имя пользователя `staging` и проверяет доступ к `https://staging.fitlix.ru/api/v1/health`. Пароль не входит в APK и не сохраняется на диске. При новом запуске после закрытия приложения введите его заново.
+2. Для входа в дневник укажите тестовую почту. Откройте [Mailpit стенда](https://mailpit-staging.fitlix.ru/) в браузере с теми же данными доступа к стенду и введите в приложении код из письма.
+
 ## Вход через локальный Go API
 
 Для входа в debug запустите [локальный стенд](../RUNBOOK.md#веб-клиент-и-api) с портом HTTPS `8443`. В каталоге `android/` скопируйте публичный сертификат Caddy, пробросьте порт на устройство и пересоберите приложение.
@@ -171,10 +178,11 @@ node android/tools/check-demos.cjs
 | Команда | Результат |
 |---|---|
 | `./gradlew assembleDebug` | `app/build/outputs/apk/debug/app-debug.apk` для локальной установки |
+| `./gradlew assembleStage` | [APK для staging](#сборка-для-staging) в `app/build/outputs/apk/stage/app-stage.apk` |
 | `./gradlew assembleRelease` | `app/build/outputs/apk/release/app-release-unsigned.apk` без подписи |
 | [`./tools/sign-release.sh`](#выпуск) | Подписанный APK и его SHA-256 в `app/build/outputs/signed/` |
-| `./gradlew testDebugUnitTest testReleaseUnitTest` | JVM-тесты HTTP-запросов, сессии, форм аккаунта, каталога, календаря и планов, записи и автосохранения тренировок, повтора, сравнения и истории, темы и параметров сборки |
-| `./gradlew lintDebug lintRelease` | Статический анализ обоих вариантов |
+| `./gradlew testDebugUnitTest testStageUnitTest testReleaseUnitTest` | JVM-тесты HTTP-запросов, сессии, форм аккаунта, каталога, календаря и планов, записи и автосохранения тренировок, повтора, сравнения и истории, темы и параметров сборки |
+| `./gradlew lintDebug lintStage lintRelease` | Статический анализ всех трёх вариантов |
 | `./gradlew connectedDebugAndroidTest` | Хранение сессии, вход и управление аккаунтом с тестовыми данными, создание плана, запись и повтор тренировки, итоги, история упражнения, демонстрации, пересоздание Activity, состояния компонентов, ввод веса и границы элементов при открытой клавиатуре |
 
 Отчёты находятся в `app/build/reports/`. В [GitHub Actions](../deploy/ci.md) тесты интерфейса обязательны на API 26 и 37. Для локального повтора на Linux x86_64 с аппаратной виртуализацией создайте эмуляторы один раз.

@@ -10,7 +10,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Fitlix">
         <activity
-            android:name=".MainActivity"
+            android:name="${launcherActivity}"
             android:configChanges="uiMode"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">

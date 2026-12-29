@@ -18,8 +18,8 @@ import okhttp3.Cookie
 
 internal class ApiFailure(val status: Int, val retryAfter: Int = 60, val conflict: String? = null) : IOException("HTTP $status")
 
-internal class IdentityApi(origin: String) {
-    val http = ApiClient(origin)
+internal class IdentityApi(origin: String, authorization: String? = null) {
+    val http = ApiClient(origin, authorization)
     private val json = http.json
 
     fun requestCode(email: String) {
