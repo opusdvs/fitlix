@@ -166,6 +166,20 @@ class HookTests(unittest.TestCase):
         self.stage("ci/sample.sh", "#!/bin/sh\nif then\n")
         self.assertIn("sample.sh", self.git("commit", "-qm", "ci: broken", fail=True))
 
+    def test_push_validates_terraform_without_an_admin_key(self):
+        home = self.root.parent / "empty-home"
+        home.mkdir()
+        self.env["HOME"] = str(home)
+        path = "deploy/terraform/main.tf"
+        self.stage(path, 'output "admin" { value = split(" ", file(pathexpand("~/.ssh/id_ed25519.pub")))[1] }\n')
+        self.git("commit", "-qm", "ci: validate without local credentials")
+        self.assertIn("terraform validate", self.git("push", "origin", "main"))
+        self.assertFalse((home / ".ssh").exists())
+
+        self.stage(path, 'output "admin" { value = var.undeclared }\n')
+        self.git("commit", "-qm", "ci: use undeclared variable")
+        self.assertIn("undeclared", self.git("push", "origin", "main", fail=True))
+
     def test_push_isolates_ansible_from_git_stdin(self):
         self.stage(
             "deploy/ansible/site.yml",

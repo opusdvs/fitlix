@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 import yaml
 
@@ -196,7 +197,12 @@ def infrastructure(base, files, validate=False):
         cache.mkdir(exist_ok=True)
         env = {**os.environ, "CHECKPOINT_DISABLE": "1", "TF_PLUGIN_CACHE_DIR": str(cache)}
         run("terraform", "init", "-backend=false", "-input=false", "-lockfile=readonly", cwd=folder, env=env)
-        run("terraform", "validate", cwd=folder, env=env)
+        # main.tf reads the second field of the admin public key even during static validation.
+        with tempfile.TemporaryDirectory() as home:
+            public_key = Path(home) / ".ssh/id_ed25519.pub"
+            public_key.parent.mkdir()
+            public_key.write_text("ssh-ed25519 validation-only\n")
+            run("terraform", "validate", cwd=folder, env={**env, "HOME": home})
     ansible = base / "deploy/ansible"
     touched = [p for p in files if p.startswith("deploy/ansible/") and not p.endswith(".md")]
     if touched:
