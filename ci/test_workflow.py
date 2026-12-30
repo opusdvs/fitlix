@@ -1,4 +1,4 @@
-"""Regression checks for the permissions and gates used on fork pull requests."""
+"""Regression checks for workflow permissions, required checks and deployments."""
 from pathlib import Path
 import subprocess
 import unittest
@@ -37,6 +37,19 @@ class WorkflowTests(unittest.TestCase):
         matrix = self.jobs["android-emulator"]["strategy"]["matrix"]
         self.assertCountEqual(matrix["api"], ["26", "37.2"])
 
+    def test_browser_tests_require_a_successful_staging_deployment(self):
+        steps = self.jobs["deploy"]["steps"]
+        deploy = next(i for i, step in enumerate(steps) if step.get("run") == "ci/deploy.sh")
+        e2e = [step for step in steps if "pnpm e2e:staging" in step.get("run", "")]
+        self.assertEqual(len(e2e), 1)
+        check = e2e[0]
+        self.assertGreater(steps.index(check), deploy)
+        self.assertEqual(check["if"], "needs.ref.outputs.target == 'staging'")
+        self.assertNotIn("continue-on-error", check)
+        self.assertNotIn("continue-on-error", steps[deploy])
+        self.assertEqual(check["env"], {"STAGING_PASSWORD": "${{ secrets.STAGING_PASSWORD }}"})
+        self.assertEqual([s for s in steps if "secrets.STAGING_PASSWORD" in str(s)], e2e)
+
     def test_required_check_rejects_non_success(self):
         gate = self.jobs["ci"]
         self.assertEqual(set(gate["needs"]), set(self.jobs) - {"ci", "publish", "deploy"})
@@ -46,3 +59,11 @@ class WorkflowTests(unittest.TestCase):
                 check = subprocess.run(["bash", "-ec", gate["steps"][0]["run"]],
                                        env={"RESULTS": f'["success", "{result}"]'}, capture_output=True)
                 self.assertEqual(check.returncode == 0, result == "success")
+
+    def test_quality_checks_are_required_and_have_history(self):
+        steps = self.jobs["infrastructure"]["steps"]
+        self.assertIn("infrastructure", self.jobs["ci"]["needs"])
+        self.assertEqual(steps[0]["with"].get("fetch-depth"), "0")
+        for command in ("python3 ci/bootstrap.py --tools-only", "python3 ci/quality.py history", "ci/infra.sh"):
+            self.assertEqual(sum(step.get("run") == command for step in steps), 1)
+        self.assertIn("ci/web.sh", [step.get("run") for step in self.jobs["web"]["steps"]])

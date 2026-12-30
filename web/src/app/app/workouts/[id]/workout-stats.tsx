@@ -43,9 +43,12 @@ function countLabel(
   return verb + " " + count;
 }
 
-function deltaLabel(grams: string) {
-  if (grams === "0") return "Без изменений";
-  return grams.startsWith("-") ? "−" + kilograms(grams.slice(1)) : "+" + kilograms(grams);
+function volumeChange(grams?: string | null) {
+  if (grams == null) return null;
+  if (grams === "0") return { direction: "unchanged", label: "Без изменений" };
+  if (grams.startsWith("-"))
+    return { direction: "decrease", label: "−" + kilograms(grams.slice(1)) };
+  return { direction: "increase", label: "+" + kilograms(grams) };
 }
 
 function fullDate(previous: string, current: string) {
@@ -72,6 +75,7 @@ function volumeNote(volume: Volume, current: string) {
 
 function VolumeOverview({ volume, date }: { volume: Volume; date: string }) {
   const previous = volume.comparison;
+  const change = volumeChange(previous?.deltaGrams);
   const note = volumeNote(volume, date);
   const maximum = Math.max(Number(volume.grams), Number(previous?.grams ?? 0), 1);
   const showYear = previous && date.slice(0, 4) !== previous.date.slice(0, 4);
@@ -82,13 +86,13 @@ function VolumeOverview({ volume, date }: { volume: Volume; date: string }) {
     <>
       <div className={styles.volumeHeading}>
         <h2>Тренировочный объём</h2>
-        {previous?.deltaGrams != null && (
-          <span className={styles.delta} data-increase={BigInt(previous.deltaGrams) > 0n}>
-            {deltaLabel(previous.deltaGrams)}
+        {change && (
+          <span className={styles.delta} data-change={change.direction}>
+            {change.label}
           </span>
         )}
       </div>
-      {previous?.deltaGrams != null && previous.grams !== null && volume.grams !== null ? (
+      {change && previous?.grams != null && volume.grams !== null ? (
         <div className={styles.volumeComparison}>
           <span>{date === previous.date ? "Сейчас" : label(date)}</span>
           <div aria-hidden="true">
@@ -165,6 +169,7 @@ function VolumeBreakdown({
 }) {
   const labels = exerciseLabels(exercises);
   const previous = volume.comparison;
+  const change = volumeChange(previous?.deltaGrams);
   const partial = volume.countedSets > 0 && volume.countedSets < volume.completedSets;
   return (
     <section className={`${styles.card} ${styles.breakdown}`} aria-label="Расчёт объёма">
@@ -206,15 +211,15 @@ function VolumeBreakdown({
               : "Не рассчитывается"}
         </strong>
       </div>
-      {previous?.deltaGrams != null && previous.grams !== null && (
+      {change && previous?.grams != null && (
         <>
           <div className={styles.row}>
             <span>{fullDate(previous.date, date)}</span>
             <b>{kilograms(previous.grams)}</b>
           </div>
-          <div className={styles.difference}>
+          <div className={styles.difference} data-change={change.direction}>
             <span>Разница</span>
-            <strong>{deltaLabel(previous.deltaGrams)}</strong>
+            <strong>{change.label}</strong>
           </div>
         </>
       )}

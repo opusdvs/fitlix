@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { testAccount, testOptions } from "./auth";
-import { addExercise } from "./picker";
+import { addExercise, chooseGroup, editFilters } from "./picker";
 
 test.use(testOptions);
 let account: Awaited<ReturnType<typeof testAccount>>;
@@ -13,6 +13,178 @@ const workout = "/app/workouts/new";
 const picker = "/app/exercises?from=workout";
 const endpoint = "**/api/v1/exercises";
 
+test("keeps a search entered before the catalog scripts load", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.goto(picker, { waitUntil: "commit" });
+  const search = page.getByRole("searchbox");
+  try {
+    await expect(search).toBeEditable();
+    await search.fill("жим");
+  } finally {
+    scripts.resolve();
+  }
+  await page.waitForLoadState("load");
+  await expect(page.getByRole("button", { name: "Сбросить", exact: true })).toBeVisible();
+  await expect(search).toHaveValue("жим");
+  await expect(page.getByRole("button", { name: "Выбрать упражнение «Бег»" })).toHaveCount(0);
+});
+
+async function expectResetAboveSelection(page: Page) {
+  const reset = page.getByRole("button", { name: "Сбросить фильтры" });
+  const action = (await reset.boundingBox())!;
+  const selection = (await page.getByRole("complementary").boundingBox())!;
+  expect(action.y + action.height).toBeLessThanOrEqual(selection.y);
+}
+
+test("keeps the empty result action above the selection with four filters", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(picker);
+  await page.getByRole("searchbox").fill("жим");
+  await editFilters(page, () => chooseGroup(page, "Ноги"));
+  await page.getByRole("button", { name: "Выбрать упражнение «Жим ногами»" }).click();
+  await editFilters(page, async () => {
+    await page.getByRole("checkbox", { name: "Только мои" }).check();
+    await page.getByRole("checkbox", { name: "Избранное" }).check();
+  });
+  const reset = page.getByRole("button", { name: "Сбросить фильтры" });
+  await expectResetAboveSelection(page);
+  await reset.click();
+  await expect(page.getByRole("button", { name: "Фильтры 0" })).toBeVisible();
+  await expect(page.getByText("Выбрано 1")).toBeVisible();
+});
+
+for (const width of [320, 1440]) {
+  for (const plan of [false, true]) {
+    const target = plan ? "план" : "тренировку";
+    test(`keeps selection after clearing empty results at ${width}px — ${target}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+      if (plan) {
+        await page.goto("/app/workouts/plans/new?date=2097-06-11");
+        await page.getByRole("button", { name: "Добавить упражнение" }).click();
+      } else {
+        await page.goto(picker);
+      }
+      const choose = (name: string) =>
+        page.getByRole("button", { name: `Выбрать упражнение «${name}»` });
+      const search = page.getByRole("searchbox");
+      await search.fill("жим");
+      await editFilters(page, () => chooseGroup(page, "Ноги"));
+      await choose("Жим ногами").click();
+      await page.getByRole("radio", { name: "Кардио" }).check();
+      await expect(search).toHaveValue("жим");
+      await expect(page.getByRole("button", { name: "Снять фильтр «Ноги»" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Снять фильтр «Кардио»" })).toBeVisible();
+      await expect(page.getByText("Выбрано 1")).toBeVisible();
+      const empty = page.locator("section").filter({ hasText: "Ничего не найдено" });
+      await expect(empty).toContainText("В кардио нет упражнений по запросу «жим».");
+      const reset = empty.getByRole("button", { name: "Сбросить фильтры" });
+      if (width === 320) await expectResetAboveSelection(page);
+      await reset.click();
+      await expect(search).toHaveValue("");
+      await expect(page.getByRole("radio", { name: "Все", exact: true })).toBeChecked();
+      await expect(choose("Жим ногами")).toHaveAttribute("aria-pressed", "true");
+      await choose("Бег").click();
+      await page.getByRole("button", { name: `Добавить в ${target}`, exact: true }).click();
+      const list = page.getByRole("list", { name: "Упражнения" });
+      await expect(plan ? list.getByRole("heading") : list.locator("strong")).toHaveText([
+        "Жим ногами",
+        "Бег",
+      ]);
+    });
+  }
+
+  test(`removes applied conditions without clearing the search at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto("/app/exercises");
+    const search = page.getByRole("searchbox");
+    const applied = page.getByRole("group", { name: "Применённые условия" });
+    const remove = (name: string) =>
+      applied.getByRole("button", { name: `Снять фильтр «${name}»` });
+    await search.fill("жим");
+    await editFilters(page, async () => {
+      await chooseGroup(page, "Ноги");
+      await page.getByRole("checkbox", { name: "Только мои" }).check();
+      await page.getByRole("checkbox", { name: "Избранное" }).check();
+    });
+    await expect(applied.getByRole("button", { name: /^Снять фильтр/ })).toHaveCount(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await remove("Избранное").click();
+    await remove("Только мои").click();
+    await expect(page.getByRole("listitem").locator("strong")).toHaveText(["Жим ногами"]);
+    await remove("Ноги").press("Enter");
+    await expect(page.getByRole("radio", { name: "Силовые" })).toBeChecked();
+    await expect(remove("Ноги")).toHaveCount(0);
+    await expect(page.getByText("Жим штанги лёжа", { exact: true })).toBeVisible();
+    await editFilters(page, () => chooseGroup(page, "Ноги"));
+    await remove("Силовые").click();
+    await expect(page.getByRole("radio", { name: "Все", exact: true })).toBeChecked();
+    await expect(applied.getByRole("button", { name: /^Снять фильтр/ })).toHaveCount(0);
+    await expect(search).toHaveValue("жим");
+    if (width === 320) await expect(page.getByRole("button", { name: "Фильтры 0" })).toBeVisible();
+  });
+}
+
+for (const [width, path] of [
+  [320, "/app/exercises"],
+  [390, picker],
+  [1024, picker],
+  [1440, "/app/exercises"],
+] as const) {
+  test(`positions catalog actions and filter groups at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 568 });
+    await page.goto(path);
+    const heading = page.getByRole("heading", { name: "Упражнения", level: 1 });
+    const create = page.getByRole("button", { name: "Создать упражнение" });
+    await expect(create).toBeVisible();
+    const title = (await heading.boundingBox())!;
+    const action = (await create.boundingBox())!;
+    expect(action.x).toBeGreaterThan(title.x + title.width);
+    expect(action.y + action.height / 2).toBeCloseTo(title.y + title.height / 2, 0);
+    const mobile = width < 1024;
+    if (mobile) {
+      const profile = page.locator("header").getByRole("link", { name: "Профиль" });
+      if (path === picker) await expect(profile).toBeHidden();
+      else await expect(profile).toBeVisible();
+      await page.getByRole("button", { name: /^Фильтры/ }).click();
+    }
+    const panel = mobile ? page.getByRole("dialog", { name: "Фильтры" }) : page.getByRole("main");
+    const mine = panel.getByRole("checkbox", { name: "Только мои" });
+    const favorites = panel.getByRole("checkbox", { name: "Избранное" });
+    await expect(mine).toBeVisible();
+    const left = (await mine.boundingBox())!;
+    const right = (await favorites.boundingBox())!;
+    expect(left.y).toBe(right.y);
+    expect(right.x).toBeGreaterThan(left.x + left.width);
+    if (mobile) {
+      const groups = panel.getByRole("radiogroup", { name: "Группа мышц" });
+      await expect(groups.getByRole("radio")).toHaveCount(8);
+      await expect(groups.getByRole("radio", { name: "Все группы" })).toBeChecked();
+      const legs = groups.getByRole("radio", { name: "Ноги" });
+      await legs.check();
+      await mine.check();
+      await favorites.check();
+      await expect(legs).toBeChecked();
+      await expect(panel.getByRole("button", { name: "Применить" })).toBeInViewport();
+      await panel.getByRole("button", { name: "Отмена" }).click();
+      await expect(page.getByRole("button", { name: "Фильтры 0" })).toBeVisible();
+    } else {
+      const group = (await panel.getByRole("combobox", { name: "Группа мышц" }).boundingBox())!;
+      expect(group.x + group.width).toBeLessThan(left.x);
+      expect(left.y + left.height / 2).toBeCloseTo(group.y + group.height / 2, 0);
+      await page.getByRole("searchbox").fill("жим");
+      await expect(page.getByRole("button", { name: "Сбросить" })).toBeVisible();
+      expect((await mine.boundingBox())!.x).toBe(left.x);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
 test("keeps personal and shared favorites across views without changing the workout selection", async ({
   page,
 }) => {
@@ -22,7 +194,8 @@ test("keeps personal and shared favorites across views without changing the work
   const favorites = page.getByRole("checkbox", { name: "Избранное" });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/app/exercises");
-  await favorites.check();
+  await editFilters(page, () => favorites.check());
+  await expect(page.getByRole("button", { name: "Фильтры 1" })).toBeVisible();
   await expect(page.getByText("В избранном пока пусто")).toBeVisible();
   await page.getByRole("button", { name: "Показать все упражнения" }).click();
   await page.route("**/api/v1/exercises/*/favorite", (route) => route.fulfill({ status: 503 }), {
@@ -53,7 +226,7 @@ test("keeps personal and shared favorites across views without changing the work
   await star(personal).click();
   await expect(page.getByText("Ничего не найдено")).toBeVisible();
   await expect(page.getByText("Выбрано 1")).toBeVisible();
-  await page.getByRole("button", { name: "Сбросить", exact: true }).click();
+  await page.getByRole("button", { name: "Сбросить фильтры", exact: true }).click();
   await expect(star(personal)).toHaveAttribute("aria-pressed", "false");
   await page.goto("/app/exercises");
   await favorites.check();
@@ -190,7 +363,7 @@ for (const width of [320, 1440]) {
     await page.getByRole("link", { name: "Открыть каталог" }).click();
     await expect(page).toHaveURL(picker);
     await page.getByRole("searchbox").fill(name);
-    await page.getByRole("combobox").selectOption("shoulders");
+    await editFilters(page, () => chooseGroup(page, "Плечи"));
     await expect(page.getByText("Ничего не найдено")).toBeVisible();
     await button("Создать упражнение").click();
     await expect(dialog.getByLabel("Название")).toHaveValue(name);
@@ -227,9 +400,9 @@ for (const width of [320, 1440]) {
     await expect(page.getByText("Пока нет упражнений")).toBeVisible();
     await page.getByRole("link", { name: "Открыть каталог" }).click();
     await page.getByRole("searchbox").fill("жим");
-    await page.getByRole("checkbox", { name: "Только мои" }).check();
+    await editFilters(page, () => page.getByRole("checkbox", { name: "Только мои" }).check());
     await expect(button("Выбрать упражнение «Жим штанги лёжа»")).toHaveCount(0);
-    await page.getByRole("combobox").selectOption("shoulders");
+    await editFilters(page, () => chooseGroup(page, "Плечи"));
     await expect(page.getByRole("searchbox")).toHaveValue("жим");
     await addExercise(page, name);
     await expect(list.locator("strong")).toHaveText([name]);
@@ -419,7 +592,7 @@ for (const width of [320, 1440]) {
     await openCatalog();
     const edit = button(`Изменить упражнение «${renamed}»`);
     await expect(button(`Удалить упражнение «${renamed}»`)).toHaveCount(0);
-    await page.getByRole("checkbox", { name: "Только мои" }).check();
+    await editFilters(page, () => page.getByRole("checkbox", { name: "Только мои" }).check());
     await page.getByRole("searchbox").fill(renamed);
     await edit.click();
     await dialog.getByLabel("Название").fill("Несохранённое название");
@@ -451,7 +624,9 @@ for (const width of [320, 1440]) {
     expect(requests).toBe(1);
     await expect(edit).toHaveCount(0);
     await expect(page.getByRole("searchbox")).toHaveValue(renamed);
-    await expect(page.getByRole("checkbox", { name: "Только мои" })).toBeChecked();
+    await editFilters(page, () =>
+      expect(page.getByRole("checkbox", { name: "Только мои" })).toBeChecked(),
+    );
     await expect(page.getByText("Ничего не найдено")).toBeVisible();
     await back.click();
     await expect(list.locator("strong")).toHaveText(["Бег"]);

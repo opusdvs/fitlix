@@ -12,3 +12,16 @@ Fitlix — дневник силовых и кардиотренировок. Н
 - Смотрите историю упражнений и сравнивайте результаты с предыдущим занятием.
 
 [Инструкции и сценарии (Runbook)](RUNBOOK.md) · [История изменений](CHANGELOG.md) · [support@fitlix.ru](mailto:support@fitlix.ru)
+
+## Разработка
+
+Для локального запуска используйте [Docker Compose](RUNBOOK.md#локальный-запуск). Перед первой правкой из корня проекта установите Git Hooks и проверьте конфигурацию.
+
+```bash
+python3 ci/bootstrap.py
+export PATH="$PWD/.tools/bin:$PATH"
+lefthook validate
+lefthook check-install
+```
+
+[Руководство разработчика](docs/development.md) описывает зависимости, Conventional Commits и общие для Lefthook и GitHub Actions проверки. Для запуска без Git используйте `python3 ci/quality.py fast` или `python3 ci/quality.py full`.

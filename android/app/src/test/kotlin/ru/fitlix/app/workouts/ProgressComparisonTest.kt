@@ -15,17 +15,43 @@ class ProgressComparisonTest {
     private val cardio = ResultBlock("Бег", 2, cardio = Cardio(20, 3200),
         comparison = ResultComparison("2024-12-15", cardio = CardioChange(Cardio(20, 3000), 0, 200)))
 
+    @Test fun comparisonKeepsOppositeWeightAndRepetitionChangesSeparate() {
+        val bench = ResultBlock("Жим", 1, sets = listOf(ResultSet(1, 75000, 8)),
+            comparison = ResultComparison("2024-12-15", listOf(SetChange(ResultSet(1, 70000, 10), 5000, -2))))
+        assertEquals(listOf(MetricChange("+5 кг", ChangeDirection.Increase), MetricChange("−2 повтора", ChangeDirection.Decrease)),
+            bench.comparisonRows().single().differences)
+    }
+
+    @Test fun distanceNoteIdentifiesTheWorkoutWithMissingData() {
+        val previous = cardio.copy(comparison = ResultComparison("2024-12-15",
+            cardio = CardioChange(Cardio(20, null), 0, null)))
+        assertEquals("Дистанция за 15 декабря не указана.", previous.distanceNote("2024-12-18"))
+        assertEquals("В прошлой тренировке дистанция не указана.", previous.distanceNote("2024-12-15"))
+        val current = cardio.copy(cardio = Cardio(20, null), comparison = ResultComparison("2024-12-15",
+            cardio = CardioChange(Cardio(20, 3000), 0, null)))
+        assertEquals("Дистанция за 3 января 2025 не указана.", current.distanceNote("2025-01-03"))
+        assertNull(cardio.distanceNote("2024-12-18"))
+        assertNull(previous.copy(cardio = Cardio(20, null)).distanceNote("2024-12-18"))
+    }
+
     @Test fun comparisonMatchesSetNumbersAndDistinguishesUnchangedFromMissing() {
         assertEquals(listOf(
-            ComparisonRow("1", "—", "— × 6", "—"),
-            ComparisonRow("3", "+6,25 × 8", "+5 × 10", "−1,25 кг, +2 повт."),
-            ComparisonRow("4", "+5 × 5", "— × 5", "—"),
-            ComparisonRow("5", "— × 5", "— × 5", "Без изм."),
+            ComparisonRow("1", "—", "— × 6", listOf(MetricChange("—"))),
+            ComparisonRow("3", "+6,25 × 8", "+5 × 10",
+                listOf(MetricChange("−1,25 кг", ChangeDirection.Decrease), MetricChange("+2 повтора", ChangeDirection.Increase))),
+            ComparisonRow("4", "+5 × 5", "— × 5", listOf(MetricChange("—"))),
+            ComparisonRow("5", "— × 5", "— × 5", listOf(MetricChange("Без изменений"))),
         ), strength.comparisonRows())
         assertEquals(listOf(
-            ComparisonRow("Время", "20 мин", "20 мин", "Без изм."),
-            ComparisonRow("Дистанция", "3 км", "3,2 км", "+0,2 км"),
+            ComparisonRow("Время", "20 мин", "20 мин", listOf(MetricChange("Без изменений"))),
+            ComparisonRow("Дистанция", "3 км", "3,2 км", listOf(MetricChange("+0,2 км", ChangeDirection.Increase))),
         ), cardio.comparisonRows())
+        val shorter = cardio.copy(cardio = Cardio(18, null), comparison = ResultComparison("2024-12-15",
+            cardio = CardioChange(Cardio(20, 3000), -2, null)))
+        assertEquals(listOf(
+            ComparisonRow("Время", "20 мин", "18 мин", listOf(MetricChange("−2 мин", ChangeDirection.Decrease))),
+            ComparisonRow("Дистанция", "3 км", "—", listOf(MetricChange("—"))),
+        ), shorter.comparisonRows())
     }
 
     @Test fun changesPreferBothKindsOfExerciseAndCombineEqualConsecutiveSets() {

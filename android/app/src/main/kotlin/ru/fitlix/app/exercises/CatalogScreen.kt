@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +28,24 @@ import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CatalogHeading(enabled: Boolean, create: (() -> Unit)?) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 344.dp
+        val showIcon = maxWidth >= 320.dp
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Text("Упражнения", Modifier.semantics { heading() }, style = if (compact) T.section else T.title)
+            if (create != null) {
+                TextButton(create, enabled = enabled, contentPadding = PaddingValues(4.dp)) {
+                    if (showIcon) RhythmIcon(R.drawable.plus, Modifier.size(18.dp))
+                    Text("Создать упражнение", style = T.small, color = if (enabled) C.ink else C.secondary)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
     val ui by diary.state.collectAsStateWithLifecycle()
@@ -70,10 +89,17 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
     }
     val picking = catalog.picking && results != null
     DiaryPage(navigationBar = picking, bottom = if (picking) picker else null) {
-        if (picking) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Brand()
-                FitlixButton("Закрыть", diary::back, variant = ButtonVariant.Quiet)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (picking) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Brand()
+                    FitlixButton("Закрыть", diary::back, variant = ButtonVariant.Quiet)
+                }
+            } else {
+                DiaryHeader(profile, initial, enabled) {
+                    FitlixButton("Закрыть", diary::back, variant = ButtonVariant.Quiet)
+                }
             }
             if (replacing) {
                 Text("Выбор замены", style = T.title)
@@ -81,21 +107,12 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     Text("УПРАЖНЕНИЕ ${current.index + 1} ИЗ ${blocks.orEmpty().size}", style = T.meta, color = C.highlight)
                     Text(current.value.exercise.name, style = T.section)
                 }
-            } else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Упражнения", Modifier.align(Alignment.CenterVertically), style = T.title)
-                TextButton(::create, enabled = enabled, contentPadding = PaddingValues(4.dp)) {
-                    RhythmIcon(R.drawable.plus, Modifier.size(18.dp))
-                    Text("Создать упражнение", style = T.small, color = C.ink)
-                }
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DiaryHeader(profile, initial, enabled)
-                Heading("Упражнения", diary::back)
+            } else {
+                CatalogHeading(enabled, if (results != null) ::create else null)
             }
         }
         if (catalog.items?.isEmpty() != true) {
-            CatalogFilters(filter, diary::filter)
+            CatalogFilters(filter, results?.isEmpty() == true, diary::filter)
         }
         if (catalog.form == null) when {
             ui.loading && results == null -> LoadingCard()
@@ -103,9 +120,8 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
             else -> Feedback(diary)
         }
         if (results == null) return@DiaryPage
-        if (!catalog.picking) {
-            if (diary.hasDraft) Text("Сохраните изменения тренировки перед правкой упражнений.", color = C.error, style = T.label)
-            FitlixButton("Создать упражнение", ::create, Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
+        if (!catalog.picking && diary.hasDraft) {
+            Text("Сохраните изменения тренировки перед правкой упражнений.", color = C.error, style = T.label)
         }
         if (results.isEmpty()) {
             val empty = catalog.items?.isEmpty() == true
@@ -116,13 +132,19 @@ internal fun CatalogScreen(diary: Diary, profile: () -> Unit, initial: String) {
                     "В избранном нет других упражнений" to "Выберите замену из полного каталога."
                 favorites -> "В избранном пока пусто" to
                     "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
-                plan || replacing -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
-                else -> "Ничего не найдено" to "Измените запрос, сбросьте фильтры или создайте своё упражнение."
+                filter.type == "cardio" && !filter.personal && !filter.favoritesOnly && filter.query.isNotBlank() ->
+                    "Ничего не найдено" to "В кардио нет упражнений по запросу «${filter.query.trim()}»."
+                else -> "Ничего не найдено" to "Измените запрос или сбросьте фильтры."
             }
             DiaryCard(inset = 20.dp) {
-                Text(title, style = T.section)
-                Text(hint, style = T.body, color = C.secondary)
-                if (favorites) FitlixButton("Показать все упражнения", { diary.filter(Filter()) }, Modifier.fillMaxWidth())
+                Text(title, Modifier.fillMaxWidth(), style = T.section, textAlign = TextAlign.Center)
+                Text(hint, Modifier.fillMaxWidth(), style = T.body, color = C.secondary, textAlign = TextAlign.Center)
+                if (favorites) {
+                    FitlixButton("Показать все упражнения", { diary.filter(Filter()) }, Modifier.fillMaxWidth())
+                } else if (!empty && filter != Filter()) {
+                    FitlixButton("Сбросить фильтры", { diary.filter(Filter()) },
+                        Modifier.fillMaxWidth(), ButtonVariant.Secondary)
+                }
             }
         }
         if (catalog.mode == CatalogMode.Add && catalog.recent.isNotEmpty() && filter.copy(query = filter.query.trim()) == Filter()) {

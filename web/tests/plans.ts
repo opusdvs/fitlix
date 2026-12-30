@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { chooseGroup, editFilters } from "./picker";
 
 async function addToPlan(page: Page, exercise: string) {
   await page.getByRole("button", { name: /Добавить упражнение|Добавить ещё/ }).click();
@@ -132,11 +133,14 @@ export function planTests() {
     await page.getByRole("button", { name: /Добавить подход/ }).click();
     await page.getByLabel(/^Повторения/).fill("8");
     await page.getByRole("button", { name: "Добавить упражнение" }).click();
+    const header = page.locator("header");
+    await expect(header.getByRole("button", { name: "Создать упражнение" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Профиль" })).toBeHidden();
     const select = (name: string) =>
       page.getByRole("button", { name: `Выбрать упражнение «${name}»` });
-    await page.getByRole("combobox", { name: "Группа мышц" }).selectOption("legs");
+    await editFilters(page, () => chooseGroup(page, "Ноги"));
     await select("Приседания").click();
-    await page.getByRole("combobox", { name: "Группа мышц" }).selectOption("chest");
+    await editFilters(page, () => chooseGroup(page, "Грудь"));
     await select("Жим штанги лёжа").click();
     await page.getByRole("radio", { name: "Кардио" }).check();
     await select("Бег").click();

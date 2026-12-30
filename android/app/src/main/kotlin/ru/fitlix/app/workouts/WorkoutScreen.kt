@@ -25,6 +25,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.home.*
@@ -87,6 +88,13 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
         .filter { !it.line.done || !it.line.valid(it.block.cardio) }
     val target = targets.firstOrNull { it.key == selected } ?: targets.firstOrNull()
     var confirm by remember { mutableStateOf<String?>(null) }
+    var removed by remember(recorder, state.conflict) { mutableStateOf<RemovedResult?>(null) }
+    LaunchedEffect(removed) {
+        if (removed != null) {
+            delay(5_000)
+            removed = null
+        }
+    }
     fun toggle(block: EditableBlock, line: Line) {
         focus.clearFocus()
         selected = null
@@ -104,6 +112,13 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
     }
 
     FitlixScaffold(statusBarColor = C.hero, scroll = scroll, bottomAction = {
+        removed?.let { result ->
+            UndoRemoval(result, enabled) {
+                recorder.edit(true) { result.restore(this) }
+                removed = null
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         if (state.conflict) {
             FitlixButton("Сверить изменения", { focus.clearFocus(); confirm = "compare" },
                 Modifier.fillMaxWidth(), enabled = enabled)
@@ -178,6 +193,12 @@ internal fun WorkoutScreen(diary: Diary, recorder: Recorder, state: Recording) {
                 ExerciseCard(block, index, state, recorder, enabled && present, requesters, owner, demo,
                     onFocus = { selected = block.id to it }, onToggle = { toggle(block, it) },
                     onNote = { focus.clearFocus(); noteFor = block.exercise },
+                    onRemove = { lineId ->
+                        focus.clearFocus()
+                        val result = RemovedResult(block, index, lineId)
+                        recorder.edit(true) { result.removeFrom(this) }
+                        removed = result
+                    },
                     onReplace = { focus.clearFocus(); diary.openReplacement(block.id) })
                 byBlock[block.id]?.forEach { ComparisonCard(it) }
             }

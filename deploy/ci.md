@@ -51,11 +51,16 @@ dir="$HOME/.config/fitlix/ci/$target"
   test "$(wc -l < "$dir/host.pub")" = 1
   gh secret set --env "$target" WG_KEY < "$dir/wg"
   gh secret set --env "$target" SSH_KEY < "$dir/id_ed25519"
+  if [[ $target == staging ]]; then
+    gh secret set --env staging STAGING_PASSWORD < "$HOME/.config/fitlix/staging/password"
+  fi
   gh variable set --env "$target" WG_SERVER_KEY < "$dir/server.pub"
   gh variable set --env "$target" HOST_KEY < "$dir/host.pub"
   gh variable set --env "$target" ENDPOINT --body "$ip"
 )
 ```
+
+После выкатки на staging команда `pnpm e2e:staging` проверяет страницу `/status` в Chromium на ширинах 390 и 1280 пикселей. Проверяются серверный рендеринг и повторный запрос из браузера к `/api/v1/health`. При смене пароля обновите секрет `STAGING_PASSWORD` в окружении `staging`. Ошибка браузерной проверки отмечает задание `deploy` как неуспешное. Сама проверка не выполняет откат.
 
 Ключи `ci-staging` и `ci-production` разрешают только передачу запроса `deploy <номер запуска> <SHA> <digest web> <digest api>`. Для каждого стенда действует очередь GitHub и отдельная блокировка на VPS. Номер последнего успешного запуска хранится в `images.env`. Более старый запуск пропускается. Сохраните путь workflow при переименовании, чтобы счётчик запусков оставался монотонным.
 

@@ -64,9 +64,9 @@
 
     - name: Найти общую для прокси и приложений сеть
       ansible.builtin.command: docker network ls -q --filter name=^fitlix-{{ fitlix_env }}_app$
-      register: app_network
+      register: stack_app_network
       changed_when: false
 
     - name: Создать сеть приложений
       ansible.builtin.command: docker network create fitlix-{{ fitlix_env }}_app
-      when: not app_network.stdout
+      when: not stack_app_network.stdout

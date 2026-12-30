@@ -485,6 +485,7 @@ button.collapse {
   .shell[data-workout="true"] .header[data-active="true"] .top {
     grid-column: 2 / -1;
     justify-self: end;
+    flex-wrap: nowrap;
   }
 
   .header > [data-workout-clock] {
@@ -548,7 +549,12 @@ button.collapse {
     align-items: center;
   }
 
-  :is(.header, .catalogHeader):has(.createSlot:not(:empty)) .profile {
+  :is(.header, .catalogHeader):has(.createSlot:not(:empty)) .top {
+    min-width: max-content;
+    flex-wrap: nowrap;
+  }
+
+  :is(.header, .catalogHeader):has(.createSlot [data-picker="true"]) .profile {
     display: none;
   }
 

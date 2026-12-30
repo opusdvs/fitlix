@@ -19,8 +19,9 @@
   ansible.builtin.copy:
     dest: "/etc/ssh/ci-{{ target }}.keys"
     mode: "0644"
-    content: |
-      restrict,from="10.77.34.{{ 2 if target == 'staging' else 3 }}",command="/usr/local/bin/ci-{{ target }}" {{ lookup('ansible.builtin.file', ci_local + '/' + target + '/id_ed25519.pub') }}
+    content: >
+      restrict,from="10.77.34.{{ 2 if target == 'staging' else 3 }}",command="/usr/local/bin/ci-{{ target }}"
+      {{ lookup('ansible.builtin.file', ci_local + '/' + target + '/id_ed25519.pub') }}
     validate: /usr/bin/ssh-keygen -l -f %s
 
 - name: Передать запрос для проверки без интерпретации оболочкой

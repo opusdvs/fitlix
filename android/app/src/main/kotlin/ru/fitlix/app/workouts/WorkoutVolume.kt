@@ -24,11 +24,17 @@ private fun kilograms(grams: String): String {
     return number.format(grams.toBigDecimal().movePointLeft(3)) + " кг"
 }
 
-internal fun VolumeComparison.deltaLabel(): String? = when {
+internal fun VolumeComparison.volumeChange(): MetricChange? = when {
     deltaGrams == null -> null
-    deltaGrams == "0" -> "Без изменений"
-    deltaGrams.startsWith("-") -> "−" + kilograms(deltaGrams.drop(1))
-    else -> "+" + kilograms(deltaGrams)
+    deltaGrams == "0" -> unchanged
+    else -> signedChange(kilograms(deltaGrams.removePrefix("-")), increase = !deltaGrams.startsWith("-"))
+}
+
+@Composable
+private fun changeBackground(direction: ChangeDirection, hero: Boolean) = when (direction) {
+    ChangeDirection.Increase -> if (hero) C.highlight else C.successBackground
+    ChangeDirection.Decrease -> C.errorBackground
+    ChangeDirection.Neutral -> C.soft
 }
 
 private fun WorkoutVolume.countLabel(summary: Summary): String {
@@ -79,15 +85,15 @@ private fun VolumeRow(label: String, grams: String, maximum: Double, current: Bo
 @Composable
 internal fun VolumeHeader(summary: Summary, volume: WorkoutVolume, expanded: Boolean, toggle: () -> Unit) {
     val previous = volume.comparison
-    val delta = previous?.deltaLabel()
+    val delta = previous?.volumeChange()
     HorizontalDivider(color = C.meta.copy(alpha = .25f))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Тренировочный объём", Modifier.weight(1f), style = T.button)
         if (delta != null) {
-            val positive = delta.startsWith("+")
-            val background = if (positive) C.highlight else C.soft
-            Text(delta, Modifier.background(background, S.pill).padding(horizontal = 10.dp, vertical = 4.dp),
-                style = T.label, color = if (positive) C.onHighlight else C.action)
+            val background = changeBackground(delta.direction, hero = true)
+            val foreground = if (delta.direction == ChangeDirection.Increase) C.onHighlight else C.changeColor(delta.direction)
+            Text(delta.text, Modifier.background(background, S.pill).padding(horizontal = 10.dp, vertical = 4.dp),
+                style = T.label, color = foreground)
         }
     }
     if (delta != null && previous.grams != null && volume.grams != null) {
@@ -145,15 +151,17 @@ internal fun VolumeBreakdown(summary: Summary, volume: WorkoutVolume) {
             Text(total, style = T.section, color = C.ink)
         }
         val previous = volume.comparison
-        val delta = previous?.deltaLabel()
+        val delta = previous?.volumeChange()
         if (delta != null && previous.grams != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(previous.fullDate(summary.date), Modifier.weight(1f), style = T.label, color = C.secondary)
                 Text(kilograms(previous.grams), style = T.button, color = C.secondary)
             }
-            Row(Modifier.background(C.tint, S.field).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Разница", Modifier.weight(1f), style = T.label, color = C.ink)
-                Text(delta, style = T.button, color = C.ink)
+            val background = changeBackground(delta.direction, hero = false)
+            val color = C.changeColor(delta.direction)
+            Row(Modifier.background(background, S.field).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Разница", Modifier.weight(1f), style = T.label, color = color)
+                Text(delta.text, style = T.button, color = color)
             }
         }
     }

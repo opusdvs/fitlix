@@ -2,8 +2,14 @@ package ru.fitlix.app.workouts
 
 import kotlin.math.abs
 import ru.fitlix.app.home.count
+import ru.fitlix.app.home.displayDate
+import ru.fitlix.app.home.plural
 
-internal data class ComparisonRow(val label: String, val previous: String, val current: String, val difference: String)
+internal enum class ChangeDirection { Increase, Decrease, Neutral }
+internal data class MetricChange(val text: String, val direction: ChangeDirection = ChangeDirection.Neutral)
+internal data class ComparisonRow(
+    val label: String, val previous: String, val current: String, val differences: List<MetricChange>,
+)
 
 internal fun ResultSet.display(bodyweight: Boolean, units: Boolean = false): String {
     val kg = weightGrams?.let {
@@ -12,21 +18,26 @@ internal fun ResultSet.display(bodyweight: Boolean, units: Boolean = false): Str
     return "$kg × $reps"
 }
 
-private fun signed(delta: Int?, unit: String, scaled: Boolean = false): String = when (delta) {
-    null -> "—"
-    0 -> "Без изм."
+private val missing = MetricChange("—")
+internal val unchanged = MetricChange("Без изменений")
+
+internal fun signedChange(amount: String, increase: Boolean) =
+    if (increase) MetricChange("+$amount", ChangeDirection.Increase)
+    else MetricChange("−$amount", ChangeDirection.Decrease)
+
+private fun signed(delta: Int?, unit: String, scaled: Boolean = false): MetricChange = when (delta) {
+    null -> missing
+    0 -> unchanged
     else -> {
         val value = if (scaled) formatAmount(abs(delta)) else abs(delta).toString()
-        (if (delta > 0) "+" else "−") + value + " " + unit
+        signedChange("$value $unit", increase = delta > 0)
     }
 }
 
-private fun SetChange.difference(current: ResultSet): String {
-    val parts = listOfNotNull(
-        weightGramsDelta?.takeIf { it != 0 }?.let { signed(it, "кг", scaled = true) },
-        repsDelta.takeIf { it != 0 }?.let { signed(it, "повт.") },
-    )
-    return parts.joinToString().ifEmpty { if (previous.weightGrams == current.weightGrams) "Без изм." else "—" }
+private fun SetChange.differences(current: ResultSet) = buildList {
+    if (weightGramsDelta != null && weightGramsDelta != 0) add(signed(weightGramsDelta, "кг", scaled = true))
+    if (repsDelta != 0) add(signed(repsDelta, plural(abs(repsDelta), "повтор", "повтора", "повторов")))
+    if (isEmpty()) add(if (previous.weightGrams == current.weightGrams) unchanged else missing)
 }
 
 internal fun ResultBlock.comparisonRows(): List<ComparisonRow> {
@@ -36,11 +47,11 @@ internal fun ResultBlock.comparisonRows(): List<ComparisonRow> {
         val previous = change.previous
         return buildList {
             add(ComparisonRow("Время", "${previous.durationMinutes} мин", "${cardio.durationMinutes} мин",
-                signed(change.durationMinutesDelta, "мин")))
+                listOf(signed(change.durationMinutesDelta, "мин"))))
             if (previous.distanceMeters != null || cardio.distanceMeters != null) {
                 fun distance(meters: Int?) = meters?.let { formatAmount(it) + " км" } ?: "—"
                 add(ComparisonRow("Дистанция", distance(previous.distanceMeters), distance(cardio.distanceMeters),
-                    signed(change.distanceMetersDelta, "км", scaled = true)))
+                    listOf(signed(change.distanceMetersDelta, "км", scaled = true))))
             }
         }
     }
@@ -48,8 +59,23 @@ internal fun ResultBlock.comparisonRows(): List<ComparisonRow> {
     return sets.map { current ->
         val change = byNumber[current.number]
         ComparisonRow(current.number.toString(), change?.previous?.display(isBodyweight) ?: "—",
-            current.display(isBodyweight), change?.difference(current) ?: "—")
+            current.display(isBodyweight), change?.differences(current) ?: listOf(missing))
     }
+}
+
+internal fun ResultBlock.distanceNote(date: String): String? {
+    val earlier = comparison?.date ?: return null
+    val before = comparison.cardio?.previous ?: return null
+    val current = cardio ?: return null
+    val missingBefore = before.distanceMeters == null
+    if (missingBefore == (current.distanceMeters == null)) return null
+    if (earlier == date) {
+        return if (missingBefore) "В прошлой тренировке дистанция не указана."
+        else "В этой тренировке дистанция не указана."
+    }
+    val day = if (missingBefore) earlier else date
+    val label = day.displayDate(if (earlier.take(4) == date.take(4)) "d MMMM" else "d MMMM yyyy")
+    return "Дистанция за $label не указана."
 }
 
 private fun minutes(n: Int) = count(n, "минуту", "минуты", "минут")

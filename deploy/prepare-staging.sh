@@ -33,9 +33,9 @@ for service in web api; do
     [[ $id =~ ^sha256:[a-f0-9]{64}$ ]]
     tag="fitlix-staging-$service:${id#sha256:}"
     docker tag "$(<"$tmp/$service")" "$tag"
-    if ! "${remote[@]}" "sudo -n docker image inspect -f '{{.Id}}' $tag 2>/dev/null" | grep -Fxq "$id"; then
+    if ! "${remote[@]}" "sudo -n docker image inspect -f '{{.Id}}' $tag 2>/dev/null" | grep -Fx "$id" >/dev/null; then
         docker image save "$tag" | gzip -1 | "${remote[@]}" 'sudo -n docker image load'
-        "${remote[@]}" "sudo -n docker image inspect -f '{{.Id}}' $tag" | grep -Fxq "$id"
+        "${remote[@]}" "sudo -n docker image inspect -f '{{.Id}}' $tag" | grep -Fx "$id" >/dev/null
     fi
     printf 'FITLIX_%s_IMAGE=%s\n' "${service^^}" "$tag" >> "$tmp/images.env"
 done

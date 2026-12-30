@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { validDate } from "../workouts/validation";
 import { moveMonth, selectDate, selectedDate, type CalendarSelection } from "./selection";
 
 type PlanMove = { id: string; from: string };
@@ -38,10 +39,12 @@ export function useShowCalendarDate() {
 export function CalendarProvider({
   today,
   active = true,
+  requestedDate = null,
   children,
 }: {
   today: Date | null;
   active?: boolean;
+  requestedDate?: string | null;
   children: ReactNode;
 }) {
   const [revision, setRevision] = useState(0);
@@ -54,9 +57,17 @@ export function CalendarProvider({
   const selected = selection && selectedDate(selection);
   const day = today?.toDateString();
   const [previousDay, setPreviousDay] = useState(day);
+  const [previousRequest, setPreviousRequest] = useState<string | null>(null);
+
+  // Back from a plan or record restores the same URL with a possibly newer selection.
+  if (active && requestedDate && requestedDate !== previousRequest) {
+    setPreviousRequest(requestedDate);
+    if (validDate(requestedDate)) select(new Date(requestedDate + "T00:00:00"));
+  }
 
   // Keep late save notifications across routes, but reopen the calendar on today.
-  if (!active && (selection || movedPlan)) {
+  if (!active && (selection || movedPlan || previousRequest)) {
+    setPreviousRequest(null);
     setSelection(null);
     setMovedPlan(null);
   }
