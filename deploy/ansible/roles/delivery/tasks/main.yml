@@ -42,7 +42,7 @@
   loop:
     - { src: filter.nft.j2, dest: /etc/wireguard/fitlix.nft }
     - { src: wg.conf.j2, dest: /etc/wireguard/wg-fitlix.conf }
-  register: tunnel
+  register: delivery_tunnel
 
 - name: Создать каталог настроек службы WireGuard
   ansible.builtin.file:
@@ -59,14 +59,14 @@
       [Service]
       ExecStartPre=/usr/sbin/nft -f /etc/wireguard/fitlix.nft
       ExecStartPre=/usr/sbin/nft list chain inet fitlix_ci ingress
-  register: filter_unit
+  register: delivery_filter_unit
 
 - name: Запустить туннель
   ansible.builtin.systemd_service:
     name: wg-quick@wg-fitlix
-    daemon_reload: "{{ filter_unit.changed }}"
+    daemon_reload: "{{ delivery_filter_unit.changed }}"
     enabled: true
-    state: "{{ 'restarted' if tunnel.changed or filter_unit.changed else 'started' }}"
+    state: "{{ 'restarted' if delivery_tunnel.changed or delivery_filter_unit.changed else 'started' }}"
 
 - name: Проверить фильтр туннеля
   ansible.builtin.command: nft list chain inet fitlix_ci ingress
@@ -79,7 +79,7 @@
     dest: /etc/ssh/fitlix-ci.conf
     mode: "0600"
     validate: /usr/sbin/sshd -t -f %s
-  register: sshd
+  register: delivery_sshd
 
 - name: Установить службу выделенного SSH
   ansible.builtin.copy:
@@ -96,11 +96,11 @@
       Restart=on-failure
       [Install]
       WantedBy=multi-user.target
-  register: service
+  register: delivery_service
 
 - name: Включить SSH для выкатки
   ansible.builtin.systemd_service:
-    daemon_reload: "{{ service.changed }}"
+    daemon_reload: "{{ delivery_service.changed }}"
     name: fitlix-ci-ssh
     enabled: true
-    state: "{{ 'restarted' if sshd.changed or service.changed else 'started' }}"
+    state: "{{ 'restarted' if delivery_sshd.changed or delivery_service.changed else 'started' }}"

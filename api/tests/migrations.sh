@@ -31,7 +31,7 @@ if output=$("${stack[@]}" up -d --wait --wait-timeout 60 api 2>&1); then
     exit 1
 fi
 [[ -z $("${stack[@]}" ps -q --status running api) ]]
-if ! "${stack[@]}" logs migrate | grep -q 'SQLSTATE 42P06'; then
+if ! "${stack[@]}" logs migrate | grep 'SQLSTATE 42P06' >/dev/null; then
     echo "$output" >&2
     exit 1
 fi
@@ -59,7 +59,7 @@ catalog=$(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FRO
 [[ $(sql fitlix_api 'SELECT count(*) FROM exercises.exercises WHERE is_bodyweight') == 12 ]]
 [[ $(sql fitlix 'SELECT count(*) FROM migrations.goose_db_version WHERE version_id = 1 AND is_applied') == 1 ]]
 "${stack[@]}" up -d --wait --wait-timeout 60 api
-migrate up | grep -q 'No pending migrations'
+migrate up | grep 'No pending migrations' >/dev/null
 status=$(migrate status)
 grep -q '^applied 00002_' <<< "$status"
 grep -q '^applied 00003_user_name.sql' <<< "$status"

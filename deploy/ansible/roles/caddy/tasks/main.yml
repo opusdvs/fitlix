@@ -62,13 +62,13 @@
     - name: Определить подключённые стенды при повторном запуске любого сценария
       ansible.builtin.stat:
         path: /opt/fitlix/caddy/compose.override.yaml
-      register: staging_enabled
+      register: caddy_staging_enabled
 
     - name: Определить адреса шлюзов Docker для доступа к production с VPS
       ansible.builtin.command: >-
         docker network inspect -f '{% raw %}{{(index .IPAM.Config 0).Gateway}}{% endraw %}'
-        fitlix-production_app {{ 'fitlix-staging_app' if staging_enabled.stat.exists else '' }}
-      register: proxy_gateways
+        fitlix-production_app {{ 'fitlix-staging_app' if caddy_staging_enabled.stat.exists else '' }}
+      register: caddy_proxy_gateways
       changed_when: false
 
     - name: Настроить публичные порты и локальный маршрут production
@@ -77,9 +77,9 @@
         mode: "0600"
         content: |
           COMPOSE_PROJECT_NAME=fitlix-caddy
-          COMPOSE_FILE=compose.yaml:compose.public.yaml{{ ':compose.override.yaml' if staging_enabled.stat.exists else '' }}
+          COMPOSE_FILE=compose.yaml:compose.public.yaml{{ ':compose.override.yaml' if caddy_staging_enabled.stat.exists else '' }}
           FITLIX_PROJECT=fitlix-production
-          FITLIX_GATEWAYS={{ proxy_gateways.stdout_lines | join(' ') }}
+          FITLIX_GATEWAYS={{ caddy_proxy_gateways.stdout_lines | join(' ') }}
 
     - name: Проверить Compose
       ansible.builtin.command: docker compose config --quiet

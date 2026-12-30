@@ -21,3 +21,9 @@ tfplan
 crash.log
 crash.*.log
 web/test-results/
+
+# Local checks
+/.tools
+**/playwright/.auth/
+**/storageState*.json
+**/playwright-report/

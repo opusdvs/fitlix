@@ -1,0 +1,38 @@
+min_version: 2.3.3
+lefthook: .tools/bin/lefthook
+glob_matcher: doublestar
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: index
+      run: python3 ci/quality.py staged safety
+    - name: gitleaks
+      run: python3 ci/quality.py staged secrets
+    - name: web
+      glob: "web/**/*.{ts,tsx,js,jsx,mjs,cjs,css}"
+      run: python3 ci/quality.py staged web
+    - name: api
+      glob: "api/**/*.{go,mod,sum}"
+      run: python3 ci/quality.py staged api
+    - name: infrastructure
+      glob:
+        - "**/*.{yaml,yml,json,sh,bash,tf,tfvars,py}"
+        - "**/Dockerfile*"
+        - "**/*.dockerfile"
+        - "deploy/ansible/**"
+      run: python3 ci/quality.py staged infra
+
+commit-msg:
+  jobs:
+    - run: python3 ci/quality.py message "{1}"
+
+pre-push:
+  jobs:
+    - name: outgoing
+      use_stdin: true
+      run: python3 ci/quality.py push "{1}"
+
+post-merge:
+  jobs:
+    - run: python3 ci/quality.py merged

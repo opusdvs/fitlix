@@ -664,6 +664,20 @@ Compose синхронизирует изменения в `web/src` с Next.js 
 
 Для проверки сбоя выполните `docker compose stop postgres`. Запрос `GET /api/v1/health` вернёт `503` и `{"status":"unavailable"}`. После `docker compose start postgres` повторите проверку на странице. Когда БД будет готова, API вернёт `200`.
 
+### Git Hooks
+
+Для разработки на Linux, macOS и сервере без GUI установите локальные инструменты командой `python3 ci/bootstrap.py`. Включите их в текущем терминале через `export PATH="$PWD/.tools/bin:$PATH"`. Установка не затрагивает Compose и не требует root. При новом клонировании повторите её.
+
+| Задача | Команда из корня |
+|---|---|
+| Проверить конфигурацию и установку | `lefthook validate && lefthook check-install` |
+| Восстановить хуки | `lefthook install` |
+| Проверить индекс | `lefthook run pre-commit` |
+| Проверить все компоненты перед push вручную | `lefthook run pre-push </dev/null` |
+| Запустить быстрые или полные проверки | `python3 ci/quality.py fast` или `python3 ci/quality.py full` |
+
+При ошибке откройте [диагностику и описание проверок](docs/development.md). Для рабочего дерева и индекса результаты могут отличаться. Сравните `git diff` и `git diff --cached`, исправьте причину и повторите команду. Если после слияния изменились миграции или настройки, изучите уведомление и [порядок работы с локальной БД](#postgresql-и-миграции).
+
 ### Проверки
 
 Выполняйте команды во втором терминале при работающем окружении.
@@ -769,10 +783,11 @@ SQL входит в образ при сборке. Если добавили м
 
 [GitHub Actions](https://github.com/opusdvs/fitlix/actions/workflows/fitlix.yml) проверяет PR, `main` и теги выпуска. Для слияния в `main` нужен успешный статус `CI`. После слияния и для тегов `vX.Y.Z-rc.N` проверенные образы выкатываются на staging. Доступ к production включается отдельно перед стабильным релизом. [Настройка, проверка и откат](deploy/ci.md).
 
-Для воспроизведения проверок из корня проекта нужны Go 1.27.4 с компилятором C, Node.js 26.13.1, pnpm 12.24.0, Docker с Buildx и Compose. Для Android установите [JDK 21 и Android SDK](android/README.md#окружение). Для инфраструктуры установите actionlint 1.7.12, ShellCheck, Python 3.14 с PyYAML, jq, ansible-core 2.20.1 и Terraform 1.12.2.
+Для воспроизведения проверок из корня проекта нужны Go 1.27.4 с компилятором C, Node.js 26.13.1, pnpm 12.24.0, Docker с Buildx и Compose. Для Android установите [JDK 21 и Android SDK](android/README.md#окружение). Для инфраструктуры установите Python 3.14, jq и Terraform 1.12.2. Остальные инструменты поставит `python3 ci/bootstrap.py`. Обязательный статус `CI` включает проверку Lefthook, сообщений коммитов и секретов в задании `infrastructure`.
 
 ```bash
-(cd web && pnpm install --frozen-lockfile && pnpm check && pnpm build)
+(cd web && pnpm install --frozen-lockfile)
+./ci/web.sh
 (cd android && ./gradlew assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest lintDebug lintRelease)
 ./ci/api.sh
 ./api/tests/migrations.sh
