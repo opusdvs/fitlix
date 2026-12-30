@@ -292,6 +292,10 @@
   row-gap: var(--space-12);
 }
 
+.create[hidden] {
+  display: none;
+}
+
 .create[data-variant="secondary"] {
   justify-self: end;
   letter-spacing: var(--tracking-small);

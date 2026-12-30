@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useId,
   useLayoutEffect,
@@ -51,6 +52,11 @@ function appliedConditions(filter: ExerciseFilter) {
 function useFilters() {
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const attachSearch = useCallback((input: HTMLInputElement | null) => {
+    search.current = input;
+    // Keep text entered into the server-rendered field before hydration.
+    if (input?.value) setQuery(input.value);
+  }, []);
   const [filter, setFilter] = useState<ExerciseFilter>({ type: "all" });
   const [adding, startAdding] = useTransition();
 
@@ -60,7 +66,7 @@ function useFilters() {
     search.current?.focus();
   }
 
-  return { query, setQuery, filter, setFilter, search, reset, adding, startAdding };
+  return { query, setQuery, filter, setFilter, search, attachSearch, reset, adding, startAdding };
 }
 
 const FiltersContext = createContext<ReturnType<typeof useFilters> | null>(null);
@@ -81,14 +87,14 @@ export function ExerciseFilters({
   const filters = useFilters();
   const [open, setOpen] = useState(false);
   if (hidden) return children;
-  const { query, setQuery, filter, setFilter, search, reset, adding } = filters;
+  const { query, setQuery, filter, setFilter, search, attachSearch, reset, adding } = filters;
   const applied = appliedConditions(filter);
   const count = applied.length;
   return (
     <div className={styles.catalog}>
       <div className={styles.filters} inert={adding}>
         <TextField
-          ref={search}
+          ref={attachSearch}
           className={styles.search}
           type="search"
           aria-label="Поиск по названию"

@@ -126,6 +126,7 @@ export function WorkoutList({
                 folded,
                 toggleExercise,
                 markSet: list.markSet,
+                rememberRemoval: list.rememberRemoval,
                 planGoals: list.active?.planGoals,
                 previousResults: list.active?.previousResults,
                 confirmedRepeatIds,
@@ -147,6 +148,7 @@ type Recording = Pick<ReturnType<typeof useWorkout>, "folded" | "toggleExercise"
   workoutId?: string;
   catalogHref: string;
   markSet: ReturnType<typeof useWorkoutList>["markSet"];
+  rememberRemoval: ReturnType<typeof useWorkoutList>["rememberRemoval"];
   planGoals?: ActiveWorkout["planGoals"];
   previousResults?: ActiveWorkout["previousResults"];
   confirmedRepeatIds?: Set<string>;
@@ -258,6 +260,7 @@ export function Blocks<T extends EditableBlock>({
   function requestRemoval(block: EditableBlock, set?: SetDraft, position?: number) {
     const name = `«${block.exercise.name}»`;
     const perform = () => {
+      recording?.rememberRemoval(block.id, set?.id);
       if (set) {
         editSets(block.id, (sets) => sets.filter((row) => row.id !== set.id));
         setMessage(`Удалён подход ${position} ${name}`);

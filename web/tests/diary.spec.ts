@@ -2339,6 +2339,7 @@ test("edits completed results together, discards local changes and moves the ent
   );
   await main.getByRole("link", { name: /После правки/ }).click();
   await expect(page).toHaveURL(record);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("После правки");
   await page.reload();
   await expect(main).toContainText("25 минут");
   await expect(main).toContainText("4,125 км");

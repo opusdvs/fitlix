@@ -14,6 +14,26 @@ class RecorderTest {
     private val bench = Exercise("1", "Жим", "strength", false, "chest")
     private val run = Exercise("2", "Бег", "cardio", false)
 
+    @Test fun undoMergesOnlyTheRemovedResultIntoTheCurrentDraftOnce() {
+        val firstSet = Line("a", "70", "10")
+        val secondSet = Line("b", "72,5", "8", true)
+        val press = EditableBlock("press", bench, listOf(firstSet, secondSet))
+        val jog = EditableBlock("jog", run, listOf(Line("jog", "15")))
+        val draft = Draft("", "2026-12-22", "", listOf(press, jog))
+        val removedSet = RemovedResult(press, 0, secondSet.id)
+        val editedSet = firstSet.copy(first = "71,")
+        val pending = removedSet.removeFrom(draft).change(press.id) { it.replace(editedSet) }
+        val restored = removedSet.restore(pending)
+        assertEquals(listOf(editedSet, secondSet), restored.blocks.first().lines)
+        assertEquals(restored, removedSet.restore(restored))
+
+        val removedExercise = RemovedResult(press, 0, null)
+        val changed = removedExercise.removeFrom(draft).copy(notes = "Интервалы")
+        val reopened = removedExercise.restore(changed)
+        assertEquals(draft.copy(notes = "Интервалы"), reopened)
+        assertEquals(reopened, removedExercise.restore(reopened))
+    }
+
     @Test fun markReportsOnlyAcceptedChanges() = runTest {
         val workout = first.copy(exercises = listOf(
             Block("a", bench, listOf(Lift("set", 90000, 6), Lift("empty", null, null))),

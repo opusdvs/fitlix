@@ -678,6 +678,32 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Подход 1, 62,5 кг × 8").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun undoRestoresSetAndExerciseInTheirOriginalPositions() {
+        val service = TestDiary()
+        val blocks = listOf(
+            Block("squat", Exercise("1", "Приседания", "strength", false, "legs"), emptyList()),
+            Block("press", Exercise("2", "Жим ногами", "strength", false, "legs"),
+                listOf(Lift("a", 80000, 10), Lift("b", 85000, 8, true), Lift("c", 90000, 6))),
+            Block("run", Exercise("3", "Бег", "cardio", false), emptyList(), Cardio(null, null)),
+        )
+        runBlocking { service.update(service.start(null, null, 0).copy(exercises = blocks), false) }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        tap("Продолжить тренировку")
+        for (label in listOf("Удалить подход 2 «Жим ногами»", "Убрать из тренировки «Жим ногами»")) {
+            compose.onNodeWithContentDescription(label).performScrollTo().performClick()
+            tap("Удалить")
+            compose.onNodeWithText("Отменить").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Отменить").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Жим ногами, Кг, 2").assertTextEquals("85")
+            compose.onNodeWithContentDescription("Готов, подход 2").assertIsOn()
+        }
+        tap("Свернуть")
+        tap("Продолжить тренировку")
+        compose.onNodeWithText("1 / 3").assertExists()
+        assertEquals(blocks, runBlocking { service.active() }?.exercises)
+    }
+
     @Test fun activeWorkoutExposesTechniqueAndRowActionsWithoutLeavingTheWorkout() {
         val service = TestDiary()
         val exercise = Exercise("1", "Болгарские выпады", "strength", false, "legs", true)
@@ -707,6 +733,10 @@ class DiaryDeviceTest {
         action("Переместить упражнение «Болгарские выпады»")
         compose.onNodeWithText("Вниз").assertIsNotEnabled()
         action("Убрать из тренировки «Бег»")
+        compose.onNodeWithContentDescription("Убрать из тренировки «Бег»").assertDoesNotExist()
+        compose.onNodeWithText("Упражнение удалено").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(5_100)
+        compose.onNodeWithText("Отменить").assertDoesNotExist()
         compose.onNodeWithText("Бег").assertDoesNotExist()
         action("Название, дата и заметки")
         compose.onNodeWithText("Название тренировки").assertExists()

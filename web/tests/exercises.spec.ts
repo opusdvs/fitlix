@@ -13,6 +13,26 @@ const workout = "/app/workouts/new";
 const picker = "/app/exercises?from=workout";
 const endpoint = "**/api/v1/exercises";
 
+test("keeps a search entered before the catalog scripts load", async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.goto(picker, { waitUntil: "commit" });
+  const search = page.getByRole("searchbox");
+  try {
+    await expect(search).toBeEditable();
+    await search.fill("жим");
+  } finally {
+    scripts.resolve();
+  }
+  await page.waitForLoadState("load");
+  await expect(page.getByRole("button", { name: "Сбросить", exact: true })).toBeVisible();
+  await expect(search).toHaveValue("жим");
+  await expect(page.getByRole("button", { name: "Выбрать упражнение «Бег»" })).toHaveCount(0);
+});
+
 async function expectResetAboveSelection(page: Page) {
   const reset = page.getByRole("button", { name: "Сбросить фильтры" });
   const action = (await reset.boundingBox())!;

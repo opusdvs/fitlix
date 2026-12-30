@@ -37,6 +37,7 @@ internal fun ExerciseCard(
     block: EditableBlock, index: Int, state: Recording, recorder: Recorder, enabled: Boolean,
     requesters: MutableMap<Pair<String, String>, FocusRequester>, order: ExerciseOrder, demo: Demo?,
     onFocus: (String) -> Unit, onToggle: (Line) -> Unit, onNote: () -> Unit, onReplace: () -> Unit,
+    onRemove: (String?) -> Unit,
 ) {
     val item = block.exercise
     val plan = state.confirmed.planGoals.find { it.id == block.id }
@@ -63,11 +64,11 @@ internal fun ExerciseCard(
     }
 
     fun dropExercise() {
-        recorder.edit(true) { copy(blocks = blocks.filterNot { it.id == block.id }) }
+        onRemove(null)
         removeExercise = false
     }
     fun dropSet(id: String) {
-        recorder.edit(true) { change(block.id) { b -> b.copy(lines = b.lines.filterNot { it.id == id }) } }
+        if (block.lines.any { it.id == id }) onRemove(id)
         removeSet = null
     }
 

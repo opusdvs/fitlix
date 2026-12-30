@@ -391,6 +391,73 @@ test.describe("editing an active workout", () => {
   test.describe("workout completion", completionTests);
   test.describe("workout cancellation", cancellationTests);
 
+  test("undo restores the removed set and exercise in place without reverting other edits", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Выбрать упражнение «Приседания»").click();
+    await button("Выбрать упражнение «Жим ногами»").click();
+    await addExercise(page, "Бег");
+    const list = page.getByRole("list", { name: "Упражнения" });
+    const press = list.getByRole("listitem").filter({ hasText: "Жим ногами" });
+    const saved = page.getByText("Изменения сохранены");
+    const undo = button("Отменить");
+    for (const [i, weight] of ["60", "72,5", "80"].entries()) {
+      await press.getByRole("button", { name: /Добавить подход/ }).click();
+      await press
+        .getByLabel(/Вес, кг, подход/)
+        .nth(i)
+        .fill(weight);
+      await press
+        .getByLabel(/Повторения, подход/)
+        .nth(i)
+        .fill(String(12 - i));
+    }
+    await press.getByRole("checkbox").nth(1).check();
+    await expect(saved).toBeVisible();
+    await press.getByRole("button", { name: /Удалить подход 2/ }).click();
+    await button("Удалить").click();
+    await expect(press.getByRole("checkbox")).toHaveCount(2);
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await undo.click();
+    await expect(press.getByRole("checkbox").nth(1)).toBeChecked();
+    await expect(undo).toHaveCount(0);
+
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await button("Убрать из тренировки «Жим ногами»").click();
+    await button("Удалить").click();
+    await expect(press).toHaveCount(0);
+    await expect(saved).toBeVisible();
+    await list.getByLabel(/Время, мин/).fill("15");
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await undo.click();
+    await expect(saved).toBeVisible();
+    await page.reload();
+    await expect(list.locator("strong")).toHaveText(["Приседания", "Жим ногами", "Бег"]);
+    await expect(press.getByRole("checkbox")).toHaveCount(3);
+    await expect(press.getByRole("checkbox").nth(1)).toBeChecked();
+    await expect(press.getByLabel(/Вес, кг, подход 2/)).toHaveValue("72,5");
+    await expect(press.getByLabel(/Повторения, подход 2/)).toHaveValue("11");
+    await expect(list.getByLabel(/Время, мин/)).toHaveValue("15");
+    await button("Убрать из тренировки «Приседания»").click();
+    for (const name of ["Жим ногами", "Бег"]) {
+      await button(`Убрать из тренировки «${name}»`).click();
+      await button("Удалить").click();
+    }
+    await expect(undo).toBeVisible();
+    await undo.click();
+    await expect(list.getByLabel(/Время, мин/)).toHaveValue("15");
+    await page.clock.install();
+    await button("Убрать из тренировки «Бег»").click();
+    await button("Удалить").click();
+    await expect(undo).toBeVisible();
+    await page.clock.fastForward(5000);
+    await expect(undo).toHaveCount(0);
+    await expect(saved).toBeVisible();
+  });
+
   test("system theme follows the device without losing a set in progress", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "light" });

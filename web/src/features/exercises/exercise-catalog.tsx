@@ -163,7 +163,8 @@ export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchiv
       variant="secondary"
       className={styles.create}
       data-picker={!!selection}
-      disabled={adding}
+      hidden={!slot}
+      disabled={!slot || adding}
       aria-haspopup="dialog"
       onClick={() => setAction({ kind: "create" })}
     >

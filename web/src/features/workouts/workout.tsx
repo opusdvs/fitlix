@@ -5,6 +5,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,13 +17,13 @@ import { useSession } from "../auth/session-sync";
 import { setExerciseNote, type Exercise } from "../exercises/api";
 import { startWorkout, type ActiveWorkout, type WorkoutExercise } from "./api";
 import { blockActions, newExerciseBlock } from "./blocks";
-import { emptyCardio } from "./cardio";
+import { describeCardioGoal, emptyCardio } from "./cardio";
 import { clearDrafts, hasDrafts } from "./draft-storage";
 import { recoverStart, type ListUpdate } from "./editor";
 import { vibrate } from "./haptics";
 import { startFromRecord, type RecordStart, type StartConflict } from "./start-from-record";
 import { useRestTimer } from "./rest-timer";
-import { canComplete, newSet, setCompleted } from "./sets";
+import { canComplete, newSet, setCompleted, setLabels, setParts } from "./sets";
 import { useWorkoutEditor } from "./use-workout-editor";
 
 // A start conflict confirms an active workout without disclosing its ID.
@@ -291,10 +292,28 @@ export function WorkoutEntry({
   return children;
 }
 
+type RemovedResult = {
+  workoutId?: string;
+  title: string;
+  detail: string;
+  restore: ListUpdate;
+};
+
+function insertOnce<T extends { id: string }>(items: T[], index: number, item: T) {
+  if (items.some((current) => current.id === item.id)) return items;
+  return items.toSpliced(Math.min(index, items.length), 0, item);
+}
+
 export function useWorkoutList(initial: ActiveWorkout | null) {
   const { editor, rest, selection, setSelection, addedBlockRef, status } = useWorkout();
   const active = editor.active(initial);
   const items = active?.exercises ?? selection;
+  const [removed, setRemoved] = useState<RemovedResult | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
 
   function edit(update: ListUpdate, typing = false) {
     if (active) editor.editList(active, update, typing);
@@ -302,6 +321,44 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
   }
 
   const actions = blockActions(edit);
+  function rememberRemoval(id: string, setId?: string) {
+    const index = items.findIndex((item) => item.id === id);
+    const block = items[index];
+    if (!block) return;
+    const { sets, exercise, cardio } = block;
+    const workoutId = active?.id;
+    if (setId) {
+      const position = sets.findIndex((set) => set.id === setId);
+      const set = sets[position];
+      if (!set || exercise.type !== "strength") return;
+      setRemoved({
+        workoutId,
+        title: `Подход ${position + 1} удалён`,
+        detail: `${exercise.name} · ${setParts(set, !!exercise.isBodyweight, false).join("")}`,
+        restore: (current) =>
+          current.map((item) =>
+            item.id === id ? { ...item, sets: insertOnce(item.sets, position, set) } : item,
+          ),
+      });
+    } else {
+      const result = cardio
+        ? describeCardioGoal(cardio)
+        : `${sets.length} ${setLabels(sets.length).label}`;
+      setRemoved({
+        workoutId,
+        title: "Упражнение удалено",
+        detail: result ? `${exercise.name} · ${result}` : exercise.name,
+        restore: (current) => insertOnce(current, index, block),
+      });
+    }
+  }
+
+  function undoRemoval() {
+    if (!removed || removed.workoutId !== active?.id) return;
+    edit(removed.restore);
+    setRemoved(null);
+  }
+
   function markSet(blockId: string, setId: string, completed: boolean) {
     const block = items.find((item) => item.id === blockId);
     const set = block?.sets.find((item) => item.id === setId);
@@ -344,6 +401,9 @@ export function useWorkoutList(initial: ActiveWorkout | null) {
     items,
     active,
     restored: editor.restored,
+    removed: removed?.workoutId === active?.id ? removed : null,
+    rememberRemoval,
+    undoRemoval,
     locked: status === "starting",
     add,
     replace,

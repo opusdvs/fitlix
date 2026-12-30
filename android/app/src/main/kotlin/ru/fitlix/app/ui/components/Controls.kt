@@ -38,7 +38,7 @@ import ru.fitlix.app.ui.theme.RhythmShapes as Shapes
 import ru.fitlix.app.ui.theme.RhythmSpace as Space
 import ru.fitlix.app.ui.theme.RhythmType as Type
 
-enum class ButtonVariant { Primary, PrimaryCompact, Secondary, SecondaryCompact, Highlight, Quiet, Warning, WarningLarge, Danger }
+enum class ButtonVariant { Primary, PrimaryCompact, Secondary, SecondaryCompact, Highlight, HighlightCompact, Quiet, Warning, WarningLarge, Danger }
 
 @Composable
 fun FitlixButton(
@@ -53,13 +53,13 @@ fun FitlixButton(
     val (background, foreground) = when (variant) {
         ButtonVariant.Primary, ButtonVariant.PrimaryCompact -> Colors.action to Colors.onAction
         ButtonVariant.Secondary, ButtonVariant.SecondaryCompact -> Colors.tint to Colors.ink
-        ButtonVariant.Highlight -> Colors.highlight to Colors.onHighlight
+        ButtonVariant.Highlight, ButtonVariant.HighlightCompact -> Colors.highlight to Colors.onHighlight
         ButtonVariant.Quiet -> Colors.soft to Colors.action
         ButtonVariant.Warning, ButtonVariant.WarningLarge -> Colors.errorBackground to Colors.error
         ButtonVariant.Danger -> Colors.error to Colors.onError
     }
     val compact = variant == ButtonVariant.Quiet || variant == ButtonVariant.Warning ||
-        variant == ButtonVariant.SecondaryCompact || variant == ButtonVariant.PrimaryCompact
+        variant == ButtonVariant.SecondaryCompact || variant == ButtonVariant.PrimaryCompact || variant == ButtonVariant.HighlightCompact
     val shape = if (compact && variant != ButtonVariant.PrimaryCompact) Shapes.field else Shapes.control
     val source = remember { MutableInteractionSource() }
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 44.dp) {

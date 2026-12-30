@@ -75,6 +75,17 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
   const recording = useRef<HTMLDivElement>(null);
   const showPanel = items.length > 0 || !!comparison;
   const actions = useActionsHeight(recording, showPanel);
+  const undo = list.removed && !comparison && (
+    <div className={styles.undo}>
+      <div role="status">
+        <strong>{list.removed.title}</strong>
+        <span>{list.removed.detail}</span>
+      </div>
+      <Button variant="highlight" disabled={list.locked} onClick={list.undoRemoval}>
+        Отменить
+      </Button>
+    </div>
+  );
 
   function handleAction() {
     if (!action) return;
@@ -131,6 +142,7 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
           <aside className={styles.panel} aria-label="Запись тренировки">
             {info}
             <div className={styles.actions} ref={actions} data-resting={!!resting && !comparison}>
+              {undo}
               {comparison && details.conflict ? (
                 <ReviewChanges comparison={comparison} confirmed={details.conflict} valid={valid} />
               ) : (
@@ -193,6 +205,7 @@ export function WorkoutScreen({ initial }: { initial: ActiveWorkout | null }) {
         <>
           {info}
           {exerciseList}
+          {undo && <div className={styles.emptyUndo}>{undo}</div>}
         </>
       )}
     </>

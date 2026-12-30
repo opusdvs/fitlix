@@ -347,6 +347,14 @@ it.each([
   expect(html.match(/<ul\b/g)).toHaveLength(1);
 });
 
+it("keeps search available but hides the create action until it reaches the header", async () => {
+  const html = await renderCatalog([exercise, pullUps]);
+  expect(html.match(/<input[^>]*type="search"[^>]*>/)?.[0]).not.toContain("disabled");
+  expect(html).toMatch(
+    /<button[^>]*hidden[^>]*disabled[^>]*><svg.*?<\/svg>Создать упражнение<\/button>/s,
+  );
+});
+
 it("groups exercises by API type and previews only recognized exercise names", async () => {
   const html = await renderCatalog([
     { isPersonal: false, id: "999", name: "Бег", type: "cardio" },

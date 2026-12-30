@@ -485,6 +485,7 @@ button.collapse {
   .shell[data-workout="true"] .header[data-active="true"] .top {
     grid-column: 2 / -1;
     justify-self: end;
+    flex-wrap: nowrap;
   }
 
   .header > [data-workout-clock] {

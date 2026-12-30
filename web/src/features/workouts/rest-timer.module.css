@@ -195,6 +195,14 @@ button.clock[data-variant] {
   gap: var(--space-8);
   font: var(--font-section);
   letter-spacing: var(--tracking-section);
+  white-space: nowrap;
+}
+
+@container (width < 332px) {
+  .finished strong {
+    font: var(--font-button);
+    letter-spacing: var(--tracking-button);
+  }
 }
 
 .finished strong::before {
