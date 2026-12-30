@@ -96,7 +96,8 @@ class CalendarTest {
     @Test fun copyOpensAnIndependentDraftThenPostsEditedNameAndOrderedGoals() = withCalendar { server, api ->
         val diary = Diary(api, this) { fail() }
         val today = LocalDate.now()
-        val target = today.plusDays(2)
+        // Keep this request sequence independent of the current week's background refresh.
+        val target = today.plusWeeks(1)
         val source = today.minusDays(1)
         try {
             diary.copyPlan(CopyChoice("5", 3, "План", source, true, source))

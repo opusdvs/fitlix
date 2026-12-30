@@ -69,8 +69,11 @@ class ProgressApiTest {
         server.enqueue(MockResponse().setBody(result))
         val record = api.summary("7")
         assertEquals("20000", record.volume?.grams)
-        assertEquals("−0,25 кг", record.volume?.comparison?.deltaLabel())
-        assertEquals("Без изменений", record.volume?.comparison?.copy(deltaGrams = "0")?.deltaLabel())
+        val comparison = requireNotNull(record.volume?.comparison)
+        assertEquals(MetricChange("−0,25 кг", ChangeDirection.Decrease), comparison.volumeChange())
+        assertEquals(MetricChange("+0,25 кг", ChangeDirection.Increase), comparison.copy(deltaGrams = "250").volumeChange())
+        assertEquals(MetricChange("Без изменений"), comparison.copy(deltaGrams = "0").volumeChange())
+        assertNull(comparison.copy(deltaGrams = null).volumeChange())
         assertEquals(mapOf(2 to "20000"), record.exercises.single().volumeGramsBySet)
     }
 

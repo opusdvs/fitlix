@@ -14,6 +14,7 @@ import ru.fitlix.app.R
 import ru.fitlix.app.ui.components.*
 import ru.fitlix.app.workouts.WorkoutClock
 import ru.fitlix.app.workouts.formatAmount
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -70,13 +71,13 @@ internal fun HomeScreen(diary: Diary, profile: () -> Unit, initial: String) {
             return@DiaryPage
         }
         if (data == null && ui.error != null && ui.canRetry && !ui.draftUnreadable) {
-            WeekCard(null, diary::openCalendar)
+            WeekCard(null, enabled, diary::openCalendar)
             LoadError("Не удалось загрузить дневник", diary::retry)
             return@DiaryPage
         }
         Feedback(diary)
         if (data == null) return@DiaryPage
-        WeekCard(data, diary::openCalendar)
+        WeekCard(data, enabled, diary::openCalendar)
         when {
             running -> DiaryCard(hero = true) {
                 val recording = ui.recorder?.state?.collectAsStateWithLifecycle()?.value
@@ -180,10 +181,10 @@ private fun PreviewList(entry: Entry, hero: Boolean = true) {
 }
 
 @Composable
-private fun WeekCard(data: Overview?, open: (LocalDate) -> Unit) {
+private fun WeekCard(data: Overview?, enabled: Boolean, open: (LocalDate) -> Unit) {
     val week = data?.week
     val today = data?.date?.let(LocalDate::parse) ?: LocalDate.now()
-    val monday = today.minusDays(today.dayOfWeek.value - 1L)
+    val monday = today.with(DayOfWeek.MONDAY)
     DiaryCard {
         val totals = week?.let { calendarTotal(it.completedCount, it.plannedCount) } ?: "Текущая неделя"
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,12 +205,12 @@ private fun WeekCard(data: Overview?, open: (LocalDate) -> Unit) {
                     Text(label, color = C.secondary, style = T.caption)
                     Spacer(Modifier.height(4.dp))
                     FitlixDayCell(date.dayOfMonth, date.toString().displayDate(), { open(date) },
-                        today = today == date,
+                        today = today == date, enabled = enabled,
                         marked = (day?.completedCount ?: 0) > 0, planned = (day?.plannedCount ?: 0) > 0)
                 }
             }
         }
         FitlixButton("Открыть календарь", { open(today) }, Modifier.fillMaxWidth(), ButtonVariant.Quiet,
-            trailingIcon = { RhythmIcon(R.drawable.chevron_right) })
+            enabled = enabled, trailingIcon = { RhythmIcon(R.drawable.chevron_right) })
     }
 }

@@ -141,7 +141,9 @@ class DiaryDeviceTest {
         fun chooseSquat() {
             tap("Заменить")
             compose.onNodeWithContentDescription("Выбрать: Бег").assertDoesNotExist()
+            tap("Фильтры")
             tap("Избранное")
+            tap("Применить")
             compose.onNodeWithText("В избранном нет других упражнений").assertExists()
             tap("Показать все упражнения")
             compose.onNodeWithContentDescription("Выбрать: Приседания").performScrollTo().performClick()
@@ -445,6 +447,10 @@ class DiaryDeviceTest {
             var finished = false
             var reads = 0
             override suspend fun overview(date: LocalDate): Overview {
+                if (finished) {
+                    val last = Entry("8", 1, "Приседания и бег", listOf(Preview("Приседания", 1)), today)
+                    return Overview(today, Week(1, 0, listOf(Day(today, 1, 0))), emptyList(), null, last)
+                }
                 val last = Entry("5", 3, "Приседания и бег",
                     listOf(Preview("Приседания", 1), Preview("Бег", 0, 20, 3200)), source)
                 return Overview(today, Week(0, 0, emptyList()), emptyList(), null, last)
@@ -520,8 +526,12 @@ class DiaryDeviceTest {
         compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
         compose.onNodeWithText("Сохранено").assertExists()
         tap("Повторить")
-        compose.onNodeWithText("+2 повт.").assertExists()
+        compose.onNodeWithText("+2 повтора").assertExists()
         compose.runOnIdle { assertEquals(2, service.reads) }
+        tap("Открыть календарь")
+        tap("Главная")
+        compose.onNodeWithText("1 занятие").assertExists()
+        compose.onNode(hasContentDescription("сегодня, есть тренировка", substring = true)).assertHasClickAction()
     }
 
     private fun diaryWithCatalog(recent: List<RecentExercise> = emptyList()): Diary {
@@ -529,6 +539,7 @@ class DiaryDeviceTest {
             override suspend fun catalog() = ExerciseCatalog(super.catalog().exercises + listOf(
                 Exercise("2", "Жим штанги лёжа", "strength", false, "chest"),
                 Exercise("3", "Бег", "cardio", false),
+                Exercise("4", "Жим ногами", "strength", false, "legs"),
             ), recent)
         }
         val diary = Diary(service, scope) { fail() }
@@ -559,10 +570,22 @@ class DiaryDeviceTest {
         fun select(name: String) {
             compose.onNodeWithContentDescription("Выбрать: $name").performScrollTo().performClick()
         }
-        select("Приседания")
-        select("Жим штанги лёжа")
+        val search = compose.onNodeWithContentDescription("Поиск по названию")
+        search.performTextReplacement("жим")
         val filter = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        tap("Фильтры")
+        compose.onNode(hasText("Ноги") and filter).performScrollTo().performClick()
+        tap("Применить")
+        select("Жим ногами")
+        compose.onNodeWithContentDescription("Снять фильтр «Ноги»").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Снять фильтр «Силовые»").assertExists()
+        select("Жим штанги лёжа")
         compose.onNode(hasText("Кардио") and filter).performScrollTo().performClick()
+        search.assertTextEquals("жим")
+        compose.onNodeWithText("Ничего не найдено").assertExists()
+        tap("Сбросить фильтры")
+        search.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+        compose.onNodeWithContentDescription("Снять выбор: Жим ногами").assertIsSelected()
         select("Бег")
         compose.onNodeWithText("Выбрано 3").assertIsDisplayed()
         compose.onNodeWithContentDescription("Убрать «Жим штанги лёжа» из выбора").performClick()
@@ -579,7 +602,7 @@ class DiaryDeviceTest {
         compose.onNodeWithText("Добавить упражнение").assertExists()
         compose.runOnIdle {
             val blocks = diary.recorder!!.state.value.draft.blocks
-            assertEquals(listOf("Приседания", "Бег"), blocks.map { it.exercise.name })
+            assertEquals(listOf("Жим ногами", "Бег"), blocks.map { it.exercise.name })
         }
     }
 
@@ -592,7 +615,7 @@ class DiaryDeviceTest {
         compose.onNodeWithText("Добавить ещё").assertExists()
         compose.runOnIdle {
             val blocks = diary.calendar.state.value.form!!.draft.blocks
-            assertEquals(listOf("Приседания", "Бег"), blocks.map { it.exercise.name })
+            assertEquals(listOf("Жим ногами", "Бег"), blocks.map { it.exercise.name })
         }
     }
 
@@ -707,7 +730,9 @@ class DiaryDeviceTest {
         star("Мой бег").assertIsOff().performScrollTo().performClick()
         tap("Начать тренировку")
         tap("Открыть каталог")
+        tap("Фильтры")
         tap("Избранное")
+        tap("Применить")
         star("Приседания").assertIsOn()
         star("Мой бег").assertIsOn().performScrollTo().performClick()
         star("Мой бег").assertDoesNotExist()
@@ -724,12 +749,39 @@ class DiaryDeviceTest {
         compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
         tap("Упражнения")
         val search = compose.onNodeWithContentDescription("Поиск по названию")
+        val filters = compose.onNodeWithText("Фильтры")
+        val title = compose.onNodeWithText("Упражнения").fetchSemanticsNode().boundsInRoot
+        val create = compose.onNodeWithText("Создать упражнение").fetchSemanticsNode().boundsInRoot
+        assertTrue(create.left > title.right && create.center.y in title.top..title.bottom)
+        filters.assertIsDisplayed().assert(hasText("0"))
+        compose.onNodeWithText("Все").assertIsSelected()
         search.performTextReplacement("Приседания")
-        compose.onNodeWithText("Все группы").assertExists()
+        filters.assert(hasText("0"))
+        tap("Фильтры")
+        compose.onNodeWithText("Все группы").assertIsSelected()
+        val legs = compose.onNode(hasText("Ноги") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        legs.performScrollTo().performClick().assertIsSelected()
+        tap("Только мои")
+        tap("Избранное")
+        tap("Применить")
+        filters.assert(hasText("4"))
+        compose.onNodeWithContentDescription("Снять фильтр «Только мои»").assertExists()
+        compose.onNodeWithContentDescription("Снять фильтр «Избранное»").assertExists()
+        compose.onNodeWithText("Силовые").assertIsSelected()
+        tap("Фильтры")
+        tap("Только мои")
+        tap("Отмена")
+        filters.assert(hasText("4"))
         tap("Кардио")
+        filters.assert(hasText("3"))
+        tap("Фильтры")
         compose.onNodeWithText("Все группы").assertDoesNotExist()
+        compose.onNodeWithText("Только мои").assertIsOn()
+        tap("Отмена")
+        search.assertTextEquals("Приседания")
         compose.onNodeWithText("Ничего не найдено").assertExists()
-        tap("Сбросить")
+        tap("Сбросить фильтры")
+        filters.assert(hasText("0"))
         compose.onNodeWithContentDescription("Показать технику упражнения «Приседания»").assertHasClickAction()
         search.performTextReplacement("Жим с паузой")
         tap("Создать упражнение")
@@ -737,8 +789,11 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Название").assertTextEquals("Жим с паузой")
         tap("Отмена")
         search.assertTextEquals("Жим с паузой")
+        tap("Фильтры")
         tap("Только мои")
         compose.onNodeWithText("Только мои").assertIsOn()
+        tap("Применить")
+        filters.assert(hasText("1"))
     }
 
     @Test fun catalogTechniqueCanBePausedAndResumed() {

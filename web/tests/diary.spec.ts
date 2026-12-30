@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { testAccount, testOptions } from "./auth";
 import { collapseAndResumeBackdatedWorkout } from "./completion";
-import { addExercise } from "./picker";
+import { addExercise, chooseGroup, editFilters, expectGroup, usesFilterSheet } from "./picker";
 import { planTests } from "./plans";
 import { createPlan, planStartTests } from "./plan-start";
 
@@ -82,10 +82,7 @@ test("recent exercises share the picker selection and are added once in tap orde
       );
     }
   }
-  await deleteCompletedWorkouts(
-    page,
-    [newer, older].map((record) => record.replace("/app/", "/api/v1/") + "/summary"),
-  );
+  await deleteCompletedWorkouts(page, [newer, older].map(summaryApiPath));
 });
 
 for (const width of [320, 390, 768, 1024, 1440]) {
@@ -323,7 +320,7 @@ for (const width of [390, 1440]) {
     await open.click();
     await expect(page).toHaveURL(record);
     await expect(main.getByText("Прошлая тренировка", { exact: true })).toBeVisible();
-    await deleteCompletedWorkouts(page, [record.replace("/app/", "/api/v1/") + "/summary"]);
+    await deleteCompletedWorkouts(page, [summaryApiPath(record)]);
     await page.goto("/app");
     await expect(first).toBeVisible();
     await expect(total).toHaveText("Нет тренировок");
@@ -499,7 +496,7 @@ test("refreshes the diary after a repeat source changes or disappears", async ({
   await expect(page.getByRole("heading", { name })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await repeat.click();
-  await deleteCompletedWorkouts(other, [record.replace("/app/", "/api/v1/") + "/summary"]);
+  await deleteCompletedWorkouts(other, [summaryApiPath(record)]);
   await confirm.click();
   await expect(dialog.getByRole("alert")).toContainText("Тренировка больше недоступна");
   await dialog.getByRole("button", { name: "Закрыть" }).click();
@@ -541,7 +538,7 @@ test("keeps the active workout accessible when the diary refresh after a repeat 
   await expect(page.getByRole("navigation").getByRole("button", { name: "Начать" })).toBeEnabled();
   await expect(resume).toHaveCount(0);
   await recording.close();
-  await deleteCompletedWorkouts(page, [record.replace("/app/", "/api/v1/") + "/summary"]);
+  await deleteCompletedWorkouts(page, [summaryApiPath(record)]);
 });
 
 test.describe("today's plan on the diary", () => {
@@ -853,6 +850,59 @@ async function checkCopyAndCleanUp(page: Page, path: string, original: unknown, 
   await deleteCompletedWorkouts(page, [path, `/api/v1/workouts/${copyId}/plan`]);
 }
 
+test("the week opens today's result and shows each new plan and workout copy", async ({ page }) => {
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  const record = await completedWorkout(page, today, "Утренняя прогулка", "");
+  const main = page.getByRole("main");
+  const week = main.getByRole("region", { name: "Текущая неделя" });
+  const current = week.locator('time[aria-current="date"]');
+  const home = page.getByRole("link", { name: "Главная" });
+  const entries = main.getByRole("listitem");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app");
+  await expect(week.getByRole("heading")).toHaveText("1 занятие");
+  await week.getByRole("link", { name: /завершено 1 занятие/ }).click();
+  await main.getByRole("link", { name: "Запланировать тренировку" }).click();
+  await main.getByLabel("Название тренировки").fill("Вечерний бег");
+  const saving = page.waitForResponse("**/api/v1/workouts/plans");
+  await main.getByRole("button", { name: "Сохранить план" }).click();
+  const plan = await (await saving).json();
+  await expect(entries).toContainText(["Вечерний бег", "Утренняя прогулка"]);
+
+  await home.click();
+  await expect(week.getByRole("heading")).toHaveText("1 занятие · 1 план");
+  const marks = await current.evaluate((day) => {
+    const dot = getComputedStyle(day, "::after");
+    const ring = getComputedStyle(day, "::before");
+    return {
+      dot: dot.backgroundColor === getComputedStyle(day).color,
+      ring: ring.borderStyle === "solid",
+      separate: dot.left !== ring.left,
+    };
+  });
+  expect(marks).toEqual({ dot: true, ring: true, separate: true });
+  await week.getByRole("link", { name: /завершено 1 занятие, 1 план/ }).click();
+  await expect(main.getByRole("button", { pressed: true })).toHaveAttribute("aria-current", "date");
+  await expect(entries).toContainText(["Вечерний бег", "Утренняя прогулка"]);
+  await main.locator(`a[href="${record}"]`).click();
+  await expect(page).toHaveURL(record);
+  await main.getByRole("button", { name: "Копировать на дату" }).click();
+  await page.getByRole("link", { name: "Редактировать копию" }).click();
+  const copy = await saveCopy(page, record.split("/").at(-1)!);
+  await expect(entries).toHaveCount(3);
+
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await home.click();
+  await expect(week.getByRole("heading")).toHaveText("1 занятие · 2 плана");
+  await week.getByRole("link", { name: /завершено 1 занятие, 2 плана/ }).click();
+  await expect(entries).toContainText(["Вечерний бег", "Утренняя прогулка", "Утренняя прогулка"]);
+  await deleteCompletedWorkouts(page, [
+    summaryApiPath(record),
+    `/api/v1/workouts/${plan.id}/plan`,
+    `/api/v1/workouts/${copy.id}/plan`,
+  ]);
+});
+
 test("copy a saved plan to today with its ordered goals and a separate identity", async ({
   page,
 }) => {
@@ -906,7 +956,7 @@ test("copy a completed workout to a future day without changing its results or s
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const record = await completedWorkout(page, "2024-12-16", "Утро в зале", "Заметка о результате");
-  const path = record.replace("/app/", "/api/v1/") + "/summary";
+  const path = summaryApiPath(record);
   const source = await (await page.request.get(path)).json();
   await page.goto(record);
   const copy = page.getByRole("button", { name: "Копировать на дату" });
@@ -1006,6 +1056,13 @@ test("calendar keeps the selected past date through retry, reload and completion
   await selected.click();
   await expect(main.getByRole("link", { name: /20 мин/ })).toBeVisible();
   await expect(main.getByRole("button", { name: /Добавить за/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Главная" }).click();
+  const week = main.getByRole("region", { name: "Текущая неделя" });
+  await expect(week.getByRole("heading")).toHaveText("1 занятие");
+  const completed = week.getByRole("link", { name: /29 февраля.*завершено 1 занятие/ });
+  await expect(completed).toHaveText("29");
+  await completed.click();
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
   await main.getByRole("link", { name: /20 мин/ }).click();
   await expectOnlyRunDuration();
 });
@@ -1038,15 +1095,75 @@ test("workout volume compares consecutive sessions and explains missing weights"
   await page.goto(last + "/summary");
   await expect(volume).toContainText("17 декабря вы записали только повторы.");
   await expect(volume).not.toContainText("+150 кг");
-  await deleteCompletedWorkouts(
-    page,
-    [first, missing, last].map((record) => record.replace("/app/", "/api/v1/") + "/summary"),
-  );
+  await deleteCompletedWorkouts(page, [first, missing, last].map(summaryApiPath));
+});
+
+test("summary distinguishes opposite changes in one set and in cardio in each theme", async ({
+  page,
+}) => {
+  const first = await completedWorkout(page, "2024-12-15", "Жим", "", {
+    weightGrams: 70000,
+    reps: 10,
+  });
+  const last = await completedWorkout(page, "2024-12-18", "Жим", "", {
+    weightGrams: 75000,
+    reps: 8,
+    durationMinutes: 18,
+    distanceMeters: 3200,
+  });
+  await page.goto(last + "/summary");
+  const bench = page.getByRole("table", { name: "Жим штанги лёжа" });
+  const weight = bench.getByText("+5 кг", { exact: true });
+  const reps = bench.getByText("−2 повтора", { exact: true });
+  const run = page.getByRole("table", { name: "Бег" });
+  const volume = page.getByRole("region", { name: "Тренировочный объём" });
+  await volume.getByRole("button", { name: "Как считали" }).click();
+  const breakdown = page.getByRole("region", { name: "Расчёт объёма" });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(weight).toBeVisible();
+    await expect(reps).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  for (const [colorScheme, up, down] of [
+    ["light", "rgb(19, 116, 76)", "rgb(180, 57, 38)"],
+    ["dark", "rgb(102, 225, 165)", "rgb(255, 170, 153)"],
+  ] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(weight).toHaveCSS("color", up);
+    await expect(reps).toHaveCSS("color", down);
+    await expect(run.getByText("−2 мин", { exact: true })).toHaveCSS("color", down);
+    await expect(run.getByText("+0,2 км", { exact: true })).toHaveCSS("color", up);
+    await expect(volume.getByText("−100 кг")).toHaveCSS("color", down);
+    await expect(breakdown.getByText("−100 кг")).toHaveCSS("color", down);
+  }
+  await deleteCompletedWorkouts(page, [first, last].map(summaryApiPath));
+});
+
+test("summary distinguishes missing distance from unchanged time and load", async ({ page }) => {
+  const first = await completedWorkout(page, "2024-12-15", "Зал", "", { distanceMeters: null });
+  const last = await completedWorkout(page, "2024-12-18", "Зал", "");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(last + "/summary");
+  const run = page.getByRole("region", { name: "Бег" });
+  const distance = run.getByRole("row", { name: /Дистанция/ });
+  await expect(distance.getByRole("cell")).toHaveText(["—", "3 км", "—"]);
+  await expect(run.getByText("Дистанция за 15 декабря не указана.")).toBeVisible();
+  const neutral = "rgb(83, 109, 99)";
+  await expect(distance.getByRole("cell").last()).toHaveCSS("color", neutral);
+  await expect(run.getByText("Без изменений", { exact: true })).toHaveCSS("color", neutral);
+  const bench = page.getByRole("table", { name: "Жим штанги лёжа" });
+  await expect(bench.getByText("Без изменений", { exact: true })).toHaveCSS("color", neutral);
+  const volume = page.getByRole("region", { name: "Тренировочный объём" });
+  await expect(volume.getByText("Без изменений")).toHaveCSS("color", neutral);
+  await deleteCompletedWorkouts(page, [first, last].map(summaryApiPath));
 });
 
 type PreviousResults = {
   exerciseId?: string;
   weightGrams?: number | null;
+  reps?: number;
+  durationMinutes?: number;
   distanceMeters?: number | null;
 };
 
@@ -1055,7 +1172,13 @@ async function completedWorkout(
   date: string,
   name: string,
   notes: string,
-  { exerciseId = "18", weightGrams = 62750, distanceMeters = 3000 }: PreviousResults = {},
+  {
+    exerciseId = "18",
+    weightGrams = 62750,
+    reps = 12,
+    durationMinutes = 20,
+    distanceMeters = 3000,
+  }: PreviousResults = {},
 ) {
   const { csrfToken } = await (await page.request.get("/api/v1/auth/session")).json();
   const headers = { Origin: new URL(testOptions.baseURL!).origin, "X-CSRF-Token": csrfToken };
@@ -1079,12 +1202,12 @@ async function completedWorkout(
         {
           id: randomUUID(),
           exerciseId,
-          sets: [{ id: randomUUID(), weightGrams, reps: 12, completed: true }],
+          sets: [{ id: randomUUID(), weightGrams, reps, completed: true }],
         },
         {
           id: randomUUID(),
           exerciseId: "33",
-          cardio: { durationMinutes: 20, distanceMeters, completed: true },
+          cardio: { durationMinutes, distanceMeters, completed: true },
         },
       ],
     },
@@ -1096,6 +1219,10 @@ async function completedWorkout(
   });
   expect(done.status()).toBe(200);
   return "/app/workouts/" + id;
+}
+
+function summaryApiPath(record: string) {
+  return record.replace("/app/", "/api/v1/") + "/summary";
 }
 
 async function deleteCompletedWorkouts(page: Page, paths: string[]) {
@@ -1210,7 +1337,7 @@ for (const width of [320, 390, 1440]) {
       await expect(main.getByRole("heading", { name: "2 тренировки" })).toBeVisible();
       await expect(main.getByText("15 и 18 декабря")).toBeVisible();
       await expect(main.getByText("В первом подходе вес вырос на 2,25 кг.")).toBeVisible();
-      expect([...summaries]).toEqual([newer.replace("/app/", "/api/v1/") + "/summary"]);
+      expect([...summaries]).toEqual([summaryApiPath(newer)]);
     } else {
       await expect(compare).toHaveCount(0);
     }
@@ -1272,10 +1399,7 @@ for (const width of [320, 390, 1440]) {
     await main.getByRole("link", { name, exact: true }).click();
     await expect(cards.getByRole("table")).toHaveCount(2);
     if (width < 1024) expect(summaries.size).toBe(0);
-    await deleteCompletedWorkouts(
-      page,
-      [older, newer].map((path) => path.replace("/app/", "/api/v1/") + "/summary"),
-    );
+    await deleteCompletedWorkouts(page, [older, newer].map(summaryApiPath));
   });
 }
 
@@ -1284,7 +1408,7 @@ test("opens the matching comparison table from desktop history and tolerates a f
 }) => {
   const older = await completedWorkout(page, "2024-12-15", "Зал", "");
   const newer = await completedWorkout(page, "2024-12-18", "Утро", "");
-  const paths = [older, newer].map((path) => path.replace("/app/", "/api/v1/") + "/summary");
+  const paths = [older, newer].map(summaryApiPath);
   await page.setViewportSize({ width: 1023, height: 400 });
   const history = "/app/exercises/33/history";
   await page.goto(history);
@@ -1378,7 +1502,7 @@ test.describe("completed workouts alongside a plan", () => {
       });
       expect(cancel.status()).toBe(204);
       expect((await page.request.delete(path + "?version=2", { headers })).status()).toBe(204);
-      await deleteCompletedWorkouts(page, [record.replace("/app/", "/api/v1/") + "/summary"]);
+      await deleteCompletedWorkouts(page, [summaryApiPath(record)]);
     });
   }
 
@@ -1528,7 +1652,7 @@ test("previous results without weight or distance clear only those optional fiel
 async function startRepeat(page: Page, width: number, results?: PreviousResults) {
   await page.setViewportSize({ width, height: 844 });
   const record = await completedWorkout(page, "2024-12-15", "Грудь и кардио", "", results);
-  const source = record.replace("/app/", "/api/v1/") + "/summary";
+  const source = summaryApiPath(record);
   const original = await (await page.request.get(source)).json();
   await page.goto(record);
   const main = page.getByRole("main");
@@ -1918,10 +2042,7 @@ for (const width of [390, 1280]) {
     await expect(page).toHaveURL("/app/calendar");
     await expect(main.getByRole("link", { name: /Вечер/ })).toBeVisible();
     expect(await (await page.request.get(api + "/summary")).json()).toEqual(original);
-    await deleteCompletedWorkouts(page, [
-      api + "/summary",
-      other.replace("/app/", "/api/v1/") + "/summary",
-    ]);
+    await deleteCompletedWorkouts(page, [api + "/summary", summaryApiPath(other)]);
     if (width >= 1024) {
       await page.goto("/app/exercises/18/history");
       await expect(main.getByRole("listitem")).toHaveCount(1);
@@ -2347,20 +2468,30 @@ test("keyboard navigation and the local calendar at a UTC month boundary", async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date("2024-02-29T22:30:00Z"));
   await page.goto("/app");
-  await expect(page.getByRole("region", { name: "Текущая неделя" }).getByRole("time")).toHaveCount(
-    7,
-  );
+  const week = page.getByRole("region", { name: "Текущая неделя" });
+  await expect(week.getByRole("time")).toHaveCount(7);
   await expect(page.locator('time[aria-current="date"]')).toHaveAttribute("datetime", "2024-03-01");
 
-  const open = page.getByRole("link", { name: "Открыть календарь" });
   await page.getByRole("link", { name: "Профиль" }).focus();
+  for (const date of ["26 февраля", "27 февраля", "28 февраля", "29 февраля"]) {
+    await page.keyboard.press("Tab");
+    await expect(week.getByRole("link", { name: new RegExp("^" + date) })).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  const selected = page.getByRole("button", { pressed: true });
+  await expect(page.getByRole("heading", { name: "Февраль 2024" })).toBeVisible();
+  await expect(selected).toHaveText("29");
+  await expect(page.getByRole("heading", { name: "29 февраля, четверг" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Главная" }).click();
+  const open = week.getByRole("link", { name: "Открыть календарь" });
+  await week.getByRole("link", { name: /^3 марта/ }).focus();
   await page.keyboard.press("Tab");
   await expect(open).toBeFocused();
   await expect(open).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Март 2024" })).toBeVisible();
   await expect(page.locator("button[aria-pressed]")).toHaveCount(31);
-  const selected = page.getByRole("button", { pressed: true });
   await expect(selected).toHaveAttribute("aria-current", "date");
   await expect(selected).toHaveText("1");
   await expect(page.getByRole("heading", { name: "1 марта, пятница" })).toBeVisible();
@@ -2943,8 +3074,10 @@ test("planning returns to the selected date without starting a workout", async (
     starts.push(route.request().method());
     return route.abort();
   });
-  await page.goto("/app/calendar");
+  await page.goto("/app");
   const main = page.getByRole("main");
+  await main.getByRole("link", { name: /^30 декабря/ }).click();
+  await expect(main.getByRole("button", { pressed: true })).toHaveText("30");
   await main.getByRole("button", { name: "Следующий месяц" }).click();
   const january = main.getByRole("button", { name: /, 1 января 2027/ });
   await january.click();
@@ -3082,15 +3215,16 @@ for (const [width, fromWorkout] of [
     const catalog = page.getByRole("main");
     const loading = catalog.getByRole("status", { name: "Загрузка упражнений" });
     const search = catalog.getByRole("searchbox", { name: "Поиск по названию" });
-    const group = catalog.getByRole("combobox", { name: "Группа мышц" });
     const personal = catalog.getByRole("checkbox", { name: "Только мои" });
     try {
       await page
         .getByRole("link", { name: fromWorkout ? "Открыть каталог" : "Упражнения", exact: true })
         .click();
       await expect(loading).toBeVisible();
-      await group.selectOption({ label: "Ноги" });
-      await personal.check();
+      await editFilters(page, async () => {
+        await chooseGroup(page, "Ноги");
+        await personal.check();
+      });
       await search.fill("жим");
       await expect(catalog.getByText("Ничего не найдено")).toHaveCount(0);
       await expect(catalog.getByText(/Найдено \d/)).toHaveCount(0);
@@ -3102,10 +3236,12 @@ for (const [width, fromWorkout] of [
     await expect(loading).toHaveCount(0);
     await expect(search).toHaveValue("жим");
     await expect(search).toBeFocused();
-    await expect(group).toHaveValue("legs");
     await expect(catalog.getByRole("radio", { name: "Силовые" })).toBeChecked();
-    await expect(personal).toBeChecked();
-    await personal.uncheck();
+    await editFilters(page, async () => {
+      await expectGroup(page, "Ноги");
+      await expect(personal).toBeChecked();
+      await personal.uncheck();
+    });
     await expect(catalog.getByRole("listitem").locator("strong")).toHaveText(["Жим ногами"]);
     await catalog.getByRole("button", { name: "Сбросить" }).click();
     const sections = catalog.getByRole("list", { name: /^(Силовые|Кардио)$/ });
@@ -3113,7 +3249,7 @@ for (const [width, fromWorkout] of [
   });
 }
 
-for (const width of [320, 1440]) {
+for (const width of [320, 390, 1440]) {
   test(`searches and filters the exercise catalog at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
     await page.goto("/app/exercises");
@@ -3121,37 +3257,67 @@ for (const width of [320, 1440]) {
     const search = catalog.getByRole("searchbox", { name: "Поиск по названию" });
     const all = catalog.getByRole("radio", { name: "Все" });
     const strength = catalog.getByRole("radio", { name: "Силовые" });
-    const group = catalog.getByRole("combobox", { name: "Группа мышц" });
     const personal = catalog.getByRole("checkbox", { name: "Только мои" });
     const reset = catalog.getByRole("button", { name: "Сбросить" });
     const rows = catalog.getByRole("listitem");
     const headings = catalog.getByRole("heading", { level: 2 });
+    const filters = catalog.getByRole("button", { name: /^Фильтры/ });
+    const mobile = usesFilterSheet(page);
+    async function expectFilterCount(count: number) {
+      if (mobile) await expect(filters).toHaveAccessibleName(`Фильтры ${count}`);
+    }
+
+    if (mobile) {
+      await expectFilterCount(0);
+      const field = (await search.boundingBox())!;
+      const button = (await filters.boundingBox())!;
+      expect(button.y).toBe(field.y);
+      expect(button.x).toBeGreaterThan(field.x + field.width);
+      const radios = await catalog
+        .getByRole("radio")
+        .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+      expect(radios).toHaveLength(3);
+      const [first, middle, last] = radios;
+      expect(first.y).toBeGreaterThanOrEqual(button.y + button.height);
+      expect(middle.y).toBe(first.y);
+      expect(last.y).toBe(first.y);
+      expect(middle.width).toBeCloseTo(first.width, 1);
+      expect(last.width).toBeCloseTo(first.width, 1);
+      expect(middle.left - first.right).toBeGreaterThan(0);
+      expect(last.left - middle.right).toBeCloseTo(middle.left - first.right, 1);
+      await expect(all).toBeChecked();
+    } else {
+      await expect(filters).toBeHidden();
+    }
 
     await expect(reset).toHaveCount(0);
-    await expect(personal).not.toBeChecked();
-    await personal.press("Space");
+    await editFilters(page, async () => {
+      await expect(personal).not.toBeChecked();
+      await personal.press("Space");
+    });
     await expect(headings).toHaveText(["Ничего не найдено"]);
     await expect(catalog.getByRole("status")).toHaveText(`Найдено 0 из ${catalogSize}`);
     await expect(catalog.getByRole("button", { name: "Создать упражнение" })).toBeVisible();
     await expect(reset).toBeVisible();
     await reset.click();
-    await expect(personal).not.toBeChecked();
+    await editFilters(page, () => expect(personal).not.toBeChecked());
     await expect(rows).toHaveCount(catalogSize);
 
     await search.fill("ЛЕЖА жим");
+    await expectFilterCount(0);
     await expect(rows.locator("strong")).toHaveText(["Жим гантелей лёжа", "Жим штанги лёжа"]);
     await expect(headings).toHaveText(["Силовые"]);
     await expect(catalog.getByRole("status")).toHaveText(`Найдено 2 из ${catalogSize}`);
 
     await search.clear();
-    await group.selectOption({ label: "Грудь" });
+    await editFilters(page, () => chooseGroup(page, "Грудь"));
     await expect(strength).toBeChecked();
     await expect(rows).toHaveCount(6);
     await all.check();
-    await expect(group).toHaveValue("");
+    await editFilters(page, () => expectGroup(page, "Все группы"));
     await expect(rows).toHaveCount(catalogSize);
 
-    await group.selectOption({ label: "Ноги" });
+    await editFilters(page, () => chooseGroup(page, "Ноги"));
     await search.fill("жим");
     await expect(rows.locator("strong")).toHaveText(["Жим ногами"]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -3163,38 +3329,60 @@ for (const width of [320, 1440]) {
     await page.keyboard.press("Escape");
     await expect(technique).toBeFocused();
     await expect(search).toHaveValue("жим");
-    await expect(group).toHaveValue("legs");
-
-    await personal.check();
-    await expect(group).toHaveValue("legs");
+    if (mobile) {
+      await expectFilterCount(2);
+      await filters.click();
+      await personal.check();
+      await page.getByRole("checkbox", { name: "Избранное" }).check();
+      await page.keyboard.press("Escape");
+      await expect(filters).toBeFocused();
+      await expectFilterCount(2);
+    }
+    await editFilters(page, async () => {
+      await expectGroup(page, "Ноги");
+      await personal.check();
+      await expectGroup(page, "Ноги");
+    });
+    await expectFilterCount(3);
     await expect(rows).toHaveCount(0);
     await strength.press("ArrowRight");
     await expect(catalog.getByRole("radio", { name: "Кардио" })).toBeChecked();
-    await expect(personal).toBeChecked();
-    await expect(group).toHaveCount(0);
-    await personal.uncheck();
+    await expectFilterCount(2);
+    await editFilters(page, async () => {
+      await expect(personal).toBeChecked();
+      await expect(
+        catalog.getByRole(mobile ? "radiogroup" : "combobox", { name: "Группа мышц" }),
+      ).toHaveCount(0);
+      await personal.uncheck();
+    });
+    await expectFilterCount(1);
     await expect(headings).toHaveText(["Ничего не найдено"]);
     await expect(rows).toHaveCount(0);
     await search.clear();
     await expect(headings).toHaveText(["Кардио"]);
     await expect(rows).toHaveCount(8);
     await strength.check();
-    await expect(group).toHaveValue("");
+    await editFilters(page, () => expectGroup(page, "Все группы"));
     await expect(rows).toHaveCount(strengthCount);
 
-    await personal.check();
+    await editFilters(page, () => personal.check());
     await all.check();
-    await expect(personal).toBeChecked();
-    await group.selectOption({ label: "Ноги" });
+    await editFilters(page, async () => {
+      await expect(personal).toBeChecked();
+      await chooseGroup(page, "Ноги");
+    });
     await search.fill("бег");
-    await expect(personal).toBeChecked();
+    await editFilters(page, () => expect(personal).toBeChecked());
     await expect(headings).toHaveText(["Ничего не найдено"]);
     await reset.click();
     await expect(search).toBeFocused();
     await expect(search).toHaveValue("");
     await expect(all).toBeChecked();
-    await expect(group).toHaveValue("");
-    await expect(personal).not.toBeChecked();
+    await expectFilterCount(0);
+    await editFilters(page, async () => {
+      await expectGroup(page, "Все группы");
+      await expect(personal).not.toBeChecked();
+    });
     await expect(reset).toHaveCount(0);
     await expect(headings).toHaveText(["Силовые", "Кардио"]);
     await expect(rows).toHaveCount(catalogSize);

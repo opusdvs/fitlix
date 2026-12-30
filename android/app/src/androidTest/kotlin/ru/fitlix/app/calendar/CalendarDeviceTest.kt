@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import org.junit.*
@@ -22,6 +23,8 @@ import ru.fitlix.app.workouts.Cardio
 import ru.fitlix.app.workouts.Lift
 import ru.fitlix.app.workouts.Plan
 import ru.fitlix.app.workouts.Workout
+import java.io.IOException
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -177,6 +180,53 @@ class CalendarDeviceTest {
         }
     }
 
+    @Test fun savedCopyAppearsInTheWeekEvenIfReturningHomeCannotReloadIt() {
+        val today = LocalDate.now()
+        val sunday = today.with(DayOfWeek.SUNDAY)
+        val source = CopyChoice("5", 1, "Пробежка", today.minusWeeks(1), planned = false, target = sunday)
+        val service = object : TestDiary() {
+            var reload: CompletableDeferred<Unit>? = null
+            var saved: WorkoutPlan? = null
+            override suspend fun planCopy(id: String) = PlanCopy(source.name, 1, listOf(
+                PlanExercise("block", "33", "Бег", false, cardio = Cardio(null, null))))
+            override suspend fun savePlan(form: PlanForm, offset: Int) =
+                WorkoutPlan("6", 1, form.draft.name, form.draft.date, "", planCopy(source.id).exercises)
+                    .also { saved = it }
+            override suspend fun overview(date: LocalDate): Overview {
+                reload?.await()
+                val days = listOfNotNull(saved?.let { Day(it.date, 0, 1) })
+                val plan = saved?.takeIf { it.date == date.toString() }
+                val plans = listOfNotNull(plan?.let { Entry(it.id, 1, it.name, listOf(Preview("Бег", 0))) })
+                val last = Entry(source.id, 1, source.name, listOf(Preview("Бег", 0, 20)), source.date.toString())
+                return Overview(date.toString(), Week(0, days.size, days), plans, null, last)
+            }
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                val plan = saved?.takeIf { YearMonth.from(LocalDate.parse(it.date)) == month } ?: return super.month(month)
+                val item = CalendarWorkout(plan.id, "planned", 1, plan.name, exercises = listOf("Бег"))
+                return CalendarMonth(month.toString(), 0, 1, listOf(CalendarDay(plan.date, 0, 1, listOf(item))))
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.setContent { FitlixTheme { DiaryScreen(diary, {}, "А") } }
+        compose.runOnIdle { diary.copyPlan(source) }
+        tap("Сохранить план")
+        compose.onNodeWithText("Запланировано").assertExists()
+        val pending = CompletableDeferred<Unit>()
+        compose.runOnIdle { service.reload = pending }
+        tap("Главная")
+        compose.onNodeWithText("1 план").assertExists()
+        val copyDay = compose.onNode(hasContentDescription("есть план", substring = true))
+        copyDay.assertIsNotEnabled()
+        compose.onNodeWithText("Открыть календарь").assertIsNotEnabled()
+        compose.runOnIdle {
+            service.reload = null
+            pending.completeExceptionally(IOException())
+        }
+        copyDay.assertIsEnabled().performScrollTo().performClick()
+        day(sunday.toString()).assertIsSelected()
+        compose.onNodeWithText("Пробежка").assertExists()
+    }
+
     @Test fun todayOffersPlanningAlongsideStartingAndResuming() {
         val today = LocalDate.now()
         val service = object : TestDiary() {
@@ -218,12 +268,20 @@ class CalendarDeviceTest {
         compose.runOnIdle { assertEquals(today.toString(), diary.calendar.state.value.form?.draft?.date) }
         tap("Сохранить план")
         compose.onNodeWithText("Начать по плану").assertHasClickAction()
+        tap("Главная")
+        compose.onNodeWithText("1 занятие · 1 план").assertExists()
+        compose.onNode(hasContentDescription("есть тренировка, есть план", substring = true))
+            .performScrollTo().performClick()
+        day(today.toString()).assertIsSelected()
+        compose.onNodeWithText("Ходьба").assertExists()
+        compose.onNodeWithText("Запланировано").assertExists()
         tap("Запланировать ещё")
         tap("Сохранить план")
         compose.onAllNodesWithText("Начать по плану").assertCountEquals(2)
         compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
         compose.runOnIdle { assertNull(service.running) }
         tap("Главная")
+        compose.onNodeWithText("1 занятие · 2 плана").assertExists()
         compose.onNodeWithText("План 1").assertHasClickAction()
         tap("План 2")
         compose.runOnIdle { assertNull(service.running) }

@@ -85,6 +85,12 @@
   row-gap: 6px;
 }
 
+.days a {
+  display: flex;
+  width: 100%;
+  border-radius: var(--radius-field);
+}
+
 .month .days span {
   padding-block: var(--space-2);
 }
@@ -150,6 +156,7 @@
 }
 
 @media (hover: hover) {
+  .days a:hover time,
   .open:hover,
   .navigation button:hover {
     box-shadow: inset 0 0 0 2px currentColor;

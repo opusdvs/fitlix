@@ -548,7 +548,12 @@ button.collapse {
     align-items: center;
   }
 
-  :is(.header, .catalogHeader):has(.createSlot:not(:empty)) .profile {
+  :is(.header, .catalogHeader):has(.createSlot:not(:empty)) .top {
+    min-width: max-content;
+    flex-wrap: nowrap;
+  }
+
+  :is(.header, .catalogHeader):has(.createSlot [data-picker="true"]) .profile {
     display: none;
   }
 

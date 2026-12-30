@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useSession } from "../auth/session-sync";
@@ -12,7 +12,7 @@ import { filterExercises } from "./filter-exercises";
 import { exerciseSections, useExerciseFilters } from "./exercise-filters";
 import styles from "./exercise-catalog.module.css";
 
-// Both picker headers mount alongside the catalog, outside its results grid.
+// The catalog and picker headers sit outside the results grid.
 const noSubscription = () => () => {};
 const createSlot = () => document.getElementById("catalog-create");
 const serverSlot = () => null;
@@ -79,6 +79,14 @@ export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchiv
   if (replacing) catalog = catalog.filter((item) => item.id !== selection.current.id);
   const { query, filter, reset, search, adding, startAdding } = useExerciseFilters();
   const results = filterExercises(catalog, query, filter);
+  const resetAction = useRef<HTMLButtonElement>(null);
+  const picking = !!selection;
+  useLayoutEffect(() => {
+    // Keep the action clear of the fixed selection panel without moving the search while typing.
+    if (picking && document.activeElement !== search.current) {
+      resetAction.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [filter, picking, results.length, search]);
   const showRecent =
     selection &&
     !replacing &&
@@ -153,12 +161,13 @@ export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchiv
   const create = (
     <Button
       variant="secondary"
-      className={selection ? styles.create : undefined}
+      className={styles.create}
+      data-picker={!!selection}
       disabled={adding}
       aria-haspopup="dialog"
       onClick={() => setAction({ kind: "create" })}
     >
-      {selection && <PlusIcon />}
+      <PlusIcon />
       Создать упражнение
     </Button>
   );
@@ -169,7 +178,7 @@ export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchiv
           Найдено {results.length} из {catalog.length}
         </span>
       )}
-      {!selection && create}
+      {!replacing && (slot ? createPortal(create, slot) : !selection && create)}
       {action && (
         <ExerciseDialog
           item={action.kind === "edit" ? action.item : undefined}
@@ -193,22 +202,36 @@ export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchiv
         </div>
       ) : emptyFavorites ? (
         <EmptyState
+          className={styles.noMatches}
           title={replacingFavorite ? "В избранном нет других упражнений" : "В избранном пока пусто"}
           description={
             replacingFavorite
               ? "Выберите замену из полного каталога."
               : "Нажмите на звёздочку рядом с упражнением, чтобы добавить его в избранное."
           }
-          action={<Button onClick={() => reset()}>Показать все упражнения</Button>}
+          action={
+            <Button ref={resetAction} onClick={() => reset()}>
+              Показать все упражнения
+            </Button>
+          }
         />
       ) : (
         results.length === 0 && (
           <EmptyState
+            className={styles.noMatches}
             title="Ничего не найдено"
             description={
-              plan || replacing
-                ? "Измените запрос или сбросьте фильтры."
-                : "Измените запрос, сбросьте фильтры или создайте своё упражнение."
+              filter.type === "cardio" &&
+              !filter.personalOnly &&
+              !filter.favoritesOnly &&
+              query.trim()
+                ? `В кардио нет упражнений по запросу «${query.trim()}».`
+                : "Измените запрос или сбросьте фильтры."
+            }
+            action={
+              <Button ref={resetAction} variant="secondary" onClick={() => reset()}>
+                Сбросить фильтры
+              </Button>
             }
           />
         )
@@ -254,7 +277,6 @@ export function ExerciseCatalog({ data, csrfToken, selection, onUpdate, onArchiv
 
   return (
     <>
-      {slot && !replacing && createPortal(create, slot)}
       <div className={styles.results} inert={adding}>
         {content}
       </div>

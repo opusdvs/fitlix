@@ -1,7 +1,14 @@
 package ru.fitlix.app.workouts
 
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import kotlinx.coroutines.*
 import org.junit.*
 import org.junit.Assert.*
@@ -9,7 +16,10 @@ import ru.fitlix.app.DiaryScreen
 import ru.fitlix.app.TestDiary
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.home.Diary
+import ru.fitlix.app.ui.theme.DarkRhythm
 import ru.fitlix.app.ui.theme.FitlixTheme
+import ru.fitlix.app.ui.theme.LightRhythm
+import ru.fitlix.app.ui.theme.RhythmPalette
 import java.io.IOException
 
 class ProgressDeviceTest {
@@ -53,7 +63,7 @@ class ProgressDeviceTest {
         tap("Открыть тренировку")
         compose.onNodeWithText("Завершена").assertExists()
         compose.onNodeWithText("После работы").assertExists()
-        compose.onNodeWithText("+2 повт.").assertDoesNotExist()
+        compose.onNodeWithText("+2 повтора").assertDoesNotExist()
         tap("Изменить")
         compose.onNodeWithContentDescription("Название").performScrollTo().performTextReplacement("Верх")
         tap("Сохранить изменения")
@@ -63,6 +73,47 @@ class ProgressDeviceTest {
         tap("Жим")
         compose.onNodeWithText("История упражнения").assertExists()
         compose.onNodeWithText("Верх").assertExists()
+    }
+
+    @Test fun summaryColorsEachMeasurementIndependently() {
+        service.current = service.current.copy(
+            exercises = listOf(
+                ResultBlock("Жим", 1, sets = listOf(ResultSet(1, 75000, 8), ResultSet(2, 60000, 10)),
+                    comparison = ResultComparison("2024-12-15", listOf(
+                        SetChange(ResultSet(1, 70000, 10), 5000, -2),
+                        SetChange(ResultSet(2, 60000, 10), 0, 0),
+                    ))),
+                ResultBlock("Бег", 2, cardio = Cardio(18, 3200),
+                    comparison = ResultComparison("2024-12-15", cardio = CardioChange(Cardio(20, 3000), -2, 200))),
+            ),
+            volume = WorkoutVolume("1200000", 2, 2, 0, VolumeComparison("2024-12-15", "1300000", 2, 2, "-100000")),
+        )
+        val night = mutableStateOf(Configuration.UI_MODE_NIGHT_NO)
+        compose.setContent {
+            val config = Configuration(LocalConfiguration.current).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night.value
+            }
+            CompositionLocalProvider(LocalConfiguration provides config) {
+                FitlixTheme { DiaryScreen(diary, {}, "А") }
+            }
+        }
+        compose.runOnIdle { diary.showSummary("7") }
+        fun checkColor(label: String, expected: Color) {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            assertEquals(label, expected, results.single().layoutInput.style.color)
+        }
+        fun checkTheme(colors: RhythmPalette) {
+            checkColor("+5 кг", colors.success)
+            checkColor("−2 повтора", colors.error)
+            checkColor("Без изменений", colors.secondary)
+            checkColor("−2 мин", colors.error)
+            checkColor("+0,2 км", colors.success)
+            checkColor("−100 кг", colors.error)
+        }
+        checkTheme(LightRhythm)
+        compose.runOnIdle { night.value = Configuration.UI_MODE_NIGHT_YES }
+        checkTheme(DarkRhythm)
     }
 
     @Test fun summaryShowsVolumeAndExplainsOnlyTheAddedLoadForPullUps() {
@@ -137,7 +188,7 @@ class ProgressDeviceTest {
         compose.onNodeWithText("Сохранено").assertIsDisplayed()
         compose.onNodeWithText("60 × 10").assertExists()
         compose.onNodeWithText("60 × 12").assertExists()
-        compose.onNodeWithText("+2 повт.").assertExists()
+        compose.onNodeWithText("+2 повтора").assertExists()
         compose.onNodeWithText("Что изменилось").assertExists()
         compose.onNodeWithText("Открыть календарь").assertHasClickAction()
         compose.runOnIdle { assertEquals(2, service.reads) }

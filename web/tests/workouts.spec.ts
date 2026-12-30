@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { authenticate, testAccount, testOptions } from "./auth";
 import { cancellationTests } from "./cancellation";
 import { collapseAndResumeBackdatedWorkout, completionTests } from "./completion";
-import { addExercise } from "./picker";
+import { addExercise, chooseGroup, editFilters } from "./picker";
 
 const path = "/app/workouts/new";
 const endpoint = "/api/v1/workouts";
@@ -566,7 +566,7 @@ test.describe("editing an active workout", () => {
     const stale = await replace.getAttribute("href");
     async function chooseSquat() {
       await replace.click();
-      await page.getByRole("checkbox", { name: "Избранное" }).check();
+      await editFilters(page, () => page.getByRole("checkbox", { name: "Избранное" }).check());
       await expect(page.getByText("В избранном нет других упражнений")).toBeVisible();
       await button("Показать все упражнения").click();
       await button("Выбрать упражнение «Приседания»").click();
@@ -990,7 +990,7 @@ test.describe("editing an active workout", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.getByRole("link", { name: "Открыть каталог" }).click();
       await page.getByRole("searchbox").fill("подтяг");
-      await page.getByRole("combobox").selectOption({ label: "Спина" });
+      await editFilters(page, () => chooseGroup(page, "Спина"));
       const technique = page.getByRole("button", {
         name: "Показать технику упражнения «Подтягивания»",
       });

@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { dayRecords, type Counts } from "../../features/calendar/labels";
 import { DayCell } from "../../shared/ui";
 import { localDateKey, longDate, mondayIndex, monthDays, monthYear, weekdays } from "./dates";
+import { calendar } from "./sections";
 import styles from "./date-grid.module.css";
 
 type Selection = {
@@ -98,22 +100,29 @@ export function Days({
         const label = [selection ? fullDate.format(date) : longDate(date)];
         if (future) label.push("будущая дата");
         if (records) label.push(dayRecords(record));
-        const props = selection
-          ? {
-              disabled: selection.earliest && date < selection.earliest,
-              tabIndex: selected ? 0 : -1,
-              onClick: () => selection.select(date),
-              onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => moveFocus(event, index),
-            }
-          : { dateTime: key };
+        const props = {
+          "aria-label": label.join(", "),
+          marked: !!record?.completedCount,
+          planned: !!record?.plannedCount,
+          today: date.getTime() === today.getTime(),
+        };
+        if (!selection) {
+          return (
+            <Link key={key} href={`${calendar.href}?date=${key}`} prefetch={false}>
+              <DayCell {...props} dateTime={key}>
+                {date.getDate()}
+              </DayCell>
+            </Link>
+          );
+        }
         return (
           <DayCell
             key={key}
             {...props}
-            aria-label={label.join(", ")}
-            marked={!!record?.completedCount}
-            planned={!!record?.plannedCount}
-            today={date.getTime() === today.getTime()}
+            disabled={selection.earliest && date < selection.earliest}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => selection.select(date)}
+            onKeyDown={(event) => moveFocus(event, index)}
             future={future}
             selected={selected}
             style={index === 0 ? { gridColumnStart: mondayIndex(date) + 1 } : undefined}

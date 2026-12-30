@@ -7,6 +7,7 @@ import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.identity.ApiFailure
 import ru.fitlix.app.workouts.Draft
 import java.io.IOException
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
@@ -38,7 +39,7 @@ internal data class CalendarState(
 internal class CalendarController(
     private val service: CalendarService,
     private val scope: CoroutineScope,
-    private val onTodayPlansChanged: () -> Unit = {},
+    private val onWeekPlansChanged: () -> Unit = {},
     private val authError: (Int) -> Unit,
 ) {
     private val mutable = MutableStateFlow(CalendarState())
@@ -204,14 +205,15 @@ internal class CalendarController(
 
     private fun submit(deleting: Boolean, change: suspend () -> String) {
         if (ui.locked) return
-        val originalDate = ui.form?.original?.date
+        val originalDate = ui.form?.original?.date?.let(LocalDate::parse)
         ui = ui.copy(saving = true, deleting = deleting, error = null)
         scope.launch {
             try {
                 val date = LocalDate.parse(change())
                 open(date)
-                val today = LocalDate.now()
-                if (date == today || originalDate == today.toString()) onTodayPlansChanged()
+                val monday = LocalDate.now().with(DayOfWeek.MONDAY)
+                val week = monday..monday.plusDays(6)
+                if (date in week || (originalDate != null && originalDate in week)) onWeekPlansChanged()
             } catch (e: IOException) {
                 failed(e, "Не удалось подтвердить изменения. Проверьте соединение и повторите попытку.")
             }

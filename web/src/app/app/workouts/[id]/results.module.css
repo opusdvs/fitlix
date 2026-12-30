@@ -210,7 +210,24 @@ aside.card {
 }
 
 .comparison td:last-child {
-  color: var(--color-brand-ink);
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.increase,
+.decrease {
+  display: block;
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}
+
+.increase {
+  color: var(--color-state-success);
+}
+
+.decrease {
+  color: var(--color-state-error);
 }
 
 .card [data-cardio="true"] th:first-child {
@@ -223,10 +240,10 @@ aside.card {
 }
 
 .card [data-cardio="true"] th:last-child {
-  width: 28%;
+  width: 31%;
 }
 
-.card [data-cardio="true"] td {
+.card [data-cardio="true"] td:not(:last-child) {
   font: var(--font-label);
   letter-spacing: var(--tracking-label);
 }
@@ -237,22 +254,8 @@ aside.card {
   letter-spacing: var(--tracking-small);
 }
 
-.short {
-  display: none;
-}
-
-@container (width < 490px) {
-  .short {
-    display: inline;
-  }
-
-  .full {
-    display: none;
-  }
-}
-
 @container (width < 308px) {
-  .card .comparison :is(td, tbody th) {
+  .card .comparison :is(td, tbody th, .increase, .decrease) {
     font: var(--font-caption);
     letter-spacing: var(--tracking-caption);
   }
@@ -371,18 +374,28 @@ aside.card {
   gap: var(--space-4);
 }
 
+.delta,
+.difference {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-soft);
+}
+
 .delta {
   padding: var(--space-4) 10px;
   border-radius: var(--radius-pill);
-  color: var(--color-brand-action);
-  background: var(--color-bg-soft);
   font: var(--font-label);
   letter-spacing: var(--tracking-label);
 }
 
-.delta[data-increase="true"] {
+.delta[data-change="increase"] {
   color: var(--color-brand-on-highlight);
   background: var(--color-brand-highlight);
+}
+
+.delta[data-change="decrease"],
+.difference[data-change="decrease"] {
+  color: var(--color-state-error);
+  background: var(--color-state-error-bg);
 }
 
 .volumeComparison {
@@ -491,6 +504,9 @@ aside.card {
 .difference {
   padding: var(--space-12);
   border-radius: var(--radius-field);
-  background: var(--color-brand-tint);
-  color: var(--color-brand-ink);
+}
+
+.difference[data-change="increase"] {
+  background: var(--color-state-success-bg);
+  color: var(--color-state-success);
 }

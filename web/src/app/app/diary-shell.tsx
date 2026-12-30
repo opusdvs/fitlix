@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { useSession } from "../../features/auth/session-sync";
 import { CalendarProvider, useCalendar } from "../../features/calendar/calendar";
 import type { Profile } from "../../features/profile/api";
@@ -303,6 +303,15 @@ function WorkoutNavigation({
   return <StartWorkoutButton className={className}>{text}</StartWorkoutButton>;
 }
 
+function DiaryCalendar({
+  section,
+  ...props
+}: ComponentProps<typeof CalendarProvider> & { section: Section }) {
+  const params = useSearchParams();
+  const dates = section === calendar ? params.getAll("date") : [];
+  return <CalendarProvider {...props} requestedDate={dates.length === 1 ? dates[0] : null} />;
+}
+
 export default function DiaryShell({
   children,
   user,
@@ -391,9 +400,15 @@ export default function DiaryShell({
       )}
     </div>
   );
+  // The profile placeholder renders before the session and URL parameters are available.
+  if (!user) return shell;
   return (
-    <CalendarProvider today={today} active={section === calendar || recordScreen || workoutScreen}>
+    <DiaryCalendar
+      section={section}
+      today={today}
+      active={section === calendar || recordScreen || workoutScreen}
+    >
       {shell}
-    </CalendarProvider>
+    </DiaryCalendar>
   );
 }

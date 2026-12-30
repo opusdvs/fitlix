@@ -11,34 +11,32 @@ type Strength = Extract<SummaryExercise, { sets: unknown }>;
 type SetResult = Strength["sets"][number];
 type SetChange = NonNullable<Strength["comparison"]>["sets"][number];
 
-function signed(field: Metric, delta: number) {
-  return (delta > 0 ? "+" : "−") + displayValue(field, Math.abs(delta));
-}
+const units = { weightGrams: "кг", durationMinutes: "мин", distanceMeters: "км" };
 
-function Change({ text, short }: { text: string; short?: string }) {
-  if (!short) return <td>{text}</td>;
+function Change({ field, delta }: { field: Metric; delta: number | null }) {
+  if (delta === null) return "—";
+  if (delta === 0) return "Без изменений";
+  const unit = field === "reps" ? repetitionUnit(delta) : units[field];
+  const value = (delta > 0 ? "+" : "−") + displayValue(field, Math.abs(delta));
   return (
-    <td aria-label={text}>
-      <span className={styles.full}>{text}</span>
-      <span className={styles.short}>{short}</span>
-    </td>
+    <span className={delta > 0 ? styles.increase : styles.decrease}>
+      {value} {unit}
+    </span>
   );
-}
-
-function Unchanged() {
-  return <Change text="Без изменений" short="Без изм." />;
 }
 
 function SetDifference({ change, current }: { change?: SetChange; current: SetResult }) {
   if (!change) return <td>—</td>;
   const { previous, weightGramsDelta: weight, repsDelta: reps } = change;
-  const kg = weight ? signed("weightGrams", weight) + " кг" : "";
-  if (reps) {
-    const delta = (kg ? kg + ", " : "") + signed("reps", reps);
-    return <Change text={delta + " " + repetitionUnit(reps)} short={delta + " повт."} />;
+  if (!weight && !reps) {
+    return <td>{previous.weightGrams === current.weightGrams ? "Без изменений" : "—"}</td>;
   }
-  if (kg) return <td>{kg}</td>;
-  return previous.weightGrams === current.weightGrams ? <Unchanged /> : <td>—</td>;
+  return (
+    <td>
+      {weight ? <Change field="weightGrams" delta={weight} /> : null}
+      {reps ? <Change field="reps" delta={reps} /> : null}
+    </td>
+  );
 }
 
 function setLabel(set: SetResult, extra: boolean) {
@@ -48,6 +46,22 @@ function setLabel(set: SetResult, extra: boolean) {
 
 function distance(meters: number | null) {
   return meters === null ? "—" : displayValue("distanceMeters", meters) + " км";
+}
+
+function distanceNote(item: Extract<SummaryExercise, { cardio: unknown }>, date: string) {
+  if (!item.comparison) return null;
+  const { date: earlier, cardio } = item.comparison;
+  const missingBefore = cardio.previous.distanceMeters === null;
+  if (missingBefore === (item.cardio.distanceMeters === null)) return null;
+  if (earlier === date) {
+    return missingBefore
+      ? "В прошлой тренировке дистанция не указана."
+      : "В этой тренировке дистанция не указана.";
+  }
+  const day = missingBefore ? earlier : date;
+  const label =
+    earlier.slice(0, 4) === date.slice(0, 4) ? previousDate(day, "long") : formatWorkoutDate(day);
+  return `Дистанция за ${label} не указана.`;
 }
 
 function CardioRows({ item }: { item: Extract<SummaryExercise, { cardio: unknown }> }) {
@@ -64,18 +78,18 @@ function CardioRows({ item }: { item: Extract<SummaryExercise, { cardio: unknown
         <th scope="row">Время</th>
         <td>{previous.durationMinutes} мин</td>
         <td>{current.durationMinutes} мин</td>
-        {minutes ? <td>{signed("durationMinutes", minutes)} мин</td> : <Unchanged />}
+        <td>
+          <Change field="durationMinutes" delta={minutes} />
+        </td>
       </tr>
       {(previous.distanceMeters !== null || current.distanceMeters !== null) && (
         <tr>
           <th scope="row">Дистанция</th>
           <td>{distance(previous.distanceMeters)}</td>
           <td>{distance(current.distanceMeters)}</td>
-          {meters === 0 ? (
-            <Unchanged />
-          ) : (
-            <td>{meters === null ? "—" : signed("distanceMeters", meters) + " км"}</td>
-          )}
+          <td>
+            <Change field="distanceMeters" delta={meters} />
+          </td>
         </tr>
       )}
     </tbody>
@@ -124,6 +138,9 @@ export function ComparisonTable({
   const earlier = item.comparison.date;
   const showYear = earlier.slice(0, 4) !== date.slice(0, 4);
   const cardio = "cardio" in item;
+  const legend = cardio
+    ? distanceNote(item, date)
+    : (item.isBodyweight ? "Доп. вес" : "Вес") + " в кг × повторения";
   return (
     <>
       <table
@@ -154,11 +171,7 @@ export function ComparisonTable({
         </thead>
         {cardio ? <CardioRows item={item} /> : <StrengthRows item={item} records={records} />}
       </table>
-      {!cardio && (
-        <span className={styles.legend}>
-          {item.isBodyweight ? "Доп. вес" : "Вес"} в кг × повторения
-        </span>
-      )}
+      {legend && <span className={styles.legend}>{legend}</span>}
     </>
   );
 }

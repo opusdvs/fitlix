@@ -14,6 +14,7 @@ import ru.fitlix.app.home.*
 import ru.fitlix.app.ui.components.*
 import java.time.LocalDate
 import ru.fitlix.app.ui.theme.RhythmColors as C
+import ru.fitlix.app.ui.theme.RhythmPalette
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
@@ -80,15 +81,23 @@ private fun ComparisonTable(block: ResultBlock, date: String, records: ExerciseR
         val year = if (previous.take(4) == date.take(4)) "" else " " + day.take(4)
         return (if (previous == date) "$role\n" else "") + label + year
     }
-    ChangeRow(ComparisonRow(if (cardio) "" else "№", heading(previous, "Ранее"), heading(date, "Сейчас"), "Разница"),
+    ChangeRow(ComparisonRow(if (cardio) "" else "№", heading(previous, "Ранее"), heading(date, "Сейчас"),
+        listOf(MetricChange("Разница"))),
         cardio, heading = true)
     if (!cardio) HorizontalDivider(color = C.subtle)
     block.comparisonRows().forEachIndexed { index, row ->
         ChangeRow(row, cardio)
         if (!cardio) RecordMarks(records, block.position, block.sets[index].number)
     }
-    if (!cardio) Text((if (block.isBodyweight) "Доп. вес" else "Вес") + " в кг × повторения",
-        style = T.small, color = C.secondary)
+    val legend = if (cardio) block.distanceNote(date)
+        else (if (block.isBodyweight) "Доп. вес" else "Вес") + " в кг × повторения"
+    if (legend != null) Text(legend, style = T.small, color = C.secondary)
+}
+
+internal fun RhythmPalette.changeColor(direction: ChangeDirection) = when (direction) {
+    ChangeDirection.Increase -> success
+    ChangeDirection.Decrease -> error
+    ChangeDirection.Neutral -> secondary
 }
 
 @Composable
@@ -106,7 +115,15 @@ private fun ChangeRow(row: ComparisonRow, cardio: Boolean, heading: Boolean = fa
             Text(it, Modifier.weight(1f), style = style, textAlign = TextAlign.End,
                 color = if (heading) C.secondary else C.primary)
         }
-        Text(row.difference, Modifier.weight(if (cardio) 1.25f else 1.15f), style = style, textAlign = TextAlign.End,
-            color = if (heading || row.difference == "—") C.secondary else C.ink)
+        Column(Modifier.weight(if (cardio) 1.5f else 1.2f), horizontalAlignment = Alignment.End) {
+            row.differences.forEach { change ->
+                val changeStyle = when {
+                    heading -> T.caption
+                    change.direction == ChangeDirection.Neutral -> T.small
+                    else -> T.label
+                }
+                Text(change.text, style = changeStyle, textAlign = TextAlign.End, color = C.changeColor(change.direction))
+            }
+        }
     }
 }
