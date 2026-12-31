@@ -9,13 +9,34 @@ import (
 	"strconv"
 	"time"
 
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
 	"github.com/opusdvs/fitlix/api/internal/workouts/application"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
 type Handler struct{ Workouts application.Workouts }
+
+func (h Handler) Register(handle httpapi.SessionRoutes) {
+	handle("GET /api/v1/exercises/{id}/history", h.ExerciseHistory)
+	handle("POST /api/v1/workouts", h.Start)
+	handle("POST /api/v1/workouts/plans", h.CreatePlan)
+	handle("POST /api/v1/workouts/{id}/plan/start", h.StartPlan)
+	handle("POST /api/v1/workouts/{id}/repeat", h.Repeat)
+	handle("GET /api/v1/workouts/{id}/plan", h.Plan)
+	handle("GET /api/v1/workouts/{id}/plan-copy", h.PlanCopy)
+	handle("PUT /api/v1/workouts/{id}/plan", h.UpdatePlan)
+	handle("DELETE /api/v1/workouts/{id}/plan", h.DeletePlan)
+	handle("GET /api/v1/workouts/overview", h.Overview)
+	handle("GET /api/v1/workouts/calendar", h.Calendar)
+	handle("GET /api/v1/workouts/active", h.Active)
+	handle("GET /api/v1/workouts/{id}/summary", h.Summary)
+	handle("PUT /api/v1/workouts/{id}/summary", h.UpdateSummary)
+	handle("DELETE /api/v1/workouts/{id}/summary", h.DeleteSummary)
+	handle("PUT /api/v1/workouts/{id}/exercises", h.UpdateExercises)
+	handle("PUT /api/v1/workouts/{id}/details", h.UpdateDetails)
+	handle("PUT /api/v1/workouts/{id}/completion", h.Complete)
+	handle("PUT /api/v1/workouts/{id}/cancellation", h.Cancel)
+}
 
 func (h Handler) UpdateDetails(w http.ResponseWriter, r *http.Request, ownerID int64) error {
 	id, valid := pathID(r)
@@ -121,15 +142,11 @@ type activeWorkout struct {
 	Version         int32             `json:"version"`
 }
 
-func exercisePayload(item catalog.Exercise) exercise {
-	value := exercise{
-		ID: item.ID, Name: item.Name, Type: string(item.Type),
+func exercisePayload(item domain.Exercise) exercise {
+	return exercise{
+		ID: item.ID, Name: item.Name, Type: string(item.Type), MuscleGroup: item.MuscleGroup,
 		IsPersonal: item.IsPersonal, IsBodyweight: item.IsBodyweight,
 	}
-	if item.MuscleGroup != nil {
-		value.MuscleGroup = string(*item.MuscleGroup)
-	}
-	return value
 }
 
 func response(workout domain.ActiveWorkout) activeWorkout {

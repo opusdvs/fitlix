@@ -10,16 +10,12 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	exercisehttp "github.com/opusdvs/fitlix/api/internal/exercises/adapters/http"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
-	exerciseapp "github.com/opusdvs/fitlix/api/internal/exercises/application"
-	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
-	"github.com/opusdvs/fitlix/api/internal/identity/application"
-	workouthttp "github.com/opusdvs/fitlix/api/internal/workouts/adapters/http"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
-	workoutapp "github.com/opusdvs/fitlix/api/internal/workouts/application"
+	"github.com/opusdvs/fitlix/api/internal/app"
 )
+
+func testModules(db *pgxpool.Pool) app.Modules {
+	return app.New(db, &inbox{}, bytes.Repeat([]byte{7}, 32))
+}
 
 // Exercise the actual cookie, CSRF and SQL ownership checks together.
 func TestIsolationPostgres(t *testing.T) {
@@ -40,24 +36,7 @@ func TestIsolationPostgres(t *testing.T) {
 		confirm = "/api/v1/account/deletion"
 	)
 	mail := &inbox{}
-	workoutStore := workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}}
-	catalogStore := exercisepg.Catalog{DB: db, Workouts: workoutStore}
-	auth := application.Auth{Store: postgres.Store{DB: db, Exercises: catalogStore, Workouts: workoutStore}, Mailer: mail, Key: bytes.Repeat([]byte{7}, 32)}
-	mux := http.NewServeMux()
-	identity := authhttp.Handler{Origin: origin, Auth: auth}
-	identity.Register(mux)
-	exercises := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalogStore}}
-	mux.HandleFunc("GET "+catalog, identity.RequireSession(exercises.List))
-	mux.HandleFunc("POST "+catalog, identity.RequireSession(exercises.Create))
-	mux.HandleFunc("PUT "+catalog+"/{id}", identity.RequireSession(exercises.Update))
-	mux.HandleFunc("DELETE "+catalog+"/{id}", identity.RequireSession(exercises.Archive))
-	mux.HandleFunc("PUT "+catalog+"/{id}/archive", identity.RequireSession(exercises.Archive))
-	mux.HandleFunc("PUT "+catalog+"/{id}/favorite", identity.RequireSession(exercises.SetFavorite))
-	mux.HandleFunc("PUT "+catalog+"/{id}/note", identity.RequireSession(exercises.ChangeNote))
-	mux.HandleFunc("DELETE "+catalog+"/{id}/note", identity.RequireSession(exercises.ChangeNote))
-	workouts := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: workoutStore}}
-	mux.HandleFunc("POST /api/v1/workouts", identity.RequireSession(workouts.Start))
-	mux.HandleFunc("GET /api/v1/workouts/active", identity.RequireSession(workouts.Active))
+	mux := app.New(db, mail, bytes.Repeat([]byte{7}, 32)).Handler(origin)
 	router := contractRouter(t)
 	request := func(method, path string, cookie *http.Cookie, csrf, body string, status int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -177,6 +156,7 @@ func TestIsolationPostgres(t *testing.T) {
 		t.Fatal("missing notes in the owner's catalog")
 	}
 	run := strings.Replace(cardioBlock, `"33"`, `"`+target.ID+`"`, 1)
+	run = withCardio(run, `{"durationMinutes":12,"distanceMeters":null,"completed":false}`)
 	lift := strings.Replace(blockB, `"1"`, `"7"`, 1)
 	start := `{"utcOffsetMinutes":0,"exercises":[` + blockA + "," + lift + "," + run + `]}`
 	checkNotes := func(w *httptest.ResponseRecorder, want string) {
@@ -238,7 +218,19 @@ func TestIsolationPostgres(t *testing.T) {
 	request("PUT", path, a, boris.CSRFToken, edit, 403)
 	request("PUT", path+"/archive", a, boris.CSRFToken, "", 403)
 	request("DELETE", path, a, boris.CSRFToken, "", 403)
-	request("PUT", path, a, alice.CSRFToken, `{"name":"ЖИМ штанги лежа","type":"cardio"}`, 409)
+	// A rejected change of type must roll back both the cardio result and the version.
+	active := func() string {
+		t.Helper()
+		return request("GET", "/api/v1/workouts/active", a, "", "", 200).Body.String()
+	}
+	before := active()
+	if !strings.Contains(before, `"durationMinutes":12`) {
+		t.Fatal("missing initial cardio result")
+	}
+	request("PUT", path, a, alice.CSRFToken, `{"name":"ЖИМ штанги лежа","type":"strength","muscleGroup":"legs"}`, 409)
+	if active() != before {
+		t.Fatal("rejected type change modified the active workout")
+	}
 	if request("GET", catalog, a, "", "", 200).Body.String() != own {
 		t.Fatal("rejected mutations changed the catalog")
 	}
@@ -249,6 +241,9 @@ func TestIsolationPostgres(t *testing.T) {
 	}
 	if !strings.Contains(updated.Body.String(), `"id":"`+target.ID+`","name":"Бег по склону","type":"strength","muscleGroup":"legs"`) {
 		t.Fatal("wrong update response", updated.Body.String())
+	}
+	if got := active(); !strings.Contains(got, `"version":2`) || strings.Contains(got, `"cardio":`) {
+		t.Fatal("type change did not remove the incompatible result and advance the version", got)
 	}
 	const renamed = `{"name":"Мой забег","type":"cardio"}`
 	request("PUT", path, a, alice.CSRFToken, renamed, 200)
@@ -285,6 +280,24 @@ func TestIsolationPostgres(t *testing.T) {
 		t.Fatal("a rejected request changed a profile or session")
 	}
 
+	// Reject the final DELETE in PostgreSQL. All three modules must remain readable
+	// via the same session, including the archived exercise in the workout.
+	before = active()
+	beforeCatalog := request("GET", catalog, a, "", "", 200).Body.String()
+	if _, err := db.Exec(t.Context(), "INSERT INTO identity.deletion_blocker SELECT id FROM identity.users WHERE email=$1", first); err != nil {
+		t.Fatal(err)
+	}
+	request("POST", confirm, a, alice.CSRFToken, code, 503)
+	if _, err := db.Exec(t.Context(), "DELETE FROM identity.deletion_blocker WHERE user_id IN (SELECT id FROM identity.users WHERE email=$1)", first); err != nil {
+		t.Fatal(err)
+	}
+	if read(a) != alice || active() != before || request("GET", catalog, a, "", "", 200).Body.String() != beforeCatalog {
+		t.Fatal("failed deletion changed the account, workout or catalog")
+	}
+	request("GET", path+"/history", a, "", "", 200)
+	request("GET", path+"/history", b, "", "", 404)
+
+	// A rollback also preserves the code for a retry.
 	request("POST", confirm, a, alice.CSRFToken, code, 204)
 	request("GET", session, a, "", "", 401)
 	request("GET", catalog, a, "", "", 401)

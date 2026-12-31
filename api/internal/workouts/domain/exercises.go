@@ -3,9 +3,26 @@ package domain
 import (
 	"errors"
 	"regexp"
-
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 )
+
+type ExerciseType string
+
+const (
+	Strength ExerciseType = "strength"
+	Cardio   ExerciseType = "cardio"
+)
+
+// Exercise is the catalog information needed by a workout.
+type Exercise struct {
+	ID           int64
+	Name         string
+	Type         ExerciseType
+	MuscleGroup  string
+	IsPersonal   bool
+	IsBodyweight bool
+	IsArchived   bool
+	Note         string
+}
 
 type Set struct {
 	ID          string
@@ -27,13 +44,13 @@ type CardioResult struct {
 
 type WorkoutExercise struct {
 	ID       string
-	Exercise catalog.Exercise
+	Exercise Exercise
 	Sets     []Set
 	Cardio   *CardioResult
 }
 
 type ExerciseHistory struct {
-	Exercise     catalog.Exercise
+	Exercise     Exercise
 	WorkoutCount int
 	Workouts     []HistoryWorkout
 }
@@ -57,20 +74,20 @@ type Block struct {
 var ErrInvalidExercises = errors.New("invalid workout exercises")
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-func (b Block) Resolve(item catalog.Exercise) (WorkoutExercise, error) {
-	if b.ExerciseID != item.ID || (item.Type != catalog.Strength && len(b.Sets) != 0) ||
-		(item.Type != catalog.Cardio && b.Cardio != nil) {
+func (b Block) Resolve(item Exercise) (WorkoutExercise, error) {
+	if b.ExerciseID != item.ID || (item.Type != Strength && len(b.Sets) != 0) ||
+		(item.Type != Cardio && b.Cardio != nil) {
 		return WorkoutExercise{}, ErrInvalidExercises
 	}
-	if item.Type == catalog.Cardio && b.Cardio == nil {
+	if item.Type == Cardio && b.Cardio == nil {
 		b.Cardio = &CardioResult{}
 	}
 	return WorkoutExercise{ID: b.ID, Exercise: item, Sets: b.Sets, Cardio: b.Cardio}, nil
 }
 
-func (b Block) ForPlan(item catalog.Exercise) (PlanExercise, error) {
+func (b Block) ForPlan(item Exercise) (PlanExercise, error) {
 	if b.ExerciseID != item.ID || item.IsArchived ||
-		(item.Type == catalog.Cardio) != (b.Cardio != nil) || (item.Type == catalog.Strength) != (b.Sets != nil) {
+		(item.Type == Cardio) != (b.Cardio != nil) || (item.Type == Strength) != (b.Sets != nil) {
 		return PlanExercise{}, ErrInvalidExercises
 	}
 	return PlanExercise{Block: b, Exercise: item}, nil
@@ -104,7 +121,7 @@ func ValidateBlocks(blocks []Block, active bool) error {
 }
 
 // An existing block keeps its saved goal type even if its catalog entry was changed or archived.
-func (b Block) ForPlanEdit(item catalog.Exercise, saved PlanExercise) (PlanExercise, error) {
+func (b Block) ForPlanEdit(item Exercise, saved PlanExercise) (PlanExercise, error) {
 	if saved.ID == "" {
 		return b.ForPlan(item)
 	}

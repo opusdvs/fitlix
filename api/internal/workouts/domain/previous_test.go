@@ -4,12 +4,11 @@ import (
 	"reflect"
 	"testing"
 
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
 func TestMatchPrevious(t *testing.T) {
-	exercise := catalog.Exercise{ID: 1, Type: catalog.Strength}
+	exercise := domain.Exercise{ID: 1, Type: domain.Strength}
 	workout := domain.ActiveWorkout{Exercises: []domain.WorkoutExercise{
 		{ID: "skipped", Exercise: exercise, Sets: []domain.Set{{ID: "first"}}},
 		{ID: "added", Exercise: exercise, Sets: []domain.Set{{ID: "first"}, {ID: "second"}}},

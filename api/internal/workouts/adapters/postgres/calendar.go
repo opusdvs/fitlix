@@ -71,7 +71,7 @@ func (s Store) CalendarDays(ctx context.Context, ownerID int64, from, until time
 		if err := rows.Err(); err != nil || len(exerciseIDs) == 0 {
 			return err
 		}
-		items, err := s.Catalog.Lookup(ctx, tx, ownerID, exerciseIDs)
+		items, err := s.Catalog(tx).Lookup(ctx, ownerID, exerciseIDs)
 		if err != nil {
 			return err
 		}

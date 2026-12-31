@@ -7,8 +7,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 )
 
 var (
@@ -178,12 +176,12 @@ func (p Plan) ValidateStart(version int32, start WorkoutStart, activeID, recordi
 // Keep the plan's original blocks independent of subsequent catalog edits.
 type PlanExercise struct {
 	Block
-	Exercise catalog.Exercise
+	Exercise Exercise
 }
 
 func (p Plan) ValidateExerciseTypes() error {
 	for _, saved := range p.Exercises {
-		if (saved.Cardio != nil) != (saved.Exercise.Type == catalog.Cardio) {
+		if (saved.Cardio != nil) != (saved.Exercise.Type == Cardio) {
 			return ErrInvalidExercises
 		}
 	}
@@ -224,9 +222,9 @@ func RepeatExercises(exercises []WorkoutExercise) []WorkoutExercise {
 	return blocks
 }
 
-func emptyExercise(id string, exercise catalog.Exercise, sets []Set) WorkoutExercise {
+func emptyExercise(id string, exercise Exercise, sets []Set) WorkoutExercise {
 	block := WorkoutExercise{ID: id, Exercise: exercise}
-	if exercise.Type == catalog.Cardio {
+	if exercise.Type == Cardio {
 		block.Cardio = &CardioResult{}
 	} else {
 		block.Sets = make([]Set, len(sets))

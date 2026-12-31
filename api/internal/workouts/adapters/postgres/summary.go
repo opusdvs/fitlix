@@ -141,7 +141,7 @@ func (s Store) loadResults(ctx context.Context, tx pgx.Tx, ownerID int64, result
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	items, err := s.Catalog.Lookup(ctx, tx, ownerID, ids)
+	items, err := s.Catalog(tx).Lookup(ctx, ownerID, ids)
 	if err != nil {
 		return err
 	}

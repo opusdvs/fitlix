@@ -9,11 +9,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
+	"github.com/opusdvs/fitlix/api/internal/app"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	"github.com/opusdvs/fitlix/api/internal/identity/domain"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 )
 
 func wrongCode(code string) string {
@@ -33,9 +31,9 @@ func TestAccountDeletionPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	store := postgres.Store{DB: db, Exercises: exercisepg.Catalog{DB: db}, Workouts: workoutpg.Store{DB: db}}
 	mail := &inbox{}
-	auth := application.Auth{Store: store, Mailer: mail, Key: bytes.Repeat([]byte{1}, 32)}
+	modules := app.New(db, mail, bytes.Repeat([]byte{1}, 32))
+	auth := modules.Auth
 	ip := netip.MustParseAddr("192.0.2.88")
 	const email = "delete@example.com"
 	const other = "survivor@example.com"
@@ -124,7 +122,7 @@ func TestAccountDeletionPostgres(t *testing.T) {
 	digest := sha256.Sum256([]byte(token))
 	exec("UPDATE identity.deletion_codes SET expires_at=now() WHERE session_digest=$1", digest[:])
 	reject(code)
-	if err := store.Cleanup(ctx); err != nil {
+	if err := modules.Cleanup(ctx); err != nil {
 		t.Fatal(err)
 	}
 	count("SELECT count(*) FROM identity.deletion_codes WHERE session_digest=$1", digest[:], 0)
@@ -154,7 +152,7 @@ func TestAccountDeletionPostgres(t *testing.T) {
 	}
 	advance()
 	target := domain.CodeTarget{Email: email}
-	pending, err := store.ReserveRequest(ctx, target, ip)
+	pending, err := auth.Store.ReserveRequest(ctx, target, ip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +219,7 @@ func TestAccountDeletionPostgres(t *testing.T) {
 	if fresh.User.ID == id || fresh.User.Name != nil {
 		t.Fatal("registration restored deleted profile")
 	}
-	if err := store.ReplaceCode(ctx, target, pending, make([]byte, 32)); err == nil {
+	if err := auth.Store.ReplaceCode(ctx, target, pending, make([]byte, 32)); err == nil {
 		t.Fatal("late SMTP response restored an old login code")
 	}
 	count("SELECT count(*) FROM identity.login_codes WHERE email=$1", email, 0)

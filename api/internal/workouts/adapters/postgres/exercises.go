@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
@@ -85,7 +84,7 @@ func (s Store) resolve(ctx context.Context, tx pgx.Tx, ownerID int64, blocks []d
 	for i, block := range blocks {
 		ids[i] = block.ExerciseID
 	}
-	items, err := s.Catalog.Lookup(ctx, tx, ownerID, ids)
+	items, err := s.Catalog(tx).Lookup(ctx, ownerID, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -140,7 +139,7 @@ func (s Store) replaceExercises(ctx context.Context, tx pgx.Tx, ownerID int64, w
 		return err
 	}
 	for i, block := range blocks {
-		cardio := workout.Exercises[i].Exercise.Type == catalog.Cardio
+		cardio := workout.Exercises[i].Exercise.Type == domain.Cardio
 		if (cardio && block.Cardio == nil) || (!cardio && block.Sets == nil) ||
 			slices.ContainsFunc(block.Sets, func(set domain.Set) bool { return set.Completed == nil }) {
 			// Return preserved results omitted by older clients.
@@ -160,8 +159,13 @@ func loadReferences(ctx context.Context, tx pgx.Tx, ownerID int64, workout *doma
 }
 
 // LockActive serializes catalog changes with workout starts and list edits.
-// It returns zero if there is no active workout.
-func (s Store) LockActive(ctx context.Context, tx pgx.Tx, ownerID int64) (int64, error) {
+func (s CatalogTx) LockActive(ctx context.Context, ownerID int64) error {
+	_, err := s.lockActive(ctx, ownerID)
+	return err
+}
+
+func (s CatalogTx) lockActive(ctx context.Context, ownerID int64) (int64, error) {
+	tx := s.Tx
 	if err := lockOwner(ctx, tx, ownerID); err != nil {
 		return 0, err
 	}
@@ -173,15 +177,16 @@ func (s Store) LockActive(ctx context.Context, tx pgx.Tx, ownerID int64) (int64,
 	return id, err
 }
 
-func (s Store) RemoveIncompatibleResults(ctx context.Context, tx pgx.Tx, ownerID, exerciseID int64, target catalog.ExerciseType) error {
-	id, err := s.LockActive(ctx, tx, ownerID)
+func (s CatalogTx) RemoveIncompatibleResults(ctx context.Context, ownerID, exerciseID int64, target domain.ExerciseType) error {
+	tx := s.Tx
+	id, err := s.lockActive(ctx, ownerID)
 	if err != nil || id == 0 {
 		return err
 	}
 	query := `
         DELETE FROM workouts.workout_sets s USING workouts.workout_exercises b
         WHERE b.workout_id=$1 AND b.exercise_id=$2 AND s.workout_id=b.workout_id AND s.block_id=b.id`
-	if target == catalog.Strength {
+	if target == domain.Strength {
 		query = `
         DELETE FROM workouts.workout_cardio_results c USING workouts.workout_exercises b
         WHERE b.workout_id=$1 AND b.exercise_id=$2 AND c.workout_id=b.workout_id AND c.block_id=b.id`

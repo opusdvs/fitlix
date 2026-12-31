@@ -13,11 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
 	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
@@ -87,9 +84,9 @@ func TestPlanStartPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	auth := application.Auth{Store: postgres.Store{DB: db}}
-	store := workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}}
-	handler := workoutHandler(auth, store)
+	modules := testModules(db)
+	auth := modules.Auth
+	handler := modules.Handler(workoutOrigin)
 	router := contractRouter(t)
 	const token = "plan-start"
 	owner, csrf := loginWorkoutUser(t, db, auth, token)
@@ -242,9 +239,9 @@ func TestPlanStartPostgres(t *testing.T) {
 	if got := check(calendarRequest(token, "month="+today[:7]), 200); !strings.Contains(got, `"completedCount":1,"plannedCount":1`) {
 		t.Fatal(got)
 	}
-	cat := exercisepg.Catalog{DB: db, Workouts: store}
+	cat := modules.Catalog
 	draft := catalog.Draft{Name: "Мой бег", Type: catalog.Cardio}
-	run, _, err := cat.Insert(ctx, owner, draft)
+	run, _, err := cat.Create(ctx, owner, draft)
 	if err != nil {
 		t.Fatal(err)
 	}

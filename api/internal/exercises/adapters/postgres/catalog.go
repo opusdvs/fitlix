@@ -7,20 +7,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/opusdvs/fitlix/api/internal/exercises/application"
 	"github.com/opusdvs/fitlix/api/internal/exercises/domain"
 )
 
-type WorkoutStore interface {
-	RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visibleIDs []int64, workoutLimit int) ([]domain.RecentExercise, error)
-	LockActive(ctx context.Context, tx pgx.Tx, ownerID int64) (int64, error)
-	RemoveIncompatibleResults(ctx context.Context, tx pgx.Tx, ownerID, exerciseID int64, target domain.ExerciseType) error
-}
-
-type Catalog struct {
-	DB       *pgxpool.Pool
-	Workouts WorkoutStore
-}
+type Catalog struct{ DB *pgxpool.Pool }
+type CatalogTx struct{ Tx pgx.Tx }
 
 const accessible = `
     SELECT e.id, e.name, e.type, e.muscle_group, false AS is_personal, e.is_bodyweight,
@@ -40,45 +31,20 @@ func scanExercise(row pgx.Row, item *domain.Exercise) error {
 	return row.Scan(&item.ID, &item.Name, &item.Type, &item.MuscleGroup, &item.IsPersonal, &item.IsBodyweight, &item.IsArchived, &item.IsFavorite, &item.Note)
 }
 
-func (c Catalog) ReadSnapshot(ctx context.Context, ownerID int64, read application.ReadCatalog) error {
-	if c.Workouts == nil {
-		return errors.New("missing workout store")
-	}
-	// A concurrent archive must not leave a recent ID outside the visible catalog.
-	return pgx.BeginTxFunc(ctx, c.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, visible+" ORDER BY name", ownerID)
-		if err != nil {
-			return err
-		}
-		items, err := pgx.CollectRows(rows, pgx.RowToStructByName[domain.Exercise])
-		if err != nil {
-			return err
-		}
-		return read(items, func(ids []int64, limit int) ([]domain.RecentExercise, error) {
-			return c.Workouts.RecentExercises(ctx, tx, ownerID, ids, limit)
-		})
-	})
-}
-
-// WorkoutCatalog uses the transaction provided by the caller.
-type WorkoutCatalog struct{}
-
-// Lookup includes the owner’s archived exercises so saved blocks remain readable.
-func (WorkoutCatalog) Lookup(ctx context.Context, tx pgx.Tx, ownerID int64, ids []int64) (map[int64]domain.Exercise, error) {
-	rows, err := tx.Query(ctx, "SELECT * FROM ("+accessible+") AS catalog WHERE id=ANY($2::bigint[])", ownerID, ids)
+func (c CatalogTx) Visible(ctx context.Context, ownerID int64) ([]domain.Exercise, error) {
+	rows, err := c.Tx.Query(ctx, visible+" ORDER BY name", ownerID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := make(map[int64]domain.Exercise)
-	for rows.Next() {
-		var item domain.Exercise
-		if err := scanExercise(rows, &item); err != nil {
-			return nil, err
-		}
-		items[item.ID] = item
+	return pgx.CollectRows(rows, pgx.RowToStructByName[domain.Exercise])
+}
+
+func (c CatalogTx) Lookup(ctx context.Context, ownerID int64, ids []int64) ([]domain.Exercise, error) {
+	rows, err := c.Tx.Query(ctx, "SELECT * FROM ("+accessible+") AS catalog WHERE id=ANY($2::bigint[])", ownerID, ids)
+	if err != nil {
+		return nil, err
 	}
-	return items, rows.Err()
+	return pgx.CollectRows(rows, pgx.RowToStructByName[domain.Exercise])
 }
 
 const nameMatches = `replace(lower(name), 'ё', 'е') = replace(lower($2::text COLLATE "ru-x-icu"), 'ё', 'е')`
@@ -105,17 +71,9 @@ func (c Catalog) Insert(ctx context.Context, ownerID int64, draft domain.Draft) 
 	}
 }
 
-func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error) {
+func (c CatalogTx) Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error) {
 	var item domain.Exercise
-	err := pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
-		if c.Workouts == nil {
-			return errors.New("missing workout store")
-		}
-		if err := c.Workouts.RemoveIncompatibleResults(ctx, tx, ownerID, id, draft.Type); err != nil {
-			return err
-		}
-		return updatePersonal(ctx, tx, ownerID, id, draft, &item)
-	})
+	err := updatePersonal(ctx, c.Tx, ownerID, id, draft, &item)
 	return item, err
 }
 
@@ -201,25 +159,19 @@ func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bo
 	return err
 }
 
-func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {
-	return pgx.BeginFunc(ctx, c.DB, func(tx pgx.Tx) error {
-		if c.Workouts == nil {
-			return errors.New("missing workout store")
-		}
-		if _, err := c.Workouts.LockActive(ctx, tx, ownerID); err != nil {
-			return err
-		}
-		result, err := tx.Exec(ctx, `
+func (c CatalogTx) Archive(ctx context.Context, ownerID, id int64) error {
+	result, err := c.Tx.Exec(ctx, `
             UPDATE exercises.personal_exercises SET archived_at=COALESCE(archived_at, now()), is_favorite=false
             WHERE owner_id=$1 AND id=$2`, ownerID, id)
-		if err == nil && result.RowsAffected() == 0 {
-			return domain.ErrExerciseNotFound
-		}
-		return err
-	})
+	if err == nil && result.RowsAffected() == 0 {
+		return domain.ErrExerciseNotFound
+	}
+	return err
 }
 
-func (c Catalog) DeleteForUser(ctx context.Context, tx pgx.Tx, userID int64) error {
-	_, err := tx.Exec(ctx, "DELETE FROM exercises.personal_exercises WHERE owner_id=$1", userID)
+type UserData struct{ Tx pgx.Tx }
+
+func (d UserData) DeleteForUser(ctx context.Context, userID int64) error {
+	_, err := d.Tx.Exec(ctx, "DELETE FROM exercises.personal_exercises WHERE owner_id=$1", userID)
 	return err
 }

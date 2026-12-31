@@ -1,10 +1,6 @@
 package domain
 
-import (
-	"time"
-
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
-)
+import "time"
 
 type Overview struct {
 	ActiveWorkout *OverviewActive
@@ -26,7 +22,7 @@ type OverviewActive struct {
 type OverviewProgress struct {
 	Position          int
 	Name              string
-	Type              catalog.ExerciseType
+	Type              ExerciseType
 	SetCount          int64
 	CompletedSetCount int64
 	CardioCompleted   bool

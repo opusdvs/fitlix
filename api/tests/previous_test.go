@@ -10,10 +10,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
-	"github.com/opusdvs/fitlix/api/internal/identity/application"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 )
 
 func checkPrevious(t *testing.T, response, expected string) {
@@ -60,8 +56,9 @@ func TestPreviousPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	auth := application.Auth{Store: postgres.Store{DB: db}}
-	handler := workoutHandler(auth, workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}})
+	modules := testModules(db)
+	auth := modules.Auth
+	handler := modules.Handler(workoutOrigin)
 	router := contractRouter(t)
 	const token = "previous"
 	owner, csrf := loginWorkoutUser(t, db, auth, token)
