@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"time"
 
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	httpapi "github.com/opusdvs/fitlix/api/internal/platform/http"
+	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
 type weekDay struct {
@@ -37,12 +37,12 @@ type overviewPlan struct {
 }
 
 type overviewProgress struct {
-	Position          int                  `json:"position"`
-	Name              string               `json:"name"`
-	Type              catalog.ExerciseType `json:"type"`
-	SetCount          int64                `json:"setCount"`
-	CompletedSetCount int64                `json:"completedSetCount"`
-	CardioCompleted   bool                 `json:"cardioCompleted"`
+	Position          int                 `json:"position"`
+	Name              string              `json:"name"`
+	Type              domain.ExerciseType `json:"type"`
+	SetCount          int64               `json:"setCount"`
+	CompletedSetCount int64               `json:"completedSetCount"`
+	CardioCompleted   bool                `json:"cardioCompleted"`
 }
 
 type overviewActive struct {

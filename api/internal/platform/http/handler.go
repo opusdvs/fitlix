@@ -24,3 +24,8 @@ func NewHandler(ping func(context.Context) error) *http.ServeMux {
 	})
 	return mux
 }
+
+type SessionHandler func(http.ResponseWriter, *http.Request, int64) error
+
+// SessionRoutes only registers actions that receive an authenticated owner.
+type SessionRoutes func(pattern string, action SessionHandler)

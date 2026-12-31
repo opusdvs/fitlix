@@ -8,25 +8,53 @@ import (
 
 const recentWorkoutLimit = 3
 
-// ReadRecent uses the same owner's workout history as the open catalog snapshot.
-type ReadRecent func(visibleIDs []int64, workoutLimit int) ([]domain.RecentExercise, error)
-type ReadCatalog func(items []domain.Exercise, recent ReadRecent) error
+// Reader includes archived exercises when resolving saved workouts.
+type Reader interface {
+	Lookup(ctx context.Context, ownerID int64, ids []int64) ([]domain.Exercise, error)
+}
 
-type Store interface {
-	ReadSnapshot(ctx context.Context, ownerID int64, read ReadCatalog) error
-	// Insert returns the matching visible exercise and created=false on a duplicate.
-	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
+type Workouts interface {
+	RecentExercises(ctx context.Context, ownerID int64, visibleIDs []int64, workoutLimit int) ([]domain.RecentExercise, error)
+	LockActive(ctx context.Context, ownerID int64) error
+	RemoveIncompatibleResults(ctx context.Context, ownerID, exerciseID int64, target domain.ExerciseType) error
+}
+
+type CatalogData interface {
+	Visible(ctx context.Context, ownerID int64) ([]domain.Exercise, error)
 	Update(ctx context.Context, ownerID, id int64, draft domain.Draft) (domain.Exercise, error)
-	SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error
-	SetNote(ctx context.Context, ownerID, id int64, note string) error
 	Archive(ctx context.Context, ownerID, id int64) error
 }
 
-type Catalog struct{ Store Store }
+type Transaction struct {
+	Catalog  CatalogData
+	Workouts Workouts
+}
+
+type Transactions interface {
+	Read(context.Context, func(Transaction) error) error
+	Write(context.Context, func(Transaction) error) error
+}
+
+type Store interface {
+	// Insert returns the matching visible exercise and created=false on a duplicate.
+	Insert(ctx context.Context, ownerID int64, draft domain.Draft) (item domain.Exercise, created bool, err error)
+	SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error
+	SetNote(ctx context.Context, ownerID, id int64, note string) error
+}
+
+type Catalog struct {
+	Store        Store
+	Transactions Transactions
+}
 
 func (c Catalog) List(ctx context.Context, ownerID int64) (domain.Catalog, error) {
 	var result domain.Catalog
-	err := c.Store.ReadSnapshot(ctx, ownerID, func(items []domain.Exercise, recent ReadRecent) error {
+	// Read both lists in one snapshot so an archive cannot leave a dangling recent ID.
+	err := c.Transactions.Read(ctx, func(tx Transaction) error {
+		items, err := tx.Catalog.Visible(ctx, ownerID)
+		if err != nil {
+			return err
+		}
 		result.Items = items
 		if len(items) == 0 {
 			return nil
@@ -35,8 +63,7 @@ func (c Catalog) List(ctx context.Context, ownerID int64) (domain.Catalog, error
 		for i, item := range items {
 			ids[i] = item.ID
 		}
-		var err error
-		result.Recent, err = recent(ids, recentWorkoutLimit)
+		result.Recent, err = tx.Workouts.RecentExercises(ctx, ownerID, ids, recentWorkoutLimit)
 		return err
 	})
 	return result, err
@@ -55,7 +82,16 @@ func (c Catalog) Update(ctx context.Context, ownerID, id int64, draft domain.Dra
 	if err != nil {
 		return domain.Exercise{}, err
 	}
-	return c.Store.Update(ctx, ownerID, id, draft)
+	var item domain.Exercise
+	err = c.Transactions.Write(ctx, func(tx Transaction) error {
+		if err := tx.Workouts.RemoveIncompatibleResults(ctx, ownerID, id, draft.Type); err != nil {
+			return err
+		}
+		var err error
+		item, err = tx.Catalog.Update(ctx, ownerID, id, draft)
+		return err
+	})
+	return item, err
 }
 
 func (c Catalog) SetFavorite(ctx context.Context, ownerID, id int64, favorite bool) error {
@@ -74,5 +110,10 @@ func (c Catalog) ChangeNote(ctx context.Context, ownerID, id int64, note *string
 }
 
 func (c Catalog) Archive(ctx context.Context, ownerID, id int64) error {
-	return c.Store.Archive(ctx, ownerID, id)
+	return c.Transactions.Write(ctx, func(tx Transaction) error {
+		if err := tx.Workouts.LockActive(ctx, ownerID); err != nil {
+			return err
+		}
+		return tx.Catalog.Archive(ctx, ownerID, id)
+	})
 }

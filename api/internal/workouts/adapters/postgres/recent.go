@@ -5,11 +5,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
+	"github.com/opusdvs/fitlix/api/internal/workouts/application"
 )
 
-func (Store) RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visibleIDs []int64, workoutLimit int) ([]catalog.RecentExercise, error) {
-	rows, err := tx.Query(ctx, `
+type CatalogTx struct{ Tx pgx.Tx }
+
+func (s CatalogTx) RecentExercises(ctx context.Context, ownerID int64, visibleIDs []int64, workoutLimit int) ([]application.RecentExercise, error) {
+	rows, err := s.Tx.Query(ctx, `
 		WITH recent AS (
 			SELECT id, workout_date FROM workouts.workouts
 			WHERE owner_id=$1 AND status='completed'
@@ -30,10 +32,10 @@ func (Store) RecentExercises(ctx context.Context, tx pgx.Tx, ownerID int64, visi
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (catalog.RecentExercise, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (application.RecentExercise, error) {
 		var id int64
 		var date time.Time
 		err := row.Scan(&id, &date)
-		return catalog.RecentExercise{ExerciseID: id, Date: date.Format(time.DateOnly)}, err
+		return application.RecentExercise{ExerciseID: id, Date: date.Format(time.DateOnly)}, err
 	})
 }

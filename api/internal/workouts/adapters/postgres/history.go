@@ -24,7 +24,7 @@ const countPerformedWorkouts = `
 
 func (s Store) ExerciseHistory(ctx context.Context, ownerID, exerciseID int64, countOnly bool) (history domain.ExerciseHistory, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		items, err := s.Catalog.Lookup(ctx, tx, ownerID, []int64{exerciseID})
+		items, err := s.Catalog(tx).Lookup(ctx, ownerID, []int64{exerciseID})
 		if err != nil {
 			return err
 		}

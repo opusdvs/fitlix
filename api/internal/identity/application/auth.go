@@ -17,7 +17,6 @@ import (
 type Store interface {
 	ReserveRequest(context.Context, domain.CodeTarget, netip.Addr) (int64, error)
 	ReplaceCode(ctx context.Context, target domain.CodeTarget, requestID int64, digest []byte) error
-	DeleteAccount(ctx context.Context, target domain.CodeTarget, codeDigest []byte) error
 	// Redeem commits failed attempts as well as successful logins.
 	Redeem(ctx context.Context, email string, codeDigest, sessionDigest []byte) error
 	SessionUser(context.Context, []byte) (domain.User, error)
@@ -31,9 +30,10 @@ type Mailer interface {
 }
 
 type Auth struct {
-	Store  Store
-	Mailer Mailer
-	Key    []byte
+	Deletions Deletions
+	Store     Store
+	Mailer    Mailer
+	Key       []byte
 }
 
 func (a Auth) digest(target domain.CodeTarget, code string) []byte {
@@ -156,15 +156,4 @@ func (a Auth) RequestDeletionCode(ctx context.Context, token, csrf string, ip ne
 		return err
 	}
 	return a.sendCode(ctx, target, ip)
-}
-
-func (a Auth) DeleteAccount(ctx context.Context, token, csrf, code string) error {
-	target, err := a.deletionTarget(ctx, token, csrf)
-	if err != nil {
-		return err
-	}
-	if !domain.ValidCode.MatchString(code) {
-		return domain.ErrInvalidRequest
-	}
-	return a.Store.DeleteAccount(ctx, target, a.digest(target, code))
 }

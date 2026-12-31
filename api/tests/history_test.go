@@ -10,14 +10,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	exercisehttp "github.com/opusdvs/fitlix/api/internal/exercises/adapters/http"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
-	exerciseapp "github.com/opusdvs/fitlix/api/internal/exercises/application"
 	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
-	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
-	"github.com/opusdvs/fitlix/api/internal/identity/application"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 )
 
 func TestHistoryPostgres(t *testing.T) {
@@ -30,22 +23,20 @@ func TestHistoryPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	auth := application.Auth{Store: postgres.Store{DB: db}}
-	store := workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}}
-	exercises := exercisepg.Catalog{DB: db, Workouts: store}
-	handler := workoutHandler(auth, store)
+	modules := testModules(db)
+	auth := modules.Auth
+	handler := modules.Handler(workoutOrigin)
 	router := contractRouter(t)
 	owner, csrf := loginWorkoutUser(t, db, auth, "history")
 	other, _ := loginWorkoutUser(t, db, auth, "history-other")
 	defer db.Exec(ctx, "DELETE FROM identity.users WHERE id IN ($1,$2)", owner, other)
-	list := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: exercises}}
-	catalogHandler := (authhttp.Handler{Auth: auth}).RequireSession(list.List)
+	exercises := modules.Catalog
 	type recentItem struct{ ExerciseID, Date string }
 	recent := func(token string, want ...recentItem) {
 		t.Helper()
 		req := workoutRequest(token, "", "")
 		req.URL.Path = "/api/v1/exercises"
-		body := checkContract(t, router, catalogHandler, req, 200).Body.Bytes()
+		body := checkContract(t, router, handler, req, 200).Body.Bytes()
 		var got struct{ Recent []recentItem }
 		if err := json.Unmarshal(body, &got); err != nil {
 			t.Fatal(err)
@@ -99,7 +90,7 @@ func TestHistoryPostgres(t *testing.T) {
 	}
 	create := func() int64 {
 		t.Helper()
-		item, created, err := exercises.Insert(ctx, owner, catalog.Draft{Name: "Интервалы", Type: catalog.Cardio})
+		item, created, err := exercises.Create(ctx, owner, catalog.Draft{Name: "Интервалы", Type: catalog.Cardio})
 		if err != nil || !created {
 			t.Fatal("cannot create exercise", err)
 		}

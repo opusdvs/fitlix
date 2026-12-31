@@ -40,7 +40,7 @@ func (s Store) Overview(ctx context.Context, ownerID int64, date time.Time) (res
 		if len(ids) == 0 {
 			return nil
 		}
-		items, err := s.Catalog.Lookup(ctx, tx, ownerID, ids)
+		items, err := s.Catalog(tx).Lookup(ctx, ownerID, ids)
 		if err != nil {
 			return err
 		}

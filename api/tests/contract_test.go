@@ -111,16 +111,29 @@ func (s *authStore) ReplaceCode(_ context.Context, target domain.CodeTarget, _ i
 	}
 	return nil
 }
-func (s *authStore) DeleteAccount(_ context.Context, target domain.CodeTarget, digest []byte) error {
+func (s *authStore) Write(_ context.Context, write func(application.Deletion) error) error {
+	return write(application.Deletion{Identity: s, Workouts: s, Exercises: s})
+}
+
+func (s *authStore) LockCode(_ context.Context, target domain.CodeTarget) (int64, []byte, error) {
 	if target.Email != s.user.Email || !bytes.Equal(s.session, target.SessionDigest) {
-		return domain.ErrUnauthorized
+		return 0, nil, domain.ErrUnauthorized
 	}
-	if !bytes.Equal(s.deletionCode, digest) {
-		return domain.ErrInvalidCode
+	return s.user.ID, s.deletionCode, nil
+}
+
+func (s *authStore) RecordFailure(context.Context, domain.CodeTarget) error { return nil }
+func (s *authStore) ClearCodes(context.Context, string) error               { return nil }
+func (s *authStore) DeleteForUser(context.Context, int64) error             { return nil }
+
+func (s *authStore) DeleteUser(_ context.Context, userID int64) error {
+	if s.user.ID != userID {
+		return domain.ErrUnauthorized
 	}
 	s.session, s.deletionCode = nil, nil
 	return nil
 }
+
 func (s *authStore) Redeem(_ context.Context, _ string, code, session []byte) error {
 	if !bytes.Equal(s.code, code) {
 		return domain.ErrInvalidCode
@@ -324,7 +337,7 @@ func TestAccountDeletionContract(t *testing.T) {
 	router := contractRouter(t)
 	store := &authStore{user: domain.User{ID: 17, Email: "owner@example.com"}}
 	mail := &inbox{}
-	auth := application.Auth{Store: store, Mailer: mail, Key: bytes.Repeat([]byte{9}, 32)}
+	auth := application.Auth{Store: store, Deletions: store, Mailer: mail, Key: bytes.Repeat([]byte{9}, 32)}
 	mux := http.NewServeMux()
 	authhttp.Handler{Origin: origin, Auth: auth}.Register(mux)
 	if err := auth.RequestCode(t.Context(), store.user.Email, netip.MustParseAddr("192.0.2.1")); err != nil {
@@ -398,6 +411,16 @@ func TestAccountDeletionContract(t *testing.T) {
 		t.Fatal("expected a separate deletion email and digest")
 	}
 	post(confirm, codeBody(wrongCode(mail.deletionCode)), origin, token, 422, csrf)
+	// An identity store alone cannot authorize a partial deletion. The session
+	// and code must remain usable with the complete transaction.
+	incomplete := http.NewServeMux()
+	authhttp.Handler{Origin: origin, Auth: application.Auth{Store: store, Key: auth.Key}}.Register(incomplete)
+	req := httptest.NewRequest("POST", confirm, strings.NewReader(codeBody(mail.deletionCode)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", origin)
+	req.Header.Set("X-CSRF-Token", csrf)
+	req.AddCookie(&http.Cookie{Name: "__Host-fitlix_session", Value: token})
+	checkContract(t, router, incomplete, req, http.StatusServiceUnavailable)
 	post(confirm, codeBody(mail.deletionCode), origin, token, 204, csrf)
 	post(confirm, codeBody(mail.deletionCode), origin, token, 401, csrf)
 }

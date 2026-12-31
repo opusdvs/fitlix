@@ -14,13 +14,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
 	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
 	workouthttp "github.com/opusdvs/fitlix/api/internal/workouts/adapters/http"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 	workoutapp "github.com/opusdvs/fitlix/api/internal/workouts/application"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
@@ -31,25 +28,7 @@ func workoutHandler(auth application.Auth, store workoutapp.Store) http.Handler 
 	identity := authhttp.Handler{Origin: workoutOrigin, Auth: auth}
 	handler := workouthttp.Handler{Workouts: workoutapp.Workouts{Store: store}}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/exercises/{id}/history", identity.RequireSession(handler.ExerciseHistory))
-	mux.HandleFunc("POST /api/v1/workouts", identity.RequireSession(handler.Start))
-	mux.HandleFunc("POST /api/v1/workouts/plans", identity.RequireSession(handler.CreatePlan))
-	mux.HandleFunc("POST /api/v1/workouts/{id}/plan/start", identity.RequireSession(handler.StartPlan))
-	mux.HandleFunc("POST /api/v1/workouts/{id}/repeat", identity.RequireSession(handler.Repeat))
-	mux.HandleFunc("GET /api/v1/workouts/{id}/plan", identity.RequireSession(handler.Plan))
-	mux.HandleFunc("GET /api/v1/workouts/{id}/plan-copy", identity.RequireSession(handler.PlanCopy))
-	mux.HandleFunc("PUT /api/v1/workouts/{id}/plan", identity.RequireSession(handler.UpdatePlan))
-	mux.HandleFunc("DELETE /api/v1/workouts/{id}/plan", identity.RequireSession(handler.DeletePlan))
-	mux.HandleFunc("GET /api/v1/workouts/overview", identity.RequireSession(handler.Overview))
-	mux.HandleFunc("GET /api/v1/workouts/calendar", identity.RequireSession(handler.Calendar))
-	mux.HandleFunc("GET /api/v1/workouts/active", identity.RequireSession(handler.Active))
-	mux.HandleFunc("GET /api/v1/workouts/{id}/summary", identity.RequireSession(handler.Summary))
-	mux.HandleFunc("PUT /api/v1/workouts/{id}/summary", identity.RequireSession(handler.UpdateSummary))
-	mux.HandleFunc("DELETE /api/v1/workouts/{id}/summary", identity.RequireSession(handler.DeleteSummary))
-	mux.HandleFunc("PUT /api/v1/workouts/{id}/exercises", identity.RequireSession(handler.UpdateExercises))
-	mux.HandleFunc("PUT /api/v1/workouts/{id}/details", identity.RequireSession(handler.UpdateDetails))
-	mux.HandleFunc("PUT /api/v1/workouts/{id}/completion", identity.RequireSession(handler.Complete))
-	mux.HandleFunc("PUT /api/v1/workouts/{id}/cancellation", identity.RequireSession(handler.Cancel))
+	handler.Register(identity.SessionRoutes(mux))
 	return mux
 }
 
@@ -224,9 +203,10 @@ func TestWorkoutsPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	auth := application.Auth{Store: postgres.Store{DB: db}}
-	store := workoutpg.Store{DB: db, Catalog: exercisepg.WorkoutCatalog{}}
-	handler := workoutHandler(auth, store)
+	modules := testModules(db)
+	auth := modules.Auth
+	handler := modules.Handler(workoutOrigin)
+	store := modules.Workouts.Store
 	router := contractRouter(t)
 	user := func(email string) int64 {
 		t.Helper()
@@ -383,8 +363,8 @@ func TestWorkoutsPostgres(t *testing.T) {
 		id := user("edit-plans@example.com")
 		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", id)
 		csrf := login(id, "edit")
-		cat := exercisepg.Catalog{DB: db, Workouts: store}
-		item, _, err := cat.Insert(ctx, id, catalog.Draft{Name: "Мой бег", Type: catalog.Cardio})
+		cat := modules.Catalog
+		item, _, err := cat.Create(ctx, id, catalog.Draft{Name: "Мой бег", Type: catalog.Cardio})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -471,8 +451,8 @@ func TestWorkoutsPostgres(t *testing.T) {
 		t.Fatal("reopening lost edits")
 	}
 	// A personal exercise can appear multiple times, but only in its owner's workout.
-	catalogStore := exercisepg.Catalog{DB: db, Workouts: store}
-	item, created, err := catalogStore.Insert(ctx, owner, catalog.Draft{Name: "Бег по лестнице", Type: catalog.Cardio})
+	catalogStore := modules.Catalog
+	item, created, err := catalogStore.Create(ctx, owner, catalog.Draft{Name: "Бег по лестнице", Type: catalog.Cardio})
 	if err != nil || !created {
 		t.Fatal(err)
 	}
@@ -488,7 +468,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 	const prefix = `{"utcOffsetMinutes":0,"exercises":[`
 	checkContract(t, router, handler, workoutRequest("outsider", outsiderCSRF, prefix+a+`]}`), 400)
 	active("outsider", 204)
-	archived, ok, err := catalogStore.Insert(ctx, outsider, catalog.Draft{Name: "Растяжка у стены", Type: catalog.Cardio})
+	archived, ok, err := catalogStore.Create(ctx, outsider, catalog.Draft{Name: "Растяжка у стены", Type: catalog.Cardio})
 	if err != nil || !ok {
 		t.Fatal("missing personal exercise", err)
 	}
@@ -578,7 +558,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
 		csrf := login(athlete, "author")
 		run := catalog.Draft{Name: "Бег на месте", Type: catalog.Cardio}
-		personal, created, err := catalogStore.Insert(ctx, athlete, run)
+		personal, created, err := catalogStore.Create(ctx, athlete, run)
 		if err != nil || !created {
 			t.Fatal(err)
 		}
@@ -669,7 +649,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 	}
 
 	// A simultaneous PUT either saves the new block before archiving or rejects it afterwards.
-	item, created, err = catalogStore.Insert(ctx, owner, catalog.Draft{Name: "Заминка", Type: catalog.Cardio})
+	item, created, err = catalogStore.Create(ctx, owner, catalog.Draft{Name: "Заминка", Type: catalog.Cardio})
 	if err != nil || !created {
 		t.Fatal(err)
 	}
@@ -690,7 +670,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 
 	// Converting an exercise on another device must never leave strength
 	// results attached to a cardio block, whichever write wins the lock.
-	item, created, err = catalogStore.Insert(ctx, outsider, strength)
+	item, created, err = catalogStore.Create(ctx, outsider, strength)
 	if err != nil || !created {
 		t.Fatal(err)
 	}
@@ -832,7 +812,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 			t.Helper()
 			return checkContract(t, router, handler, summaryRequest("summary", id), 200).Body.String()
 		}
-		run, created, err := catalogStore.Insert(ctx, athlete, catalog.Draft{Name: "Интервалы", Type: catalog.Cardio})
+		run, created, err := catalogStore.Create(ctx, athlete, catalog.Draft{Name: "Интервалы", Type: catalog.Cardio})
 		if err != nil || !created {
 			t.Fatal("cannot create exercise", err)
 		}
@@ -1087,7 +1067,7 @@ func TestWorkoutsPostgres(t *testing.T) {
 		athlete := user("workout-cardio@example.com")
 		defer db.Exec(ctx, "DELETE FROM identity.users WHERE id=$1", athlete)
 		csrf := login(athlete, "runner")
-		run, created, err := catalogStore.Insert(ctx, athlete, catalog.Draft{Name: "Интервалы", Type: catalog.Cardio})
+		run, created, err := catalogStore.Create(ctx, athlete, catalog.Draft{Name: "Интервалы", Type: catalog.Cardio})
 		if err != nil || !created {
 			t.Fatal("cannot create cardio", err)
 		}
@@ -1244,13 +1224,13 @@ func testBlocks(blocks []domain.Block) []domain.WorkoutExercise {
 		if block.ExerciseID == 33 {
 			items = append(items, domain.WorkoutExercise{
 				ID: block.ID, Cardio: block.Cardio,
-				Exercise: catalog.Exercise{ID: 33, Name: "Бег", Type: catalog.Cardio},
+				Exercise: domain.Exercise{ID: 33, Name: "Бег", Type: domain.Cardio},
 			})
 			continue
 		}
 		items = append(items, domain.WorkoutExercise{
 			ID: block.ID, Sets: block.Sets,
-			Exercise: catalog.Exercise{ID: block.ExerciseID, Name: "Приседания", Type: catalog.Strength, MuscleGroup: new(catalog.Legs), IsBodyweight: true},
+			Exercise: domain.Exercise{ID: block.ExerciseID, Name: "Приседания", Type: domain.Strength, MuscleGroup: "legs", IsBodyweight: true},
 		})
 	}
 	return items

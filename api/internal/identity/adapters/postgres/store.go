@@ -12,15 +12,7 @@ import (
 	"github.com/opusdvs/fitlix/api/internal/identity/domain"
 )
 
-type AccountData interface {
-	DeleteForUser(ctx context.Context, tx pgx.Tx, userID int64) error
-}
-
-type Store struct {
-	DB        *pgxpool.Pool
-	Workouts  AccountData
-	Exercises AccountData
-}
+type Store struct{ DB *pgxpool.Pool }
 
 // Use the same lock for both kinds of codes, login and deletion, even when
 // there is no user or login code row yet. Always take it before the IP lock.

@@ -96,7 +96,7 @@ func (s Store) insertPlanBlocks(ctx context.Context, tx pgx.Tx, ownerID int64, p
 	for i, block := range blocks {
 		ids[i], keys[i] = block.ExerciseID, block.ID
 	}
-	items, err := s.Catalog.Lookup(ctx, tx, ownerID, ids)
+	items, err := s.Catalog(tx).Lookup(ctx, ownerID, ids)
 	if err != nil {
 		return err
 	}
@@ -271,7 +271,7 @@ func (s Store) loadGoals(ctx context.Context, tx pgx.Tx, ownerID int64, plan *do
 	for i, block := range blocks {
 		ids[i] = block.ExerciseID
 	}
-	items, err := s.Catalog.Lookup(ctx, tx, ownerID, ids)
+	items, err := s.Catalog(tx).Lookup(ctx, ownerID, ids)
 	if err != nil {
 		return err
 	}

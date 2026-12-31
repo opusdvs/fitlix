@@ -142,9 +142,15 @@ func (h Handler) currentSession(r *http.Request) (application.Session, error) {
 	return h.Auth.Session(r.Context(), cookie.Value)
 }
 
-// RequireSession passes only the authenticated user ID to another module.
+// SessionRoutes keeps the raw mux and the session token out of module registration.
+func (h Handler) SessionRoutes(mux *http.ServeMux) httpapi.SessionRoutes {
+	return func(pattern string, action httpapi.SessionHandler) {
+		mux.HandleFunc(pattern, h.requireSession(action))
+	}
+}
+
 // Writes also require the Origin check in handle and the session's CSRF token.
-func (h Handler) RequireSession(next func(http.ResponseWriter, *http.Request, int64) error) http.HandlerFunc {
+func (h Handler) requireSession(next httpapi.SessionHandler) http.HandlerFunc {
 	return h.handle(func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			session, err := h.currentSession(r)

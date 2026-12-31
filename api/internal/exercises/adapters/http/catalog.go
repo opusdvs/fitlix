@@ -13,6 +13,17 @@ import (
 
 type Handler struct{ Catalog application.Catalog }
 
+func (h Handler) Register(handle httpapi.SessionRoutes) {
+	handle("GET /api/v1/exercises", h.List)
+	handle("POST /api/v1/exercises", h.Create)
+	handle("PUT /api/v1/exercises/{id}", h.Update)
+	handle("DELETE /api/v1/exercises/{id}", h.Archive)
+	handle("PUT /api/v1/exercises/{id}/archive", h.Archive)
+	handle("PUT /api/v1/exercises/{id}/favorite", h.SetFavorite)
+	handle("PUT /api/v1/exercises/{id}/note", h.ChangeNote)
+	handle("DELETE /api/v1/exercises/{id}/note", h.ChangeNote)
+}
+
 type exercise struct {
 	ID           int64               `json:"id,string"`
 	Name         string              `json:"name"`

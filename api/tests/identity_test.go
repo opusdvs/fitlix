@@ -12,8 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/opusdvs/fitlix/api/internal/identity/adapters/postgres"
-	"github.com/opusdvs/fitlix/api/internal/identity/application"
+	"github.com/opusdvs/fitlix/api/internal/app"
 	"github.com/opusdvs/fitlix/api/internal/identity/domain"
 )
 
@@ -58,8 +57,8 @@ func TestIdentityPostgres(t *testing.T) {
 		}
 	}
 	mail := &inbox{}
-	store := postgres.Store{DB: db}
-	auth := application.Auth{Store: store, Mailer: mail, Key: bytes.Repeat([]byte{1}, 32)}
+	modules := app.New(db, mail, bytes.Repeat([]byte{1}, 32))
+	auth := modules.Auth
 	ip := netip.MustParseAddr("192.0.2.1")
 	const email = "athlete@example.com"
 	send := func(email string) string {
@@ -198,7 +197,7 @@ func TestIdentityPostgres(t *testing.T) {
 	code = send(other)
 	exec("UPDATE identity.login_codes SET expires_at=now()")
 	reject(other, code)
-	if err := store.Cleanup(ctx); err != nil {
+	if err := modules.Cleanup(ctx); err != nil {
 		t.Fatal(err)
 	}
 	count("SELECT count(*) FROM identity.login_codes", 0)
@@ -213,7 +212,7 @@ func TestIdentityPostgres(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT digest FROM identity.login_codes WHERE email='rollback@example.com'").Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Redeem(ctx, "rollback@example.com", stored, []byte{1}); err == nil {
+	if err := auth.Store.Redeem(ctx, "rollback@example.com", stored, []byte{1}); err == nil {
 		t.Fatal("expected constraint failure")
 	}
 	count("SELECT count(*) FROM identity.users", 1)
@@ -263,7 +262,7 @@ func TestIdentityPostgres(t *testing.T) {
 	}
 
 	reserve := func(email string, ip netip.Addr) error {
-		_, err := store.ReserveRequest(ctx, domain.CodeTarget{Email: email}, ip)
+		_, err := auth.Store.ReserveRequest(ctx, domain.CodeTarget{Email: email}, ip)
 		return err
 	}
 	for range domain.EmailLimit {
@@ -303,7 +302,7 @@ func TestIdentityPostgres(t *testing.T) {
 		return reserve(fmt.Sprintf("user%d@example.com", i), ip)
 	})
 	exec("UPDATE identity.code_requests SET requested_at=now()-interval '61 minutes'")
-	if err := store.Cleanup(ctx); err != nil {
+	if err := modules.Cleanup(ctx); err != nil {
 		t.Fatal(err)
 	}
 	count("SELECT count(*) FROM identity.code_requests", 0)

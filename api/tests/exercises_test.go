@@ -12,12 +12,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	exercisehttp "github.com/opusdvs/fitlix/api/internal/exercises/adapters/http"
-	exercisepg "github.com/opusdvs/fitlix/api/internal/exercises/adapters/postgres"
 	exerciseapp "github.com/opusdvs/fitlix/api/internal/exercises/application"
 	"github.com/opusdvs/fitlix/api/internal/exercises/domain"
 	authhttp "github.com/opusdvs/fitlix/api/internal/identity/adapters/http"
 	"github.com/opusdvs/fitlix/api/internal/identity/application"
-	workoutpg "github.com/opusdvs/fitlix/api/internal/workouts/adapters/postgres"
 )
 
 type catalogStub struct {
@@ -35,8 +33,8 @@ func TestExercisesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	reader := exerciseapp.Catalog{Store: exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}}
-	list, err := reader.List(t.Context(), 0)
+	catalog := testModules(db).Catalog
+	list, err := catalog.List(t.Context(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +107,6 @@ func TestExercisesPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Exec(t.Context(), "DELETE FROM identity.users WHERE id=$1", owner)
-	catalog := exerciseapp.Catalog{Store: exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}}
 	match, inserted, err := catalog.Create(t.Context(), owner, domain.Draft{Name: "подтягивания", Type: domain.Cardio})
 	if err != nil || inserted || match.IsPersonal || !match.IsBodyweight || match.MuscleGroup == nil || *match.MuscleGroup != domain.Back {
 		t.Fatalf("duplicate must return the shared exercise: %+v, %v", match, err)
@@ -179,9 +176,9 @@ func TestArchiveHistoryPostgres(t *testing.T) {
         WHERE u.email='archive@example.com' AND w.status='completed'`).Scan(&owner, &workout); err != nil {
 		t.Fatal(err)
 	}
-	catalog := exercisepg.Catalog{DB: db, Workouts: workoutpg.Store{DB: db}}
+	catalog := testModules(db).Catalog
 	draft := domain.Draft{Name: "Тяга с резинкой", Type: domain.Strength, MuscleGroup: new(domain.Back)}
-	item, created, err := catalog.Insert(ctx, owner, draft)
+	item, created, err := catalog.Create(ctx, owner, draft)
 	if err != nil || !created {
 		t.Fatal("create exercise", err)
 	}
@@ -196,7 +193,7 @@ func TestArchiveHistoryPostgres(t *testing.T) {
 	if err := catalog.Archive(ctx, owner, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if next, created, err := catalog.Insert(ctx, owner, draft); err != nil || !created || next.ID == item.ID {
+	if next, created, err := catalog.Create(ctx, owner, draft); err != nil || !created || next.ID == item.ID {
 		t.Fatal("reusing a name must create a separate exercise", err)
 	}
 	var name string
@@ -211,12 +208,29 @@ func TestArchiveHistoryPostgres(t *testing.T) {
 	}
 }
 
-func (c *catalogStub) ReadSnapshot(_ context.Context, _ int64, read exerciseapp.ReadCatalog) error {
+func (c *catalogStub) Read(_ context.Context, read func(exerciseapp.Transaction) error) error {
+	return read(exerciseapp.Transaction{Catalog: c, Workouts: c})
+}
+
+func (c *catalogStub) Write(_ context.Context, write func(exerciseapp.Transaction) error) error {
+	return write(exerciseapp.Transaction{Catalog: c, Workouts: c})
+}
+
+func (c *catalogStub) Visible(context.Context, int64) ([]domain.Exercise, error) {
 	c.calls++
-	if c.err != nil {
-		return c.err
-	}
-	return read(c.items, func([]int64, int) ([]domain.RecentExercise, error) { return nil, nil })
+	return c.items, c.err
+}
+
+func (c *catalogStub) RecentExercises(context.Context, int64, []int64, int) ([]domain.RecentExercise, error) {
+	return nil, nil
+}
+
+func (c *catalogStub) LockActive(context.Context, int64) error {
+	return nil
+}
+
+func (c *catalogStub) RemoveIncompatibleResults(context.Context, int64, int64, domain.ExerciseType) error {
+	return nil
 }
 
 func TestExercisesContract(t *testing.T) {
@@ -225,7 +239,8 @@ func TestExercisesContract(t *testing.T) {
 	store := &authStore{session: digest[:]}
 	auth := authhttp.Handler{Auth: application.Auth{Store: store}}
 	catalog := &catalogStub{}
-	handler := auth.RequireSession(exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalog}}.List)
+	handler := http.NewServeMux()
+	exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalog, Transactions: catalog}}.Register(auth.SessionRoutes(handler))
 	get := func(token string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest("GET", "/api/v1/exercises", nil)
@@ -297,15 +312,9 @@ func TestExerciseWritesContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalog := &catalogStub{}
-	exercises := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalog}}
+	exercises := exercisehttp.Handler{Catalog: exerciseapp.Catalog{Store: catalog, Transactions: catalog}}
 	handler := http.NewServeMux()
-	handler.HandleFunc("POST /api/v1/exercises", auth.RequireSession(exercises.Create))
-	handler.HandleFunc("PUT /api/v1/exercises/{id}", auth.RequireSession(exercises.Update))
-	handler.HandleFunc("DELETE /api/v1/exercises/{id}", auth.RequireSession(exercises.Archive))
-	handler.HandleFunc("PUT /api/v1/exercises/{id}/archive", auth.RequireSession(exercises.Archive))
-	handler.HandleFunc("PUT /api/v1/exercises/{id}/favorite", auth.RequireSession(exercises.SetFavorite))
-	handler.HandleFunc("PUT /api/v1/exercises/{id}/note", auth.RequireSession(exercises.ChangeNote))
-	handler.HandleFunc("DELETE /api/v1/exercises/{id}/note", auth.RequireSession(exercises.ChangeNote))
+	exercises.Register(auth.SessionRoutes(handler))
 	write := func(method, path, token, from, csrf, body string, status int) string {
 		t.Helper()
 		req := httptest.NewRequest(method, "/api/v1/exercises"+path, strings.NewReader(body))

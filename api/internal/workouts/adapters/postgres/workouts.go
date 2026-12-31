@@ -7,21 +7,19 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	catalog "github.com/opusdvs/fitlix/api/internal/exercises/domain"
+	"github.com/opusdvs/fitlix/api/internal/workouts/application"
 	"github.com/opusdvs/fitlix/api/internal/workouts/domain"
 )
 
-type Catalog interface {
-	Lookup(ctx context.Context, tx pgx.Tx, ownerID int64, ids []int64) (map[int64]catalog.Exercise, error)
-}
-
 type Store struct {
 	DB      *pgxpool.Pool
-	Catalog Catalog
+	Catalog func(pgx.Tx) application.Catalog
 }
 
-func (s Store) DeleteForUser(ctx context.Context, tx pgx.Tx, userID int64) error {
-	_, err := tx.Exec(ctx, "DELETE FROM workouts.workouts WHERE owner_id=$1", userID)
+type UserData struct{ Tx pgx.Tx }
+
+func (d UserData) DeleteForUser(ctx context.Context, userID int64) error {
+	_, err := d.Tx.Exec(ctx, "DELETE FROM workouts.workouts WHERE owner_id=$1", userID)
 	return err
 }
 
