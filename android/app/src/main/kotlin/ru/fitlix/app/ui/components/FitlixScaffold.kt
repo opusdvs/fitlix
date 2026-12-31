@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import ru.fitlix.app.ui.theme.RhythmColors
@@ -37,6 +38,7 @@ fun FitlixScaffold(
     statusBarColor: Color = RhythmColors.canvas,
     fillViewport: Boolean = false,
     navigationBar: Boolean = false,
+    navigationPadding: Dp = 20.dp,
     scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -82,8 +84,8 @@ fun FitlixScaffold(
                 if (bottomAction != null) Column(
                     Modifier.fillMaxWidth().padding(
                         start = RhythmSpace.screen, end = RhythmSpace.screen,
-                        top = if (navigationBar) 20.dp else RhythmSpace.s12,
-                        bottom = if (navigationBar) 20.dp else RhythmSpace.s16,
+                        top = if (navigationBar) navigationPadding else RhythmSpace.s12,
+                        bottom = if (navigationBar) navigationPadding else RhythmSpace.s16,
                     ),
                     content = bottomAction,
                 )

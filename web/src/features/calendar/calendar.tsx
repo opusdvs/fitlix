@@ -6,6 +6,7 @@ import { moveMonth, selectDate, selectedDate, type CalendarSelection } from "./s
 
 type PlanMove = { id: string; from: string };
 type Calendar = {
+  resume: (workoutId: string) => void;
   movedPlan: PlanMove | null;
   today: Date;
   selected: Date;
@@ -16,6 +17,7 @@ type Calendar = {
 };
 
 type CalendarState = {
+  resumedId: string | null;
   revision: number;
   month: Calendar | null;
   showDate: (date: Date) => void;
@@ -29,6 +31,11 @@ export function useCalendar() {
 
 export function useCalendarRevision() {
   return useContext(CalendarContext)?.revision ?? 0;
+}
+
+export function useResumedFromCalendar(workoutId?: string) {
+  const state = useContext(CalendarContext);
+  return !!workoutId && state?.resumedId === workoutId;
 }
 
 // A recording can return to the plan's date before the calendar knows today's date.
@@ -48,6 +55,7 @@ export function CalendarProvider({
   children: ReactNode;
 }) {
   const [revision, setRevision] = useState(0);
+  const [resumedId, resume] = useState<string | null>(null);
   const [selection, setSelection] = useState<CalendarSelection | null>(null);
   const [movedPlan, setMovedPlan] = useState<PlanMove | null>(null);
   const select = useCallback((date: Date, plan?: PlanMove) => {
@@ -66,7 +74,8 @@ export function CalendarProvider({
   }
 
   // Keep late save notifications across routes, but reopen the calendar on today.
-  if (!active && (selection || movedPlan || previousRequest)) {
+  if (!active && (selection || movedPlan || previousRequest || resumedId)) {
+    resume(null);
     setPreviousRequest(null);
     setSelection(null);
     setMovedPlan(null);
@@ -85,6 +94,7 @@ export function CalendarProvider({
   }
 
   const calendar: Calendar | null = today && {
+    resume,
     today,
     movedPlan,
     refresh,
@@ -100,5 +110,7 @@ export function CalendarProvider({
     },
   };
   const month = active ? calendar : null;
-  return <CalendarContext value={{ month, showDate, revision }}>{children}</CalendarContext>;
+  return (
+    <CalendarContext value={{ month, showDate, revision, resumedId }}>{children}</CalendarContext>
+  );
 }

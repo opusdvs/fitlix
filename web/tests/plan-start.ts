@@ -42,6 +42,46 @@ export async function createPlan(page: Page, date: string, name: string, { empty
 export function planStartTests() {
   // UTC+14 is always ahead of the plan creator's UTC-12 date, even with a real server clock.
   test.use({ timezoneId: "Pacific/Kiritimati" });
+  test("calendar distinguishes an unnamed workout from tomorrow's plan", async ({ page }) => {
+    const now = Date.now() + 14 * 3600_000;
+    const date = new Date(now).toISOString().slice(0, 10);
+    const tomorrow = new Date(now + 86_400_000).toISOString().slice(0, 10);
+    const { path, headers } = await createPlan(page, date, "");
+    const started = await page.request.post(path + "/start", {
+      headers,
+      data: { version: 1, utcOffsetMinutes: 840 },
+    });
+    expect(started.status()).toBe(201);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/app/calendar");
+    const card = page.getByRole("region", { name: "Активная тренировка" });
+    const title = "Жим штанги лёжа, бег";
+    await expect(card.getByRole("heading")).toHaveText(title);
+    await expect(page.getByRole("link", { name: "Запланировать", exact: true })).toBeVisible();
+    await expect(page.getByText("Нет тренировок", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { pressed: true })).toHaveAccessibleName(
+      /активная тренировка/,
+    );
+    const future = await createPlan(page, tomorrow, "Спина и плечи");
+    await page.goto("/app/calendar?date=" + tomorrow);
+    await expect(page.getByRole("heading", { name: /Спина и плечи/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Продолжить" })).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.getByRole("button", { name: "Открыть план" }).click();
+    const dialog = page.getByRole("dialog", { name: "Спина и плечи" });
+    await expect(dialog.getByRole("link", { name: /Изменить план/ })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Запланировать ещё" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Копировать/ })).toBeVisible();
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await card.getByRole("link", { name: "Продолжить" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await page.getByRole("button", { name: "Отменить тренировку" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Отменить тренировку" }).click();
+    await expect(page).toHaveURL("/app/calendar");
+    expect((await page.request.delete(path + "?version=2", { headers })).status()).toBe(204);
+    expect((await page.request.delete(future.path + "?version=1", { headers })).status()).toBe(204);
+  });
+
   for (const width of [390, 1280]) {
     test(`start a plan on its date, recover a lost response and cancel at ${width}px`, async ({
       page,
@@ -101,12 +141,24 @@ export function planStartTests() {
       const recording = await (await page.request.get("/api/v1/workouts/active")).json();
       await page.goto("/app/calendar");
       await expect(main.getByText("1 план", { exact: true })).toBeVisible();
-      await expect(main.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
+      const current = main.getByRole("region", { name: "Активная тренировка" });
+      await expect(current.getByRole("heading", { name })).toBeVisible();
+      await expect(current).toContainText("0 из 3 подходов");
+      await expect(current).toContainText(recording.startedAt.slice(11, 16));
+      await expect(page.getByRole("link", { name: "Продолжить" })).toHaveCount(1);
       await expect(main.getByRole("button", { name: "Начать по плану" })).toHaveCount(0);
       await expect(main.getByText("Вечер")).toBeVisible();
-      await main.getByRole("link", { name: "Продолжить тренировку" }).click();
+      await main.getByRole("button", { name: "Следующий месяц" }).click();
+      const month = await main.locator("#calendar-month").innerText();
+      await expect(current.getByRole("heading", { name })).toBeVisible();
+      await current.getByRole("link", { name: "Продолжить" }).click();
       await expect(page).toHaveURL("/app/workouts/new");
       await expect(main.getByRole("heading", { name })).toBeVisible();
+      await expect(reps).toHaveValue("11");
+      await main.getByRole("link", { name: "Свернуть" }).click();
+      await expect(main.locator("#calendar-month")).toHaveText(month);
+      await main.getByRole("button", { name: "Сегодня" }).click();
+      await current.getByRole("link", { name: "Продолжить" }).click();
       await expect(reps).toHaveValue("11");
       expect(await (await page.request.get(second.path)).json()).toEqual(original);
       expect(await (await page.request.get("/api/v1/workouts/active")).json()).toEqual(recording);

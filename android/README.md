@@ -171,7 +171,9 @@ node android/tools/check-demos.cjs
 
 [Тема](app/src/main/kotlin/ru/fitlix/app/ui/theme) соответствует [«01 Ритм»](https://www.figma.com/design/pb1tHex9aJac5kCikcMMiP/Fitlix?node-id=15-103) и [токенам веб-клиента](../web/src/shared/ui/tokens.css). Шрифты [Manrope](https://github.com/google/fonts/tree/main/ofl/manrope) и [IBM Plex Mono](https://github.com/google/fonts/tree/main/ofl/ibmplexmono) входят в APK вместе с [лицензиями OFL](app/src/main/assets/licenses).
 
-`FitlixTheme` выбирает [светлую или тёмную палитру](https://www.figma.com/design/pb1tHex9aJac5kCikcMMiP/Fitlix?node-id=453-1445) по системной настройке. `MainActivity` обрабатывает смену `uiMode` без пересоздания экрана. В Compose берите цвета из `RhythmColors`, чтобы они обновлялись при смене темы.
+По умолчанию `FitlixTheme` выбирает [светлую или тёмную палитру](https://www.figma.com/design/pb1tHex9aJac5kCikcMMiP/Fitlix?node-id=453-1445) по настройкам Android. Нажатие на значок слева от аватара в шапке дневника сразу переключает тему. Приложение запоминает выбор на этом устройстве.
+
+`MainActivity` обрабатывает смену `uiMode` без пересоздания экрана. В Compose берите цвета из `RhythmColors`, чтобы они обновлялись при смене темы.
 
 Для новых экранов используйте [общие компоненты](app/src/main/kotlin/ru/fitlix/app/ui/components). Передавайте в поля `TextFieldState`, чтобы сохранить исходную строку и положение курсора. В `FitlixScaffold` поместите форму в `content`, а основное действие в `bottomAction`. Контейнер уже учитывает системные панели и клавиатуру. Состояния компонентов можно сравнить в [Compose Preview](app/src/debug/kotlin/ru/fitlix/app/ui/components/RhythmPreviews.kt).
 

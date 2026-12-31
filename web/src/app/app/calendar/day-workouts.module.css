@@ -225,3 +225,38 @@ section.card {
   font: var(--font-label);
   letter-spacing: var(--tracking-label);
 }
+
+@media (width < 1024px) {
+  .card:has(.compact) {
+    padding-block: 15px;
+  }
+}
+
+.compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.compact h2 {
+  flex: 1 1 136px;
+  overflow-wrap: anywhere;
+}
+
+.compact time {
+  display: block;
+  color: var(--color-text-secondary);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.compact :is(a, button)[data-variant] {
+  min-height: 44px;
+  min-width: 146px;
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+}

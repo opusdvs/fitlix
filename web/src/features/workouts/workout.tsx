@@ -21,19 +21,23 @@ import { describeCardioGoal, emptyCardio } from "./cardio";
 import { clearDrafts, hasDrafts } from "./draft-storage";
 import { recoverStart, type ListUpdate } from "./editor";
 import { vibrate } from "./haptics";
+import { type OverviewActive, workoutPreview } from "./overview";
+import { validDate } from "./validation";
+import { nextAction } from "./actions";
 import { startFromRecord, type RecordStart, type StartConflict } from "./start-from-record";
 import { useRestTimer } from "./rest-timer";
 import { canComplete, newSet, setCompleted, setLabels, setParts } from "./sets";
 import { useWorkoutEditor } from "./use-workout-editor";
 
 // A start conflict confirms an active workout without disclosing its ID.
-type Activity = { id: string } | "conflict" | null;
+type Activity = ActiveWorkout | OverviewActive | "conflict" | null;
 
 type Workout = {
   rest: ReturnType<typeof useRestTimer>;
   editor: ReturnType<typeof useWorkoutEditor>;
   canResume: boolean | undefined;
-  reportActivity: (result: { id: string } | null | "unavailable") => void;
+  resumable: ActiveWorkout | OverviewActive | null;
+  reportActivity: (result: Exclude<Activity, "conflict"> | "unavailable") => void;
   status: "idle" | "invalid" | "starting" | "forbidden" | "unavailable" | "missing" | StartConflict;
   start: (target?: string | RecordStart) => Promise<"started" | Workout["status"]>;
   startTarget?: string | RecordStart;
@@ -74,7 +78,7 @@ export function WorkoutProvider({
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const reportActivity = useCallback<Workout["reportActivity"]>((result) => {
     if (result === "unavailable") setActivity((previous) => previous ?? null);
-    else setActivity(result && { id: result.id });
+    else setActivity(result);
   }, []);
   const onRetire = useCallback((id: string) => {
     setFolded(new Set());
@@ -191,12 +195,14 @@ export function WorkoutProvider({
     updateSelection((items) => items.filter((block) => block.exercise.id !== id));
   }
 
+  const available = canResume(activity, editor);
   return (
     <WorkoutContext
       value={{
         editor,
         rest,
-        canResume: canResume(activity, editor),
+        canResume: available,
+        resumable: available && activity && activity !== "conflict" ? activity : null,
         reportActivity,
         status,
         start,
@@ -244,6 +250,23 @@ export function useWorkout() {
   return workout;
 }
 
+// Keep the calendar usable while the session and its editor are loading.
+export function useCalendarWorkout() {
+  const context = useContext(WorkoutContext);
+  if (!context?.resumable) return null;
+  const { resumable: activity, editor } = context;
+  const draft = editor.active(null);
+  const record =
+    draft?.id === activity.id && (editor.dirty || draft.version >= activity.version)
+      ? draft
+      : activity;
+  if (!("notes" in record)) return { record };
+  const next = nextAction(record.exercises, null);
+  const preview = workoutPreview(record);
+  if (!validDate(preview.date)) preview.date = activity.date;
+  return { record: preview, next };
+}
+
 // Only the workout screen and its picker open an editor. The provider keeps
 // ownership of the draft during navigation, including a trip to the profile.
 export function WorkoutEntry({
@@ -258,10 +281,10 @@ export function WorkoutEntry({
     reportActivity,
   } = useWorkout();
   const { reload } = useSession();
-  const activeId = confirmed?.id ?? initial?.id;
+  const active = confirmed ?? initial;
   useLayoutEffect(() => {
-    reportActivity(activeId ? { id: activeId } : null);
-  }, [activeId, reportActivity]);
+    reportActivity(active);
+  }, [active, reportActivity]);
   useLayoutEffect(() => {
     if (initial) enter(initial);
   }, [initial, enter]);

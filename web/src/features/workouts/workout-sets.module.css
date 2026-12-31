@@ -24,6 +24,17 @@
 
 .sets[data-active="true"] {
   container-type: inline-size;
+  padding-bottom: var(--space-8);
+}
+
+.sets[data-active="true"] .heading {
+  font: var(--font-caption);
+  letter-spacing: var(--tracking-caption);
+}
+
+.sets[data-active="true"] .add:enabled {
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
 }
 
 .sets[data-active="true"] :is(.heading, .row) {

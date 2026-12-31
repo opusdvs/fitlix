@@ -24,27 +24,17 @@ private fun Exercise.showBadge(workout: Boolean) = workout && (isCardio || isBod
 @Composable
 internal fun ExerciseRow(
     item: Exercise, demo: Demo?, compact: Boolean, modifier: Modifier = Modifier,
-    workout: Boolean = false, completed: Boolean = false, count: Int? = null, picking: Boolean = false, show: () -> Unit,
+    count: Int? = null, picking: Boolean = false, show: () -> Unit,
 ) {
-    val tagged = item.showBadge(workout)
-    val size = when {
-        compact && tagged -> 32.dp
-        compact -> 40.dp
-        tagged -> 48.dp
-        else -> 56.dp
-    }
-    val gap = when {
-        compact && tagged -> 4.dp
-        compact || tagged -> 8.dp
-        else -> 12.dp
-    }
+    val size = if (compact) 40.dp else 56.dp
+    val gap = if (compact) 8.dp else 12.dp
     val action = if (demo == null) Modifier else Modifier.clickable(role = Role.Button, onClick = show)
     Row(modifier.then(action).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(gap)) {
         Box {
             if (demo != null) PreviewImage(demo, Modifier.size(size))
             else Icon(painterResource(R.drawable.no_preview), null, Modifier.size(size).background(C.soft, S.field), tint = C.secondary)
-            if (!workout && (demo != null || (item.isPersonal && !picking))) {
+            if (demo != null || (item.isPersonal && !picking)) {
                 Icon(painterResource(if (demo != null) R.drawable.play_technique else R.drawable.pencil),
                     if (demo != null) "Показать технику упражнения «${item.name}»" else "Изменить упражнение «${item.name}»",
                     Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).size(24.dp)
@@ -52,10 +42,7 @@ internal fun ExerciseRow(
                     tint = C.ink)
             }
         }
-        ExerciseLabel(item, Modifier.weight(1f), workout, completed, count, picking)
-        if (workout && demo != null) {
-            Icon(painterResource(R.drawable.play_technique), "Показать технику упражнения «${item.name}»", tint = C.ink)
-        }
+        ExerciseLabel(item, Modifier.weight(1f), workout = false, completed = false, count = count, picking = picking)
     }
 }
 
@@ -67,7 +54,7 @@ internal fun ExerciseLabel(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(item.name, style = if (completed) T.section else T.button, modifier = Modifier.align(Alignment.CenterVertically))
+            Text(item.name, style = T.button, modifier = Modifier.align(Alignment.CenterVertically))
             if (item.showBadge(workout)) when {
                 item.isBodyweight -> FitlixBadge("Свой вес", tone = BadgeTone.Success)
                 completed -> FitlixBadge("Готово", tone = BadgeTone.Success)

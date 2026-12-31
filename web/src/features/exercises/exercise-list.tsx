@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { CatalogData, Exercise } from "./api";
 import { Badge, Button, PencilIcon } from "../../shared/ui";
 import { historyHref } from "./history";
@@ -35,22 +35,25 @@ export function ExerciseRow({
   item,
   count = 0,
   mode = "catalog",
-  cardioCompleted = false,
+  completed = false,
   labelOnly = false,
+  renderLabel,
+  summaryId,
   onEdit,
   saving = false,
 }: {
   item: Exercise;
   count?: number;
   mode?: "catalog" | "picker" | "workout";
-  cardioCompleted?: boolean;
+  completed?: boolean;
   labelOnly?: boolean;
+  renderLabel?: (label: ReactNode) => ReactNode;
+  summaryId?: string;
   onEdit?: (item: Exercise) => void;
   saving?: boolean;
 }) {
   const { name } = item;
   const labelId = useId();
-  const motion = exerciseMotion(item);
   const groupId = item.type === "strength" ? labelId : undefined;
   const bodyweight = item.type === "strength" && item.isBodyweight;
   const badgeId =
@@ -63,9 +66,9 @@ export function ExerciseRow({
           <Badge
             id={badgeId}
             className={styles.tag}
-            tone={bodyweight || cardioCompleted ? "success" : "neutral"}
+            tone={bodyweight || completed ? "success" : "neutral"}
           >
-            {bodyweight ? bodyweightLabel : cardioCompleted ? "Готово" : "Кардио"}
+            {bodyweight ? bodyweightLabel : completed ? "Готово" : "Кардио"}
           </Badge>
         )}
       </span>
@@ -99,24 +102,37 @@ export function ExerciseRow({
       </button>
     );
   }
+  const motion = exerciseMotion(item);
+  const describedBy = [badgeId, groupId].filter(Boolean).join(" ") || undefined;
+  const preview = motion ? <Figure pose={motion.pose(motion.preview)} /> : <PersonalIcon />;
+  if (mode === "workout") {
+    return (
+      <div className={styles.workout} data-completed={completed}>
+        {motion ? (
+          <TechniqueButton
+            name={name}
+            motion={motion}
+            className={styles.icon}
+            describedBy={summaryId ?? describedBy}
+          >
+            {preview}
+          </TechniqueButton>
+        ) : (
+          <span className={styles.icon}>{preview}</span>
+        )}
+        {renderLabel ? renderLabel(label) : label}
+      </div>
+    );
+  }
   return motion ? (
-    <TechniqueButton
-      name={name}
-      motion={motion}
-      className={styles.row}
-      describedBy={[badgeId, groupId].filter(Boolean).join(" ") || undefined}
-    >
-      <span className={styles.icon}>
-        <Figure pose={motion.pose(motion.preview)} />
-      </span>
+    <TechniqueButton name={name} motion={motion} className={styles.row} describedBy={describedBy}>
+      <span className={styles.icon}>{preview}</span>
       {label}
       <PlayIcon />
     </TechniqueButton>
   ) : (
     <div className={styles.row}>
-      <span className={styles.icon}>
-        <PersonalIcon />
-      </span>
+      <span className={styles.icon}>{preview}</span>
       {label}
     </div>
   );
@@ -141,7 +157,7 @@ function ExerciseChoice({
   const count = selection.counts.get(item.id);
   const countId = count ? `${id}-count` : undefined;
   const dateId = date ? `${id}-date` : undefined;
-  const motion = date && exerciseMotion(item);
+  const motion = exerciseMotion(item);
   return (
     <button
       type="button"
@@ -151,11 +167,9 @@ function ExerciseChoice({
       aria-describedby={[dateId, countId].filter(Boolean).join(" ") || undefined}
       onClick={() => selection.toggle(item.id)}
     >
-      {date && (
-        <span className={styles.icon} aria-hidden="true">
-          {motion ? <Figure pose={motion.pose(motion.preview)} /> : <PersonalIcon />}
-        </span>
-      )}
+      <span className={styles.icon} aria-hidden="true">
+        {motion ? <Figure pose={motion.pose(motion.preview)} /> : <PersonalIcon />}
+      </span>
       <span className={styles.label}>
         <ExerciseRow item={item} mode="picker" labelOnly />
         {count && (

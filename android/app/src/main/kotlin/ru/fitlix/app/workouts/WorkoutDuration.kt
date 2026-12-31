@@ -45,7 +45,7 @@ internal fun workoutInterval(start: OffsetDateTime, seconds: Long) =
     "${start.format(time)}–${start.plusSeconds(seconds).format(time)}"
 
 @Composable
-internal fun WorkoutClock(startedAt: String, date: String, preview: Boolean = false) {
+internal fun WorkoutClock(startedAt: String, date: String, preview: Boolean = false, compact: Boolean = false) {
     val start = remember(startedAt) { OffsetDateTime.parse(startedAt) }
     if (date != start.toLocalDate().toString()) {
         if (preview) DurationRow(null, null, preview = true)
@@ -64,6 +64,10 @@ internal fun WorkoutClock(startedAt: String, date: String, preview: Boolean = fa
         }
     }
     val seconds by clock.collectAsStateWithLifecycle(initialValue = elapsedSeconds(start, serverClock.now()))
+    if (compact) {
+        Text(elapsedClock(seconds), style = T.meta.copy(fontSize = 16.sp, lineHeight = 20.sp), color = C.highlight)
+        return
+    }
     if (preview) {
         DurationRow(start, seconds, preview = true)
         return

@@ -255,14 +255,12 @@ private fun CatalogItem(
     val row = if (chosen) Modifier.background(C.tint, S.control) else Modifier
     Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (recentDate != null || plan || catalog.replacement != null) {
-            Row(Modifier.weight(1f).then(choice).padding(vertical = if (recentDate == null) 12.dp else 8.dp),
+            Row(Modifier.weight(1f).then(choice).padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (recentDate != null) {
-                    val size = Modifier.size(if (compact) 40.dp else 56.dp)
-                    if (demo != null) PreviewImage(demo, size)
-                    else Icon(painterResource(R.drawable.no_preview), null, size.background(C.soft, S.field), tint = C.secondary)
-                    Spacer(Modifier.width(8.dp))
-                }
+                val size = Modifier.size(if (compact) 40.dp else 56.dp)
+                if (demo != null) PreviewImage(demo, size)
+                else Icon(painterResource(R.drawable.no_preview), null, size.background(C.soft, S.field), tint = C.secondary)
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(item.name, style = T.button)
                     if (item.isCardio) Text("Кардио", style = T.small, color = C.secondary) else ExerciseGroup(item)

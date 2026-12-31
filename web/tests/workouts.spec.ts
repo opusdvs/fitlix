@@ -10,6 +10,21 @@ const endpoint = "/api/v1/workouts";
 const extraWeightHint = "Если занимаетесь без отягощения, оставьте 0 кг.";
 test.use({ ...testOptions, timezoneId: "Asia/Kathmandu" });
 
+function exerciseActions(page: Page, name?: string) {
+  return page.getByRole("button", {
+    name: name ? `Действия упражнения «${name}»` : /^Действия упражнения/,
+  });
+}
+
+async function removeExercise(page: Page, name?: string) {
+  await exerciseActions(page, name).first().click();
+  await page
+    .getByRole("button", {
+      name: name ? `Убрать из тренировки «${name}»` : /^Убрать из тренировки/,
+    })
+    .click();
+}
+
 function recordVibrations(page: Page) {
   return page.evaluateHandle(() => {
     const log: number[] = [];
@@ -99,6 +114,7 @@ test("direct entry waits for explicit start and preserves selection across compe
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.getByRole("link", { name: "Свернуть" }).click();
   await page.getByRole("navigation").getByRole("link", { name: "Продолжить" }).click();
+  await expect(page).toHaveURL(path);
   await expect(list).toContainText("Бег");
   const reload = await page.reload();
   expect(await reload!.text()).toContain(workout.startedAt);
@@ -113,7 +129,7 @@ test("direct entry waits for explicit start and preserves selection across compe
   await expect(other.getByText("Изменения сохранены")).toBeVisible();
   await expect(otherNames).toHaveText(["Бег", "Приседания"]);
   await expect(other.getByLabel(/Повторения, подход 1/)).toHaveValue("12");
-  await page.getByRole("button", { name: "Убрать из тренировки «Бег»" }).click();
+  await removeExercise(page, "Бег");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("на другом устройстве");
   await expect(page.getByText("Нет упражнения", { exact: true })).toHaveCount(2);
   const review = page.getByRole("button", { name: "Сверить изменения" });
@@ -261,7 +277,7 @@ test("cardio saves time alone, corrections, marks and conflicts in a mixed worko
   await expect(minutes).toHaveValue("21");
   await expect(distance).toHaveValue("3,2");
   await expect(done).toBeVisible();
-  await button("Убрать из тренировки «Бег»").click();
+  await removeExercise(page, "Бег");
   await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
   await expect(minutes).toHaveCount(0);
   await expect(saved).toBeVisible();
@@ -426,7 +442,7 @@ test.describe("editing an active workout", () => {
     await expect(undo).toHaveCount(0);
 
     await page.setViewportSize({ width: 1440, height: 844 });
-    await button("Убрать из тренировки «Жим ногами»").click();
+    await removeExercise(page, "Жим ногами");
     await button("Удалить").click();
     await expect(press).toHaveCount(0);
     await expect(saved).toBeVisible();
@@ -441,16 +457,16 @@ test.describe("editing an active workout", () => {
     await expect(press.getByLabel(/Вес, кг, подход 2/)).toHaveValue("72,5");
     await expect(press.getByLabel(/Повторения, подход 2/)).toHaveValue("11");
     await expect(list.getByLabel(/Время, мин/)).toHaveValue("15");
-    await button("Убрать из тренировки «Приседания»").click();
+    await removeExercise(page, "Приседания");
     for (const name of ["Жим ногами", "Бег"]) {
-      await button(`Убрать из тренировки «${name}»`).click();
+      await removeExercise(page, name);
       await button("Удалить").click();
     }
     await expect(undo).toBeVisible();
     await undo.click();
     await expect(list.getByLabel(/Время, мин/)).toHaveValue("15");
     await page.clock.install();
-    await button("Убрать из тренировки «Бег»").click();
+    await removeExercise(page, "Бег");
     await button("Удалить").click();
     await expect(undo).toBeVisible();
     await page.clock.fastForward(5000);
@@ -486,7 +502,7 @@ test.describe("editing an active workout", () => {
     await expect(first).toHaveCSS("background-color", "rgb(228, 248, 233)");
     await expect(second).toHaveValue("92,5");
     await expect(done).toBeChecked();
-    await page.getByRole("button", { name: /Убрать из тренировки «Жим штанги лёжа»/ }).click();
+    await removeExercise(page, "Жим штанги лёжа");
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(page.getByText("Изменения сохранены")).toBeVisible();
   });
@@ -534,7 +550,7 @@ test.describe("editing an active workout", () => {
       ["Бег", "1 из 1 · 100 %"],
       [press, "0 из 0 · 0 %"],
     ]) {
-      await button(`Убрать из тренировки «${name}»`).click();
+      await removeExercise(page, name);
       if (name !== empty) await button("Удалить").click();
       await expect(page.getByText("Изменения сохранены")).toBeVisible();
       await expect(exercises).toHaveText(progress);
@@ -569,6 +585,7 @@ test.describe("editing an active workout", () => {
     const before = await readBlocks();
     const dialog = page.getByRole("dialog", { name: "Заменить упражнение?" });
     async function replace() {
+      await exerciseActions(page, bar).click();
       await page.getByRole("link", { name: /Заменить.*Жим штанги/ }).click();
       await expect(page.getByRole("heading", { name: "Выбор замены" })).toBeVisible();
       await expect(choose(bar)).toHaveCount(0);
@@ -605,7 +622,7 @@ test.describe("editing an active workout", () => {
     ]);
     expect(after[1].id).not.toBe(before[1].id);
     for (const name of ["Приседания", dumbbells, "Бег"]) {
-      await button(`Убрать из тренировки «${name}»`).click();
+      await removeExercise(page, name);
       if (name === "Бег") await button("Удалить").click();
       await expect(saved).toBeVisible();
     }
@@ -620,6 +637,7 @@ test.describe("editing an active workout", () => {
     const saved = page.getByText("Изменения сохранены");
     await page.getByRole("link", { name: "Открыть каталог" }).click();
     await addExercise(page, "Приседания");
+    await exerciseActions(page).click();
     await replace.click();
     await expect(button("Заменить")).toBeDisabled();
     const favorite = button("Избранное: Бег");
@@ -630,8 +648,11 @@ test.describe("editing an active workout", () => {
     const distance = page.getByLabel(/Дистанция, км, «Бег»/);
     await expect(distance).toHaveValue("");
     await distance.fill("3,2");
+    await exerciseActions(page, "Бег").click();
     const stale = await replace.getAttribute("href");
+    await page.keyboard.press("Escape");
     async function chooseSquat() {
+      await exerciseActions(page).click();
       await replace.click();
       await editFilters(page, () => page.getByRole("checkbox", { name: "Избранное" }).check());
       await expect(page.getByText("В избранном нет других упражнений")).toBeVisible();
@@ -649,13 +670,14 @@ test.describe("editing an active workout", () => {
     await button("Заменить и удалить результат").click();
     await expect(page.getByLabel(/Дополнительный вес, кг, подход 1/)).toHaveValue("");
     await expect(saved).toBeVisible();
+    await exerciseActions(page).click();
     await replace.click();
     await favorite.click();
     await expect(favorite).toHaveAttribute("aria-pressed", "false");
     await page.goto(stale!);
     await expect(page.getByText("Упражнение недоступно для замены")).toBeVisible();
     await page.getByRole("link", { name: "Вернуться к тренировке", exact: true }).click();
-    await button("Убрать из тренировки «Приседания»").click();
+    await removeExercise(page, "Приседания");
     await expect(saved).toBeVisible();
   });
 
@@ -667,6 +689,8 @@ test.describe("editing an active workout", () => {
     const squat = "Приседания со штангой";
     await page.getByRole("link", { name: "Открыть каталог" }).click();
     await addExercise(page, squat);
+    const preview = (name: string) => button(`Показать технику упражнения «${name}»`);
+    await expect(preview(squat).locator("svg")).toBeVisible();
     const fold = button(`Свернуть упражнение «${squat}», позиция 1`);
     const expand = button(`Раскрыть упражнение «${squat}», позиция 1`);
     const weight = page.getByLabel(/Вес, кг, подход 1/);
@@ -684,7 +708,12 @@ test.describe("editing an active workout", () => {
         .fill("12");
       await done.nth(i).check();
     }
+    await expect(preview(squat).locator("svg")).toBeVisible();
     await fold.click();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(preview(squat).locator("svg")).toBeVisible();
+    await preview(squat).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).click();
     await expect(expand).toHaveAttribute("aria-expanded", "false");
     await expect(expand).toContainText("2 подхода · 60–80 кг · 24 повтора");
     await expect(expand).toHaveAccessibleDescription("2 подхода · 60–80 кг · 24 повтора");
@@ -696,6 +725,7 @@ test.describe("editing an active workout", () => {
     await page.getByLabel(/Дистанция, км, «Бег»/).fill("3,2");
     await button("Отметить бег выполненным").click();
     await button("Свернуть упражнение «Бег», позиция 2").click();
+    await expect(preview("Бег").locator("svg")).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 900 });
     await expand.press("Enter");
     await expect(weight).toHaveValue("60");
@@ -716,7 +746,7 @@ test.describe("editing an active workout", () => {
     await expect(weight).toHaveValue("65");
     await expect(done.first()).toBeChecked();
     for (const name of [squat, "Бег"]) {
-      await button(`Убрать из тренировки «${name}»`).click();
+      await removeExercise(page, name);
       await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
       await expect(page.getByText("Изменения сохранены")).toBeVisible();
     }
@@ -795,7 +825,7 @@ test.describe("editing an active workout", () => {
     await notes.fill("Техника");
     await notes.blur();
     await expect(saved).toBeVisible();
-    await page.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await removeExercise(page);
     await expect(page.getByText("Пока нет упражнений")).toBeVisible();
     await expect(toggle).toHaveCount(0);
     await expect(notes).toHaveValue("Техника");
@@ -824,9 +854,8 @@ test.describe("editing an active workout", () => {
     const list = page.getByRole("list", { name: "Упражнения" });
     await expect(list.locator("strong")).toHaveText(["Приседания", "Бег по лестнице"]);
     expect(writes).toHaveLength(1);
-    const remove = list.getByRole("button", { name: /Убрать из тренировки/ });
-    await remove.last().click();
-    await remove.click();
+    await removeExercise(page, "Бег по лестнице");
+    await removeExercise(page, "Приседания");
     await expect(saved).toBeVisible();
   });
 
@@ -888,9 +917,9 @@ test.describe("editing an active workout", () => {
     await expect(saved).toBeInViewport();
     await page.getByRole("button", { name: "Отменить тренировку" }).scrollIntoViewIfNeeded();
     await expect(more).toBeInViewport({ ratio: 1 });
-    const remove = list.getByRole("button", { name: /Убрать из тренировки/ });
-    await remove.last().click();
-    await remove.click();
+    await exerciseActions(page).last().click();
+    await list.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await removeExercise(page);
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
     await expect(progress).toHaveCount(0);
@@ -1063,7 +1092,7 @@ test.describe("editing an active workout", () => {
       });
       await expect(technique.getByText("Свой вес · Спина")).toBeVisible();
       await addExercise(page, "Подтягивания");
-      const badge = technique.getByText("Свой вес", { exact: true });
+      const badge = page.getByText("Свой вес", { exact: true });
       await expect(badge).toBeVisible();
       const hint = page.getByRole("note");
       const heading = page.getByText("+ кг", { exact: true });
@@ -1087,14 +1116,14 @@ test.describe("editing an active workout", () => {
       await expect(weight).toHaveValue("");
       await expect(weight).toHaveAccessibleDescription(extraWeightHint);
       await expect(technique).toHaveAccessibleDescription("Свой вес Спина");
-      const titleBox = await technique.getByText("Подтягивания", { exact: true }).boundingBox();
+      const titleBox = await page.getByText("Подтягивания", { exact: true }).boundingBox();
       const badgeBox = await badge.boundingBox();
       expect(badgeBox!.y).toBeLessThan(titleBox!.y + titleBox!.height);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.getByRole("button", { name: /Удалить подход/ }).click();
       await expect(hint).toHaveCount(0);
       await expect(heading).toHaveCount(0);
-      await page.getByRole("button", { name: "Убрать из тренировки «Подтягивания»" }).click();
+      await removeExercise(page, "Подтягивания");
       await expect(page.getByText("Изменения сохранены")).toBeVisible();
     });
   }
@@ -1194,7 +1223,7 @@ test.describe("editing an active workout", () => {
     await expect(timer).toHaveCount(0);
     expect(await pulses.jsonValue()).toEqual([30, 30, 30, 180, 30, 30]);
     await page.clock.resume();
-    await page.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await removeExercise(page);
     await dialog.getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
   });
@@ -1250,7 +1279,7 @@ test.describe("editing an active workout", () => {
     await expect(reps.last()).toBeFocused();
     await expect(marks.last()).not.toBeChecked();
     await page.clock.resume();
-    await page.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await removeExercise(page);
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
   });
@@ -1302,7 +1331,7 @@ test.describe("editing an active workout", () => {
     await expect(done.last()).toBeChecked();
     await expect(reps.last()).toHaveValue("10");
     await expect(weight).toHaveValue("80");
-    await page.getByRole("button", { name: /Убрать из тренировки/ }).click();
+    await removeExercise(page);
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
   });
@@ -1393,7 +1422,7 @@ test.describe("editing an active workout", () => {
     await page.reload();
     await expect(done).not.toBeChecked();
     await expect(reps).toHaveValue("");
-    await page.getByRole("button", { name: /Убрать из тренировки «Приседания»/ }).click();
+    await removeExercise(page, "Приседания");
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
   });
@@ -1431,7 +1460,7 @@ test.describe("editing an active workout", () => {
     await expect(second).toHaveValue("10");
     await expect(page.getByLabel(/Повторения, подход 3/)).toHaveValue("8");
     await expect(progress).toContainText("1 / 3");
-    await page.getByRole("button", { name: /Убрать из тренировки «Жим штанги лёжа»/ }).click();
+    await removeExercise(page, "Жим штанги лёжа");
     await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
     await expect(saved).toBeVisible();
   });
@@ -1532,7 +1561,7 @@ test.describe("editing an active workout", () => {
     await expect(saved).toBeVisible();
     await page.reload();
     await expect(weights).toHaveValue("0");
-    await page.getByRole("button", { name: "Убрать из тренировки «Приседания»" }).first().click();
+    await removeExercise(page, "Приседания");
     await confirm.click();
     await expect(saved).toBeVisible();
     await page.reload();
@@ -1815,7 +1844,7 @@ test("repeat, reorder and remove individual blocks with a shared save queue", as
   await page.getByLabel("Заметки", { exact: true }).fill("Два блока");
   await page.getByLabel("Заметки", { exact: true }).blur();
   await expect(page.getByText("Сохраняем изменения…")).toBeVisible();
-  await list.getByRole("button", { name: "Убрать из тренировки «Бег»" }).first().click();
+  await removeExercise(page, "Бег");
   await handles.last().press("ArrowUp");
   pause.resolve();
   await expect(saved).toBeVisible();
@@ -1889,6 +1918,37 @@ test("exercise note follows the exercise across workouts independently of result
   const save = dialog.getByRole("button", { name: "Сохранить" });
   const text = "Спинка тренажёра на 4";
   await expect(add).toBeVisible();
+  const menu = page.getByRole("button", { name: "Действия упражнения «Жим ногами», позиция 1" });
+  const image = page.getByRole("button", { name: "Показать технику упражнения «Жим ногами»" });
+  const replace = page.getByRole("link", { name: /Заменить упражнение.*Жим ногами/ });
+  const removePress = page.getByRole("button", { name: "Убрать из тренировки «Жим ногами»" });
+  await expect(replace).toBeHidden();
+  await expect(removePress).toBeHidden();
+  await expect(add).toHaveText("");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(menu).toBeEnabled();
+    const preview = (await image.boundingBox())!;
+    expect(preview.width).toBe(44);
+    expect(preview.height).toBe(44);
+    for (const button of [add, menu]) {
+      await expect(button).toBeVisible();
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBe(44);
+      expect(box.y).toBeCloseTo(preview.y, 0);
+    }
+    await menu.click();
+    await expect(replace).toBeVisible();
+    await expect(removePress).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(replace).toBeHidden();
+    await expect(menu).toBeFocused();
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await image.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(image).toBeFocused();
   await add.click();
   await field.fill("   ");
   await expect(save).toBeDisabled();
@@ -1899,6 +1959,7 @@ test("exercise note follows the exercise across workouts independently of result
   await expect(field).toHaveValue(text);
   await save.click();
   await expect(edit).toBeVisible();
+  await expect(add).toHaveCount(0);
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const completed = await page.request.put(endpoint + "/" + first.id + "/completion", {

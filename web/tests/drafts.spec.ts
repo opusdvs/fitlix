@@ -405,6 +405,7 @@ test("the restored set hint matches the main action on mobile and desktop", asyn
   await mark.click();
   await expect(hint).toHaveCount(0);
   await expect(back.getByRole("checkbox").last()).toBeChecked();
+  await back.getByRole("button", { name: /^Действия упражнения/ }).click();
   await back.getByRole("button", { name: /Убрать из тренировки/ }).click();
   await back.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
   await expect(saved(back)).toBeVisible();

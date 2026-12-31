@@ -9,6 +9,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import ru.fitlix.app.home.Diary
 import ru.fitlix.app.home.Page
+import ru.fitlix.app.home.Entry
+import ru.fitlix.app.home.Preview
+import ru.fitlix.app.workouts.workoutTitle
 import ru.fitlix.app.home.cardioText
 import ru.fitlix.app.workouts.DiaryService
 import ru.fitlix.app.identity.*
@@ -17,6 +20,18 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 class CalendarTest {
+    @Test fun activeWorkoutKeepsItsOwnDateAndProgressWhenUnnamedOrBackdated() {
+        val today = LocalDate.of(2026, 12, 30)
+        val exercises = listOf(Preview("Жим ногами", 2, completedSetCount = 1),
+            Preview("Бег", 0, cardioCompleted = true), Preview("Тяга", 2), Preview("Планка", 0))
+        val active = Entry("2", 1, "", exercises, today.toString(), "2026-12-30T15:14:00+03:00")
+        assertEquals("Жим ногами, бег и ещё 2", workoutTitle(active.name, exercises.map { it.name }))
+        assertEquals("30 декабря, 15:14 · 1 из 4 подходов", active.calendarDetail(today))
+        assertEquals("29 февраля 2024 · 1 из 4 подходов", active.copy(date = "2024-02-29").calendarDetail(today))
+        assertEquals("30 декабря, 15:14", active.copy(exercises = emptyList()).calendarDetail(today))
+        assertEquals("Активная тренировка", workoutTitle("", emptyList()))
+    }
+
     private val token = "x".repeat(43)
     private fun withCalendar(test: suspend CoroutineScope.(MockWebServer, DiaryService) -> Unit) {
         MockWebServer().use { server ->

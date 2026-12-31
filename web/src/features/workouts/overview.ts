@@ -39,7 +39,17 @@ export function completedMetrics(exercise: OverviewCompleted["exercises"][number
 function activeRecord(record: OverviewActive, confirmed?: ActiveWorkout): OverviewActive {
   // A save can finish after the editor has been collapsed and the overview loaded.
   if (confirmed?.id !== record.id || confirmed.version <= record.version) return record;
-  const { id, name, date, startedAt, version, exercises } = confirmed;
+  return workoutPreview(confirmed);
+}
+
+export function workoutPreview({
+  id,
+  name,
+  date,
+  startedAt,
+  version,
+  exercises,
+}: ActiveWorkout): OverviewActive {
   return {
     id,
     name,

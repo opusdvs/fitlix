@@ -1,5 +1,6 @@
 package ru.fitlix.app.calendar
 
+import android.animation.ValueAnimator
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,69 @@ class CalendarDeviceTest {
         day(date).performScrollTo().performTouchInput {
             swipe(center, center + Offset(columns * width.toFloat(), 0f))
         }
+    }
+
+    @Test fun monthFollowsTheFingerAndSlidesIntoPlaceWhilePlansLoad() {
+        val february = CompletableDeferred<Unit>()
+        val service = object : TestDiary() {
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                if (month == YearMonth.of(2027, 2)) february.await()
+                return super.month(month)
+            }
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(LocalDate.of(2027, 1, 31)) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+
+        val date = day("2027-01-16").performScrollTo()
+        val start = date.fetchSemanticsNode().boundsInWindow
+        val distance = start.width * 1.5f
+        compose.mainClock.autoAdvance = false
+        date.performTouchInput {
+            down(center)
+            moveBy(Offset(-distance, 0f))
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val dragged = date.fetchSemanticsNode().boundsInWindow.left
+        assertEquals("Dates should track the finger", start.left - distance, dragged, 2f)
+        day("2027-01-31").assertIsSelected()
+        date.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(64)
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            val sliding = date.fetchSemanticsNode().boundsInWindow.left
+            assertTrue("Dates should keep sliding after release", sliding > 0 && sliding < dragged)
+        }
+        compose.mainClock.autoAdvance = true
+        day("2027-02-28").assertIsSelected().assertIsDisplayed()
+        february.complete(Unit)
+        compose.onNodeWithText("Нет тренировок").assertExists()
+    }
+
+    @Test fun shortAndCancelledDragsSlideBackAndLeaveTheNextTapAvailable() {
+        val diary = Diary(TestDiary(), scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(LocalDate.of(2027, 1, 24)) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        val date = day("2027-01-13").performScrollTo()
+        fun left() = date.fetchSemanticsNode().boundsInWindow.left
+        val start = left()
+        for (cancelled in listOf(false, true)) {
+            compose.mainClock.autoAdvance = false
+            date.performTouchInput {
+                down(center)
+                moveBy(Offset(if (cancelled) width * 2f else width * .6f, 0f))
+            }
+            compose.mainClock.advanceTimeByFrame()
+            val dragged = left()
+            assertTrue(dragged > start)
+            date.performTouchInput { if (cancelled) cancel() else up() }
+            compose.mainClock.advanceTimeBy(64)
+            if (ValueAnimator.areAnimatorsEnabled()) assertTrue(left() > start && left() < dragged)
+            compose.mainClock.autoAdvance = true
+            assertEquals(start, left(), 1f)
+            day("2027-01-24").assertIsSelected()
+        }
+        date.performTouchInput { click() }
+        date.assertIsSelected()
     }
 
     @Test fun verticalScrollCanStartWithASlightSidewaysMovementOnADate() {
@@ -227,6 +291,37 @@ class CalendarDeviceTest {
         compose.onNodeWithText("Пробежка").assertExists()
     }
 
+    @Test fun unnamedWorkoutStaysSeparateFromTheSelectedPlan() {
+        val today = LocalDate.now()
+        val later = today.plusMonths(1)
+        val service = object : TestDiary() {
+            val workout = Entry("2", 1, "", listOf(Preview("Жим ногами", 4, completedSetCount = 1),
+                Preview("Бег", 0)), today.toString(), "${today}T15:14:00+03:00")
+            override suspend fun overview(date: LocalDate) = super.overview(date).copy(activeWorkout = workout)
+            override suspend fun month(month: YearMonth): CalendarMonth {
+                if (month != YearMonth.from(later)) return super.month(month)
+                val plan = CalendarWorkout("3", "planned", 1, "Спина и плечи")
+                return CalendarMonth(month.toString(), 0, 1, listOf(CalendarDay(later.toString(), 0, 1, listOf(plan))))
+            }
+            override suspend fun plan(id: String) = WorkoutPlan(id, 1, "Спина и плечи", later.toString(), "", emptyList())
+        }
+        val diary = Diary(service, scope) { fail() }
+        compose.runOnIdle { diary.openCalendar(today) }
+        compose.setContent { FitlixTheme { CalendarScreen(diary, {}, "А") } }
+        compose.onNodeWithText("1 активная тренировка").assertExists()
+        compose.onNodeWithText("Запланировать").assertHasClickAction()
+        compose.onNodeWithText("Жим ногами, бег").assertExists()
+        compose.onNodeWithText("${today.toString().displayDate()}, 15:14 · 1 из 4 подходов").assertExists()
+        compose.onNodeWithContentDescription("Следующий месяц").performClick()
+        compose.onNodeWithText("Спина и плечи").assertExists()
+        compose.onNodeWithText("Жим ногами, бег").assertExists()
+        compose.onNodeWithText("Продолжить").assertHasClickAction()
+        tap("Открыть план")
+        compose.onNodeWithText("Изменить план").assertHasClickAction()
+        compose.onNodeWithText("Копировать на дату").assertHasClickAction()
+        compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
+    }
+
     @Test fun todayOffersPlanningAlongsideStartingAndResuming() {
         val today = LocalDate.now()
         val service = object : TestDiary() {
@@ -238,7 +333,7 @@ class CalendarDeviceTest {
             override suspend fun overview(date: LocalDate): Overview {
                 val week = Week(1, plans.size, listOf(Day(today.toString(), 1, plans.size)))
                 val entries = plans.map { Entry(it.id, it.version, it.name, emptyList()) }
-                val active = running?.let { Entry(it.id, it.version, it.name, emptyList(), it.date) }
+                val active = running?.let { Entry(it.id, it.version, it.name, emptyList(), it.date, it.startedAt) }
                 val last = Entry(done.id, done.version, done.name,
                     listOf(Preview("Ходьба", 0, durationMinutes = 15, cardioCompleted = true)), today.toString())
                 return Overview(today.toString(), week, entries, active, last)
@@ -247,7 +342,7 @@ class CalendarDeviceTest {
                 val selected = plans.single { it.id == planId && it.version == version }
                 plans.remove(selected)
                 startedPlanId = selected.id
-                return Workout("12", 1, selected.name, today.toString(), "",
+                return Workout("12", 1, "Ноги и кардио", today.toString(), "",
                     "${today}T12:00:00Z", emptyList(), Plan(selected.name, today.toString())).also { running = it }
             }
             override suspend fun month(month: YearMonth): CalendarMonth {
@@ -292,8 +387,15 @@ class CalendarDeviceTest {
         compose.onAllNodesWithText("Запланировано").assertCountEquals(1)
         compose.runOnIdle { assertEquals("10", service.plans.single().id) }
         compose.onNodeWithText("Запланировать ещё").assertHasClickAction()
-        tap("Продолжить тренировку")
+        compose.onNodeWithText("Ноги и кардио").assertExists()
+        compose.onNodeWithText("Продолжить тренировку").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Следующий месяц").performScrollTo().performClick()
+        compose.onNodeWithText("Ноги и кардио").assertExists()
+        compose.onNodeWithText("${today.toString().displayDate()}, 12:00", substring = true).assertExists()
+        tap("Продолжить")
         compose.onNodeWithText("Отменить тренировку").assertExists()
+        tap("Свернуть")
+        day(today.plusMonths(1).toString()).assertIsSelected()
     }
 
     @Test fun newAndSavedPlansShowCatalogIconsAndAPersonalPlaceholder() {

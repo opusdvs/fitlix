@@ -1,5 +1,6 @@
 package ru.fitlix.app.workouts
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -44,17 +45,9 @@ internal fun ExerciseCard(
     val previous = state.confirmed.previousResults.find { it.blockId == block.id }
     var removeExercise by remember { mutableStateOf(false) }
     var removeSet by remember { mutableStateOf<String?>(null) }
-    var showDemo by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val result = remember(block, state.conflict) { if (state.conflict) null else block.completedResult() }
-    if (result != null && block.id in state.folded) {
-        DiaryCard(inset = 0.dp) {
-            CompletedHeader(item, index, enabled, Modifier.onGloballyPositioned(order.anchor(index)), summary = result) {
-                recorder.toggleExercise(block.id)
-            }
-        }
-        return
-    }
+    val collapsed = result != null && block.id in state.folded
 
     fun applyPrevious(lineId: String) {
         if (previous == null) return
@@ -72,49 +65,45 @@ internal fun ExerciseCard(
         removeSet = null
     }
 
-    DiaryCard(inset = 0.dp, gap = 0.dp) {
+    DiaryCard(inset = 0.dp, gap = 8.dp) {
+        val header = if (collapsed) {
+            Modifier.onGloballyPositioned(order.anchor(index)).padding(horizontal = 16.dp, vertical = 12.dp)
+        } else Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp)
+        Row(Modifier.fillMaxWidth().then(header), verticalAlignment = Alignment.CenterVertically) {
+            if (!collapsed) {
+                order.Handle(index, item.name, enabled, Modifier.padding(end = 4.dp).size(44.dp))
+            }
+            ExerciseThumbnail(item.name, demo, completed = result != null)
+            Spacer(Modifier.width(8.dp))
+            if (result != null) {
+                CompletedHeader(item, index, enabled, Modifier.weight(1f), summary = if (collapsed) result else null) {
+                    focus.clearFocus()
+                    recorder.toggleExercise(block.id)
+                }
+            } else {
+                ExerciseLabel(item, Modifier.weight(1f), workout = true,
+                    completed = block.cardio && block.lines.any { it.done })
+            }
+            if (collapsed) return@Row
+            if (item.note == null && !state.conflict) {
+                IconButton(onNote, Modifier.padding(end = 4.dp).size(44.dp), enabled = enabled) {
+                    Icon(painterResource(R.drawable.add_note), "Добавить заметку к упражнению «${item.name}»", tint = C.ink)
+                }
+            }
+            ExerciseActions(item.name, index, enabled, if (state.conflict) null else onReplace) {
+                if (block.hasInput) removeExercise = true else dropExercise()
+            }
+        }
+        if (collapsed) return@DiaryCard
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 358.dp
             val gap = if (compact) 4.dp else 8.dp
             val inset = if (compact) 9.dp else 13.dp
             val stackActions = maxWidth - inset * 2 < 310.dp
-            Column(Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 5.dp, bottom = 17.dp),
+            Column(Modifier.fillMaxWidth().padding(horizontal = inset).padding(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (result != null) {
-                    CompletedHeader(item, index, enabled) {
-                        focus.clearFocus()
-                        recorder.toggleExercise(block.id)
-                    }
-                } else {
-                    ExerciseRow(item, demo, compact, Modifier.fillMaxWidth(), workout = true,
-                        completed = block.cardio && block.lines.any { it.done }) { showDemo = true }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    order.Handle(index, item.name, enabled)
-                    Spacer(Modifier.weight(1f))
-                    if (result != null && demo != null) {
-                        TextButton(onClick = { showDemo = true }) {
-                            Icon(painterResource(R.drawable.play_technique),
-                                "Показать технику упражнения «${item.name}»", tint = C.ink)
-                            if (!compact) {
-                                Spacer(Modifier.width(8.dp))
-                                Text("Техника", color = C.ink, style = T.label)
-                            }
-                        }
-                    }
-                    if (!state.conflict) FitlixButton("Заменить", onReplace,
-                        Modifier.semantics { contentDescription = "Заменить упражнение «${item.name}», позиция ${index + 1}" },
-                        ButtonVariant.SecondaryCompact, enabled)
-                    IconButton(
-                        onClick = { if (block.hasInput) removeExercise = true else dropExercise() },
-                        enabled = enabled, modifier = Modifier.size(44.dp).background(C.tint, S.control),
-                    ) {
-                        Icon(painterResource(R.drawable.remove_exercise), "Убрать из тренировки «${item.name}»", tint = C.action)
-                    }
-                }
                 order.Controls(index, enabled)
-                if (!state.conflict) ExerciseNote(item, enabled, onNote)
+                if (!state.conflict && item.note != null) ExerciseNote(item.name, item.note, enabled, onNote)
                 if (block.cardio) {
                     plan?.cardio?.let { CardioHint("План", it) }
                     previous?.cardio?.let {
@@ -189,19 +178,19 @@ internal fun ExerciseCard(
                 }
                 if (!block.cardio) FitlixButton("Добавить подход", {
                     recorder.edit(true) { change(block.id) { it.copy(lines = it.lines + Line()) } }
-                }, Modifier.fillMaxWidth(), ButtonVariant.SecondaryCompact, enabled) {
+                }, Modifier.fillMaxWidth(), ButtonVariant.Quiet, enabled) {
                     Icon(painterResource(R.drawable.add_set), null)
                 }
             }
         }
     }
+    if (collapsed) return
     if (state.confirmed.sourceWorkout != null && previous == null && block.lines.none { it.done }) {
         Text("Нет данных для сравнения", color = C.secondary, style = T.small)
     }
     if (item.isBodyweight && block.lines.isNotEmpty()) {
         Notice("Дополнительный вес", "Если занимаетесь без отягощения, оставьте 0 кг.")
     }
-    if (showDemo && demo != null) DemoDialog(item.name, demo) { showDemo = false }
     if (removeExercise) Confirm("Убрать упражнение?", "Записанные показатели будут потеряны.",
         "Удалить", { removeExercise = false }, accept = ::dropExercise)
     removeSet?.let { id ->
@@ -210,25 +199,77 @@ internal fun ExerciseCard(
 }
 
 @Composable
+private fun ExerciseThumbnail(name: String, demo: Demo?, completed: Boolean) {
+    Box {
+        val tile = Modifier.size(44.dp).clip(S.field)
+        if (demo == null) {
+            Icon(painterResource(R.drawable.no_preview), null, tile.background(C.soft), tint = C.secondary)
+        } else {
+            var showDemo by remember { mutableStateOf(false) }
+            PreviewImage(demo, tile.clickable(role = Role.Button) { showDemo = true }
+                .semantics { contentDescription = "Показать технику упражнения «$name»" })
+            if (showDemo) DemoDialog(name, demo) { showDemo = false }
+        }
+        if (completed) {
+            Icon(painterResource(R.drawable.check), null,
+                Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(20.dp)
+                    .background(C.surface, S.check).padding(2.dp).background(C.success, S.check).padding(3.dp),
+                tint = C.onSuccess)
+        }
+    }
+}
+
+@Composable
+private fun ExerciseActions(
+    name: String, index: Int, enabled: Boolean, onReplace: (() -> Unit)?, onRemove: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp), enabled = enabled) {
+            Icon(painterResource(R.drawable.more), "Действия упражнения «$name», позиция ${index + 1}", tint = C.secondary)
+        }
+        DropdownMenu(
+            expanded = open && enabled, onDismissRequest = { open = false },
+            modifier = Modifier.width(238.dp), shape = S.control, containerColor = C.surface,
+            border = BorderStroke(1.dp, C.subtle),
+        ) {
+            if (onReplace != null) {
+                DropdownMenuItem(
+                    text = { Text("Заменить", color = C.primary, style = T.label) },
+                    leadingIcon = { Icon(painterResource(R.drawable.swap), null, tint = C.ink) },
+                    onClick = {
+                        open = false
+                        onReplace()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Убрать из тренировки", color = C.error, style = T.label) },
+                leadingIcon = { Icon(painterResource(R.drawable.delete), null, tint = C.error) },
+                onClick = {
+                    open = false
+                    onRemove()
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun CompletedHeader(
-    item: Exercise, index: Int, enabled: Boolean, modifier: Modifier = Modifier,
-    summary: String? = null, onClick: () -> Unit,
+    item: Exercise, index: Int, enabled: Boolean, modifier: Modifier, summary: String?, onClick: () -> Unit,
 ) {
     val collapsed = summary != null
     val action = if (collapsed) "Раскрыть" else "Свернуть"
     Row(
-        modifier.fillMaxWidth().clip(if (collapsed) S.card else S.control)
+        modifier.clip(S.control)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = "$action упражнение «${item.name}», позиция ${index + 1}"
                 stateDescription = summary ?: "Выполнено"
-            }
-            .then(if (collapsed) Modifier.padding(horizontal = 16.dp, vertical = 12.dp) else Modifier),
+            },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(24.dp).background(C.success, S.check), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.check), null, Modifier.size(16.dp), tint = C.onSuccess)
-        }
         if (summary == null) {
             ExerciseLabel(item, Modifier.weight(1f), workout = true, completed = true)
         } else {
@@ -237,7 +278,8 @@ private fun CompletedHeader(
                 Text(summary, style = T.small, color = C.ink)
             }
         }
-        Box(Modifier.size(44.dp).background(C.soft, S.control), contentAlignment = Alignment.Center) {
+        val arrow = if (collapsed) Modifier.size(44.dp).background(C.soft, S.control) else Modifier.size(12.dp, 44.dp)
+        Box(arrow, contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.chevron_right), null,
                 Modifier.size(8.dp, 14.dp).rotate(if (collapsed) 90f else -90f), tint = C.ink)
         }
@@ -265,7 +307,7 @@ private fun RowScope.SetActions(
 
 @Composable
 private fun SetHeading(item: Exercise, plan: Hint?, previous: Hint?, compact: Boolean, stackActions: Boolean) {
-    val style = if (compact) T.caption else T.small
+    val style = T.caption
     val reference = when {
         plan != null && previous != null -> ""
         plan != null -> "План"

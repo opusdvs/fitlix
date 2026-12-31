@@ -3,7 +3,6 @@ package ru.fitlix.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +27,7 @@ import ru.fitlix.app.identity.Screen
 import ru.fitlix.app.ui.components.FitlixBadge
 import ru.fitlix.app.ui.components.FitlixButton
 import ru.fitlix.app.ui.components.FitlixScaffold
+import ru.fitlix.app.ui.theme.DarkRhythm
 import ru.fitlix.app.ui.theme.RhythmColors as Colors
 import ru.fitlix.app.ui.theme.RhythmShapes as Shapes
 import ru.fitlix.app.ui.theme.RhythmSpace as Space
@@ -53,7 +53,7 @@ internal fun FitlixApp(model: AccountViewModel) {
 @Composable
 internal fun Brand(inverse: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        val mark = if (inverse || isSystemInDarkTheme()) R.drawable.fitlix_mark_inverse else R.drawable.fitlix_mark
+        val mark = if (inverse || Colors == DarkRhythm) R.drawable.fitlix_mark_inverse else R.drawable.fitlix_mark
         Image(painterResource(mark), contentDescription = null)
         Text("Fitlix", style = Type.brand, color = if (inverse) Colors.onHero else Colors.primary)
     }

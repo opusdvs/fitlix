@@ -49,11 +49,12 @@ export function emptyDayDescription(
   selected: Date,
   today: Date,
   { completedCount, plannedCount }: Pick<WorkoutCalendar, "completedCount" | "plannedCount">,
+  hasActive = false,
 ) {
   if (selected > today) {
     return `Составьте план заранее. Начать занятие можно будет ${dayMonth.format(selected)}.`;
   }
-  return completedCount || plannedCount
+  return completedCount || plannedCount || hasActive
     ? "За этот день нет записей."
     : `В ${monthPrepositional[selected.getMonth()]} пока нет тренировок.`;
 }

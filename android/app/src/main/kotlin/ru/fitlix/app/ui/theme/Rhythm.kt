@@ -11,8 +11,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 // Semantic roles follow web/src/shared/ui/tokens.css (01 Ритм).
@@ -132,7 +134,13 @@ private val typography = with(RhythmType) {
 
 @Composable
 fun FitlixTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val preference = remember(context) { ThemePreference(context) }
+    val dark = when (preference.mode) {
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+        null -> isSystemInDarkTheme()
+    }
     val palette = if (dark) DarkRhythm else LightRhythm
     MaterialTheme(
         colorScheme = if (dark) darkColors else lightColors,
@@ -145,6 +153,7 @@ fun FitlixTheme(content: @Composable () -> Unit) {
     ) {
         CompositionLocalProvider(
             LocalRhythm provides palette,
+            LocalThemePreference provides preference,
             LocalContentColor provides palette.primary,
             content = content,
         )

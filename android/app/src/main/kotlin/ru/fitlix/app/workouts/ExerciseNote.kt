@@ -2,18 +2,16 @@ package ru.fitlix.app.workouts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import ru.fitlix.app.DiaryDialog
-import ru.fitlix.app.R
 import ru.fitlix.app.exercises.Exercise
 import ru.fitlix.app.ui.components.ButtonVariant
 import ru.fitlix.app.ui.components.DiaryInput
@@ -23,21 +21,14 @@ import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
-internal fun ExerciseNote(item: Exercise, enabled: Boolean, open: () -> Unit) {
-    val note = item.note
-    if (note == null) {
-        FitlixButton("Добавить заметку", open, Modifier.fillMaxWidth().semantics {
-            contentDescription = "Добавить заметку к упражнению «${item.name}»"
-        }, ButtonVariant.Quiet, enabled) { Icon(painterResource(R.drawable.add_set), null) }
-        return
-    }
-    Row(Modifier.fillMaxWidth().background(C.tint, S.field).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("МОЯ ЗАМЕТКА", style = T.meta, color = C.ink)
-            Text(note, style = T.body, color = C.primary)
-        }
+internal fun ExerciseNote(name: String, note: String, enabled: Boolean, open: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(C.tint, S.field).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(note, Modifier.weight(1f).padding(vertical = 8.dp), style = T.label, color = C.primary)
         TextButton(onClick = open, enabled = enabled, modifier = Modifier.semantics {
-            contentDescription = "Изменить заметку к упражнению «${item.name}»"
+            contentDescription = "Изменить заметку к упражнению «$name»"
         }) { Text("Изменить", style = T.label, color = C.ink) }
     }
 }

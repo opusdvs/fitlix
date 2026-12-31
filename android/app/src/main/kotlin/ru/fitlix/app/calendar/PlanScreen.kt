@@ -31,7 +31,7 @@ import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
 
 @Composable
-internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout) {
+internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout, compact: Boolean) {
     val calendar = diary.calendar
     val plan = ui.details
     val demos = rememberDemos()
@@ -74,8 +74,18 @@ internal fun PlanDetails(diary: Diary, ui: CalendarState, entry: CalendarWorkout
                 }
             }
         }
-        if (plan != null && ui.selected < today) {
+        if (plan != null && (ui.selected < today || compact)) {
             FitlixButton("Изменить план", calendar::editPlan, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
+        }
+        if (compact && !ui.locked) {
+            FitlixButton("Запланировать ещё", {
+                calendar.back()
+                calendar.create()
+            }, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
+            FitlixButton("Копировать на дату", {
+                calendar.back()
+                diary.chooseCopy(CopyChoice(entry.id, entry.version, entry.name, ui.selected, planned = true))
+            }, Modifier.fillMaxWidth(), ButtonVariant.Secondary)
         }
         FitlixButton("Закрыть", diary::back, Modifier.fillMaxWidth(), ButtonVariant.Quiet)
     }

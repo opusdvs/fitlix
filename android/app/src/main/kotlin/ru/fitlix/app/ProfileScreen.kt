@@ -80,11 +80,7 @@ internal fun ProfileScreen(state: AccountState, model: AccountViewModel) {
         else if (diary != null) DiaryNavigation(diary, enabled = enabled, leaveProfile = model::back)
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.s8)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                Brand()
-                Avatar(initial)
-            }
+            DiaryHeader(profile = null, initial = initial)
             Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
                 Text("Профиль", color = Colors.primary, style = Type.title)
             }

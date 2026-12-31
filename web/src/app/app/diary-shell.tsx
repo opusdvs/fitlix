@@ -4,7 +4,11 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { useSession } from "../../features/auth/session-sync";
-import { CalendarProvider, useCalendar } from "../../features/calendar/calendar";
+import {
+  CalendarProvider,
+  useCalendar,
+  useResumedFromCalendar,
+} from "../../features/calendar/calendar";
 import type { Profile } from "../../features/profile/api";
 import { Avatar } from "../../features/profile/avatar";
 import { readActiveWorkout, type ActiveWorkout } from "../../features/workouts/api";
@@ -13,6 +17,7 @@ import { useWorkout } from "../../features/workouts/workout";
 import { WorkoutClock } from "../../features/workouts/workout-clock";
 import { WorkoutProgress } from "../../features/workouts/workout-progress";
 import { Button, ButtonLink } from "../../shared/ui";
+import { ThemeToggle } from "../../shared/ui/theme";
 import { StartWorkoutButton, StartWorkoutError } from "./start-workout";
 import {
   calendar,
@@ -52,12 +57,13 @@ export function WorkoutHeader({
 }) {
   const today = useToday();
   const date = active && formatWorkoutDate(active.date);
+  const fromCalendar = useResumedFromCalendar(active?.id);
   return (
     <header className={styles.header} data-active={!!active}>
       <div className={styles.top}>
         <Brand />
         {children}
-        <Link className={styles.collapse} href={home.href}>
+        <Link className={styles.collapse} href={fromCalendar ? calendar.href : home.href}>
           Свернуть
         </Link>
       </div>
@@ -74,7 +80,12 @@ export function WorkoutHeader({
       </div>
       <div className={styles.title}>
         <div>
-          <h1>{workoutTitle(active?.name)}</h1>
+          <h1>
+            {workoutTitle(
+              active?.name,
+              fromCalendar ? active?.exercises.map(({ exercise }) => exercise.name) : undefined,
+            )}
+          </h1>
           {active?.sourceWorkout && (
             <time
               className={styles.sourceDate}
@@ -135,28 +146,33 @@ export function PlanHeader({
   );
 }
 
-function ProfileLink({ active, user }: { active: boolean; user: Profile | null }) {
+function ProfilePanel({ active, user }: { active: boolean; user: Profile | null }) {
   if (!user) {
     return (
-      <span className={styles.profile}>
-        <Avatar name={null} />
-        <span className={styles.account}>{profile.title}</span>
+      <span className={styles.profilePanel}>
+        <span className={styles.profile}>
+          <Avatar name={null} />
+          <span className={styles.account}>{profile.title}</span>
+        </span>
       </span>
     );
   }
   return (
-    <Link
-      href={profile.href}
-      className={styles.profile}
-      aria-label="Профиль"
-      aria-current={active ? "page" : undefined}
-    >
-      <Avatar name={user.name} />
-      <span className={styles.account}>
-        <span>{user.name ?? "Профиль"}</span>
-        <span>{user.email}</span>
-      </span>
-    </Link>
+    <div className={styles.profilePanel}>
+      <ThemeToggle className={styles.theme} />
+      <Link
+        href={profile.href}
+        className={styles.profile}
+        aria-label="Профиль"
+        aria-current={active ? "page" : undefined}
+      >
+        <Avatar name={user.name} />
+        <span className={styles.account}>
+          <span>{user.name ?? "Профиль"}</span>
+          <span>{user.email}</span>
+        </span>
+      </Link>
+    </div>
   );
 }
 
@@ -165,7 +181,7 @@ export function PlanCatalogHeader({ user, close }: { user: Profile; close: () =>
     <header className={styles.catalogHeader}>
       <div className={styles.top}>
         <Brand />
-        <ProfileLink active={false} user={user} />
+        <ProfilePanel active={false} user={user} />
       </div>
       <div className={styles.meta}>
         <span>Планирование</span>
@@ -214,7 +230,7 @@ function PageHeader({
             Упражнения
           </Link>
         )}
-        <ProfileLink active={section === profile} user={user} />
+        <ProfilePanel active={section === profile} user={user} />
       </div>
       <div className={styles.meta}>
         <span>{caption}</span>
@@ -280,7 +296,9 @@ function WorkoutNavigation({
   current: boolean;
 }) {
   const month = useCalendar();
-  const { canResume, status } = useWorkout();
+  const { canResume, status, resumable } = useWorkout();
+  const pathname = usePathname();
+  if (pathname === calendar.href && resumable) return null;
   if (current || canResume) {
     return (
       <ButtonLink
@@ -375,13 +393,13 @@ export default function DiaryShell({
         {navigationLink(home, "Главная")}
         {navigationLink(calendar)}
         {navigationLink(exercises)}
-        <ProfileLink active={section === profile} user={user} />
+        <ProfilePanel active={section === profile} user={user} />
       </nav>
       <main className={styles.main}>
         {resultsScreen ? (
           <div className={styles.top}>
             <Brand reload={!user} />
-            <ProfileLink active={false} user={user} />
+            <ProfilePanel active={false} user={user} />
           </div>
         ) : (
           !workoutScreen && <PageHeader section={section} user={user} today={today} />

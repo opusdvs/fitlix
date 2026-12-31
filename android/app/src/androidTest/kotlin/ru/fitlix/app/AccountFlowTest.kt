@@ -1,6 +1,11 @@
 package ru.fitlix.app
 
+import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,6 +16,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.content.edit
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import ru.fitlix.app.identity.Account
@@ -53,6 +62,46 @@ class AccountFlowTest {
         start(Profile("1", null, "alex@example.com"))
         compose.onNodeWithContentDescription("Профиль").performClick()
         compose.onNodeWithText("Обратная связь").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun themeBesideProfileSwitchesColorsAndKeepsTheChoiceOnReopen() {
+        val profile = Profile("1", null, "alex@example.com")
+        val model = AccountViewModel(FakeAccount(profile), service = { TestDiary() })
+        val generation = mutableStateOf(0)
+        compose.setContent { key(generation.value) { FitlixTheme { FitlixApp(model) } } }
+        compose.runOnIdle { model.start() }
+        fun titleColor(): Color {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("Мой дневник")
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            return layouts.single().layoutInput.style.color
+        }
+
+        val light = Color(0xFF162E29)
+        val dark = Color(0xFFF3FAF6)
+        val initial = titleColor()
+        val next = if (initial == light) dark else light
+        fun switchTo(color: Color) = compose.onNodeWithContentDescription(
+            if (color == dark) "Включить тёмную тему" else "Включить светлую тему",
+        )
+        val toggle = switchTo(next).assertIsDisplayed()
+        val control = toggle.fetchSemanticsNode().boundsInRoot
+        val icon = compose.onNodeWithContentDescription("Профиль").fetchSemanticsNode().boundsInRoot
+        assertEquals(icon.center.y, control.center.y, 1f)
+        check(control.right <= icon.left && icon.left - control.right < icon.width)
+
+        val prefs = compose.activity.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+        val saved = prefs.getString("theme", null)
+        try {
+            toggle.performClick()
+            assertEquals(next, titleColor())
+            compose.runOnIdle { generation.value++ }
+            assertEquals(next, titleColor())
+            switchTo(initial).performClick()
+            assertEquals(initial, titleColor())
+        } finally {
+            prefs.edit { putString("theme", saved) }
+        }
     }
 
     @Test fun editProfileAndSignOut() {

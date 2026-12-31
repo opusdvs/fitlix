@@ -62,8 +62,15 @@ export const profile = {
   error: "Не удалось загрузить профиль",
 };
 
-export function workoutTitle(name?: string) {
-  return name === undefined ? workout.title : name.trim() || "Активная тренировка";
+export function workoutTitle(name?: string, exercises: string[] = []) {
+  if (name === undefined) return workout.title;
+  if (name.trim()) return name.trim();
+  if (!exercises.length) return "Активная тренировка";
+  const [first, second] = exercises;
+  const pair = second
+    ? first + ", " + second.replace(/^[А-ЯЁ](?=[а-яё])/, (c) => c.toLowerCase())
+    : first;
+  return exercises.length > 2 ? pair + ` и ещё ${exercises.length - 2}` : pair;
 }
 
 export function sectionFor(pathname: string): Section {

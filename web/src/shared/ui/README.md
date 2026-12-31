@@ -13,7 +13,9 @@
 }
 ```
 
-[Светлая и тёмная темы](https://www.figma.com/design/pb1tHex9aJac5kCikcMMiP/Fitlix?node-id=454-9933) следуют системной настройке через `prefers-color-scheme`. Свойство `color-scheme` задаёт оформление встроенных элементов браузера. Для фона поля используйте `--color-field-editable`, для выполненного подхода — `--color-state-success-bg`. Выбранная дата использует пару `--color-calendar-selected` и `--color-calendar-on-selected`. Точка тренировки и кольцо плана наследуют цвет числа.
+По умолчанию браузер выбирает [светлую или тёмную тему](https://www.figma.com/design/pb1tHex9aJac5kCikcMMiP/Fitlix?node-id=454-9933) по настройкам системы. Нажатие на [значок рядом с аватаром](../../../../RUNBOOK.md#профиль) сразу переключает тему и сохраняет выбор в cookie `__Host-fitlix_theme` на год. Корневой макет читает её при серверном рендеринге.
+
+Свойство `color-scheme` определяет оформление встроенных элементов браузера и выбор цветов в `light-dark()`. Для фона поля используйте `--color-field-editable`, для выполненного подхода — `--color-state-success-bg`. Выбранная дата использует пару `--color-calendar-selected` и `--color-calendar-on-selected`. Точка тренировки и кольцо плана наследуют цвет числа.
 
 ## Компоненты
 

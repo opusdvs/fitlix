@@ -33,6 +33,7 @@ internal fun DiaryNavigation(
     }
     val available = enabled && !ui.loading
     val page = ui.page.takeIf { leaveProfile == null }
+    val resumeInCalendar = page == Page.Calendar && ui.running
     Row(
         Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -41,11 +42,14 @@ internal fun DiaryNavigation(
             leaveProfile?.invoke()
             diary.home()
         }
-        Destination(label, false, available && (page != Page.Home || ui.overview != null || ui.running), 1.28f, start = true) {
-            leaveProfile?.invoke()
-            diary.start()
+        if (!resumeInCalendar) {
+            val canStart = page != Page.Home || ui.overview != null || ui.running
+            Destination(label, false, available && canStart, 1.28f, start = true) {
+                leaveProfile?.invoke()
+                diary.start()
+            }
         }
-        Destination("Календарь", page == Page.Calendar, available, 1.1f) {
+        Destination("Календарь", page == Page.Calendar, available, if (resumeInCalendar) 1f else 1.1f) {
             leaveProfile?.invoke()
             diary.openCalendar(LocalDate.now())
         }

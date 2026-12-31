@@ -47,6 +47,7 @@ internal data class DiaryState(
     val saved: DraftSnapshot? = null,
     val draftUnreadable: Boolean = false,
     val restoring: Boolean = false,
+    val resumedFromCalendar: Boolean = false,
     val notice: String? = null,
     val catalog: Catalog = Catalog(),
     val summary: Summary? = null,
@@ -159,6 +160,10 @@ internal class Diary(
         }
     }
 
+    fun collapse() {
+        if (ui.resumedFromCalendar) back() else home()
+    }
+
     fun home() {
         if (ui.loading) return
         path.clear()
@@ -266,9 +271,10 @@ internal class Diary(
         ui = ui.copy(page = Page.History)
     }
 
-    private fun enterWorkout() {
-        if (ui.page != Page.Workout) rememberPage()
-        ui = ui.copy(page = Page.Workout, repeat = null)
+    private fun enterWorkout(resuming: Boolean = false) {
+        if (ui.page == Page.Workout) return
+        rememberPage()
+        ui = ui.copy(page = Page.Workout, repeat = null, resumedFromCalendar = resuming && ui.page == Page.Calendar)
     }
 
     fun refresh() {
@@ -355,7 +361,7 @@ internal class Diary(
                 if (current == null || e is ApiFailure && e.status != 503) throw e
                 // Back within the verified session must not strand an offline editor on Home.
                 current.offline()
-                enterWorkout()
+                enterWorkout(resuming = true)
                 return@request
             }
             val saved = recorder?.state?.value?.snapshot() ?: ui.saved
@@ -375,7 +381,7 @@ internal class Diary(
                 ui = ui.copy(error = "Активной тренировки больше нет.")
             } else {
                 replace(active, saved)
-                enterWorkout()
+                enterWorkout(resuming = true)
                 if (saved != null) recorder?.schedule()
             }
         }
