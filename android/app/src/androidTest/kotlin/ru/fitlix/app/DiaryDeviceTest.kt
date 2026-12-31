@@ -775,7 +775,7 @@ class DiaryDeviceTest {
             "Действия упражнения «Болгарские выпады», позиция 1",
         ).map { compose.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
         controls.zipWithNext { left, right ->
-            assertTrue(left.right <= right.left)
+            assertTrue("Overlapping exercise controls: $left and $right", left.right <= right.left)
             assertEquals(left.center.y, right.center.y, 1f)
         }
         assertEquals(controls[1].height, controls[1].width, 1f)

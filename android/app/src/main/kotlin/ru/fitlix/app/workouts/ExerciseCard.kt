@@ -70,7 +70,9 @@ internal fun ExerciseCard(
             Modifier.onGloballyPositioned(order.anchor(index)).padding(horizontal = 16.dp, vertical = 12.dp)
         } else Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp)
         Row(Modifier.fillMaxWidth().then(header), verticalAlignment = Alignment.CenterVertically) {
-            if (!collapsed) order.Handle(index, item.name, enabled, Modifier.size(44.dp))
+            if (!collapsed) {
+                order.Handle(index, item.name, enabled, Modifier.padding(end = 4.dp).size(44.dp))
+            }
             ExerciseThumbnail(item.name, demo, completed = result != null)
             Spacer(Modifier.width(8.dp))
             if (result != null) {
@@ -84,7 +86,7 @@ internal fun ExerciseCard(
             }
             if (collapsed) return@Row
             if (item.note == null && !state.conflict) {
-                IconButton(onNote, Modifier.size(44.dp), enabled = enabled) {
+                IconButton(onNote, Modifier.padding(end = 4.dp).size(44.dp), enabled = enabled) {
                     Icon(painterResource(R.drawable.add_note), "Добавить заметку к упражнению «${item.name}»", tint = C.ink)
                 }
             }
