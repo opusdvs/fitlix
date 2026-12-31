@@ -1,0 +1,109 @@
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-16) var(--space-16) var(--space-12);
+  border-radius: var(--radius-card);
+  color: var(--color-text-hero);
+  background: var(--color-bg-hero);
+  overflow-wrap: anywhere;
+  position: relative;
+}
+
+.status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  color: var(--color-brand-highlight);
+  font: var(--font-meta);
+  letter-spacing: var(--tracking-meta);
+  text-transform: uppercase;
+}
+
+.status span::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: var(--space-8);
+  background: currentColor;
+}
+
+.status strong {
+  font: 600 1rem / 1.25rem var(--font-mono);
+}
+
+.card h2 {
+  margin: var(--space-4) 0 var(--space-2);
+  font: 800 1.375rem / 1.75rem var(--font-sans);
+  letter-spacing: var(--tracking-section);
+}
+
+.detail {
+  color: var(--color-text-meta);
+  font: var(--font-small);
+  letter-spacing: var(--tracking-small);
+}
+
+.card a {
+  margin-top: 14px;
+  min-height: 44px;
+}
+
+.card a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+
+.progress {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .card {
+    padding: var(--space-24);
+  }
+
+  .card h2 {
+    margin-top: var(--space-8);
+    font: var(--font-title);
+    letter-spacing: var(--tracking-title);
+  }
+
+  .detail,
+  .progress {
+    font: var(--font-label);
+    letter-spacing: var(--tracking-label);
+  }
+
+  .progress {
+    display: grid;
+    gap: var(--space-8);
+    margin-top: var(--space-12);
+  }
+
+  .track {
+    display: flex;
+    height: 5px;
+    overflow: hidden;
+  }
+
+  .track span {
+    flex: 1;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-track);
+  }
+
+  .track span[data-done="true"] {
+    background: var(--color-brand-highlight);
+  }
+  .card a {
+    margin-top: var(--space-8);
+    min-height: 52px;
+  }
+}

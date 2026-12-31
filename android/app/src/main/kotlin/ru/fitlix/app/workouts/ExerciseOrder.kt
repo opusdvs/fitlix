@@ -132,7 +132,7 @@ internal class ExerciseOrder(
     }
 
     @Composable
-    fun Handle(index: Int, name: String, enabled: Boolean) {
+    fun Handle(index: Int, name: String, enabled: Boolean, modifier: Modifier = Modifier) {
         if (ids.size < 2) return
         val focus = remember { FocusRequester() }
         LaunchedEffect(index) {
@@ -141,7 +141,7 @@ internal class ExerciseOrder(
         IconButton(
             onClick = { expanded = if (expanded == index) -1 else index },
             enabled = enabled,
-            modifier = Modifier.size(36.dp, 44.dp).focusRequester(focus)
+            modifier = modifier.size(36.dp, 44.dp).focusRequester(focus)
                 .focusProperties { canFocus = enabled }
                 .semantics { stateDescription = "Позиция ${index + 1} из ${ids.size}" }
                 .onGloballyPositioned(anchor(index))

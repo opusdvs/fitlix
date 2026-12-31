@@ -219,7 +219,8 @@ it("renders each occurrence and its independent controls from the saved list", a
   expect(html.match(/>Дополнительный вес</g)).toHaveLength(1);
   expect(html).toContain("Если занимаетесь без отягощения, оставьте 0 кг.");
   expect(html.match(/>Ноги<\/small>/g)).toHaveLength(2);
-  expect(html.match(/Убрать из тренировки/g)).toHaveLength(2);
+  expect(html.match(/aria-label="Действия упражнения/g)).toHaveLength(2);
+  expect(html.match(/aria-label="Убрать из тренировки/g)).toHaveLength(2);
   expect(html.match(/Изменить порядок/g)).toHaveLength(2);
   expect(html.match(/aria-label="Добавить подход/g)).toHaveLength(2);
   expect(html.match(/aria-label="Удалить подход/g)).toHaveLength(2);

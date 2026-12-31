@@ -32,6 +32,52 @@ button.row {
   cursor: pointer;
 }
 
+.workout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-primary);
+  font: var(--font-button);
+  letter-spacing: var(--tracking-button);
+  overflow-wrap: anywhere;
+}
+
+.workout .icon {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+}
+
+.workout .icon svg {
+  border-radius: inherit;
+}
+
+.workout[data-completed="true"] .icon::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-bg-surface);
+  border-radius: var(--radius-check);
+  background: var(--color-state-success) url("../../shared/ui/check.svg") center / 10px auto
+    no-repeat;
+  pointer-events: none;
+}
+
+.workout button.icon {
+  cursor: pointer;
+}
+
+.workout button.icon:hover {
+  background: var(--color-brand-tint);
+}
+
 .label {
   display: grid;
   gap: var(--space-2);
@@ -308,14 +354,14 @@ button.row {
 }
 
 .choice {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--preview-size, 56px) minmax(0, 1fr) 44px;
   min-width: 0;
   width: 100%;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+  gap: var(--space-8);
   border: none;
-  padding: var(--space-12) 0;
+  padding: var(--space-8) 0;
   background: transparent;
   cursor: pointer;
   font: var(--font-button);
@@ -353,10 +399,7 @@ button.row {
 }
 
 .recent .choice {
-  display: grid;
   grid-template-columns: var(--preview-size, 56px) minmax(0, 1fr) auto 44px;
-  gap: var(--space-8);
-  padding-block: var(--space-8);
 }
 
 .recent time {

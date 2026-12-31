@@ -3,8 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, ButtonLink, EmptyState } from "../../shared/ui";
 import { ExerciseRow } from "../exercises/exercise-list";
-import { exerciseMotion } from "../exercises/motion";
-import { PlayIcon, TechniqueButton } from "../exercises/technique-button";
+import { ExerciseActions } from "./exercise-actions";
 import { PlanTechnique } from "./plan-technique";
 import type { ActiveWorkout, EditableBlock, WorkoutExercise } from "./api";
 import { completedMetrics, hasResults, type blockActions } from "./blocks";
@@ -111,13 +110,7 @@ export function WorkoutList({
                 toggle ? (
                   <CompletedExercise exercise={exercise} {...toggle} />
                 ) : (
-                  <div className={styles.exercise}>
-                    <ExerciseRow
-                      item={exercise}
-                      mode="workout"
-                      cardioCompleted={cardio?.completed}
-                    />
-                  </div>
+                  <ExerciseRow item={exercise} mode="workout" completed={cardio?.completed} />
                 )
               }
               recording={{
@@ -183,41 +176,41 @@ function CompletedExercise({
   collapsed,
   onToggle,
 }: ExerciseToggle & { exercise: WorkoutExercise["exercise"] }) {
-  const motion = exerciseMotion(exercise);
   const resultId = useId();
+  const summaryId = collapsed ? resultId : undefined;
   return (
-    <>
-      <button
-        type="button"
-        className={styles.toggle}
-        aria-label={`${collapsed ? "Раскрыть" : "Свернуть"} упражнение ${label}`}
-        aria-describedby={collapsed ? resultId : undefined}
-        aria-expanded={!collapsed}
-        onClick={onToggle}
-      >
-        {collapsed ? (
-          <span className={styles.result}>
-            <strong>{exercise.name}</strong>
-            <span id={resultId}>
-              {result.map((metric, index) => (
-                <span key={metric}>
-                  {index > 0 && " · "}
-                  <span className={styles.metric}>{metric}</span>
-                </span>
-              ))}
+    <ExerciseRow
+      item={exercise}
+      mode="workout"
+      completed
+      summaryId={summaryId}
+      renderLabel={(content) => (
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-label={`${collapsed ? "Раскрыть" : "Свернуть"} упражнение ${label}`}
+          aria-describedby={summaryId}
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+        >
+          {collapsed ? (
+            <span className={styles.result}>
+              <strong>{exercise.name}</strong>
+              <span id={resultId}>
+                {result.map((metric, index) => (
+                  <span key={metric}>
+                    {index > 0 && " · "}
+                    <span className={styles.metric}>{metric}</span>
+                  </span>
+                ))}
+              </span>
             </span>
-          </span>
-        ) : (
-          <ExerciseRow item={exercise} mode="workout" cardioCompleted labelOnly />
-        )}
-      </button>
-      {!collapsed && motion && (
-        <TechniqueButton name={exercise.name} motion={motion} className={styles.technique}>
-          <PlayIcon />
-          <span>Техника</span>
-        </TechniqueButton>
+          ) : (
+            content
+          )}
+        </button>
       )}
-    </>
+    />
   );
 }
 
@@ -334,6 +327,9 @@ export function Blocks<T extends EditableBlock>({
           const foldedResult = result !== null && !!recording?.folded.has(id);
           const collapsedPlan = plan?.focusedCardioId && id !== plan.focusedCardioId;
           const collapsed = collapsedPlan || foldedResult;
+          const note = recording?.workoutId && !differences && !collapsed && (
+            <ExerciseNote key={exercise.id} exercise={exercise} locked={locked} />
+          );
           return (
             <li key={id} data-drop={drop} data-block={id}>
               <div
@@ -342,7 +338,7 @@ export function Blocks<T extends EditableBlock>({
                 style={dragging ? { transform: `translateY(${preview.shift}px)` } : undefined}
               >
                 <div className={styles.card} data-folded={foldedResult}>
-                  <div className={styles.row}>
+                  <div className={styles.row} data-recording={!!recording && !foldedResult}>
                     {!foldedResult && items.length > 1 && (
                       <button
                         type="button"
@@ -409,41 +405,45 @@ export function Blocks<T extends EditableBlock>({
                             },
                       )
                     )}
-                    {recording?.workoutId && !differences && !foldedResult && !locked && (
-                      <ButtonLink
-                        className={styles.replace}
-                        variant="secondary"
-                        aria-label={`Заменить упражнение ${label}`}
-                        prefetch={false}
-                        href={`${recording.catalogHref}&workout=${recording.workoutId}&replace=${encodeURIComponent(id)}`}
-                      >
-                        Заменить
-                      </ButtonLink>
-                    )}
-                    {!foldedResult && (
-                      <Button
-                        variant="secondary"
-                        className={styles.remove}
-                        disabled={locked}
-                        aria-label={`Убрать из ${source} «${exercise.name}»`}
-                        aria-description={`Позиция ${index + 1} из ${items.length}`}
-                        aria-haspopup={hasResults(block) ? "dialog" : undefined}
-                        onClick={() => requestRemoval(block)}
-                      >
-                        <svg
-                          width="22"
-                          height="22"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          aria-hidden="true"
+                    {!exercise.note && note}
+                    {!foldedResult &&
+                      (recording?.workoutId ? (
+                        <ExerciseActions
+                          name={exercise.name}
+                          label={label}
+                          locked={locked}
+                          replaceHref={
+                            differences
+                              ? undefined
+                              : `${recording.catalogHref}&workout=${recording.workoutId}&replace=${encodeURIComponent(id)}`
+                          }
+                          confirmRemoval={hasResults(block)}
+                          onRemove={() => requestRemoval(block)}
+                        />
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          className={styles.remove}
+                          disabled={locked}
+                          aria-label={`Убрать из ${source} «${exercise.name}»`}
+                          aria-description={`Позиция ${index + 1} из ${items.length}`}
+                          aria-haspopup={hasResults(block) ? "dialog" : undefined}
+                          onClick={() => requestRemoval(block)}
                         >
-                          <path d="M6 6l12 12M6 18L18 6" />
-                        </svg>
-                      </Button>
-                    )}
+                          <svg
+                            width="22"
+                            height="22"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M6 6l12 12M6 18L18 6" />
+                          </svg>
+                        </Button>
+                      ))}
                   </div>
                   {open && items.length > 1 && (
                     <div className={styles.controls}>
@@ -463,9 +463,7 @@ export function Blocks<T extends EditableBlock>({
                       </Button>
                     </div>
                   )}
-                  {recording?.workoutId && !differences && !collapsed && (
-                    <ExerciseNote key={exercise.id} exercise={exercise} locked={locked} />
-                  )}
+                  {exercise.note && note}
                   {!collapsed && cardio && (
                     <WorkoutCardio
                       name={exercise.name}

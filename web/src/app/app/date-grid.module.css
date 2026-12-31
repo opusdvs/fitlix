@@ -1,3 +1,9 @@
+.agenda {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+
 .week,
 .month {
   display: grid;
@@ -69,9 +75,24 @@
   row-gap: var(--space-4);
 }
 
+.track {
+  position: relative;
+}
+
+.preview {
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
 @media (width < 1024px) {
-  .month .days {
+  .viewport {
+    overflow: clip;
     touch-action: pan-y pinch-zoom;
+  }
+
+  .viewport:focus-within {
+    overflow-clip-margin: 5px;
   }
 }
 

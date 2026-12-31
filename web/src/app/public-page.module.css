@@ -25,13 +25,7 @@
   content: "";
   width: 26.034px;
   height: 26.034px;
-  background: url("./app/logo.svg") center no-repeat;
-}
-
-@media (prefers-color-scheme: dark) {
-  .brand::before {
-    background-image: url("./app/logo-inverse.svg");
-  }
+  background: var(--brand-logo) center no-repeat;
 }
 
 .entry {

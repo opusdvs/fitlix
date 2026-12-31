@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,14 +17,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import ru.fitlix.app.*
 import ru.fitlix.app.R
 import ru.fitlix.app.home.*
@@ -29,6 +37,8 @@ import ru.fitlix.app.ui.components.*
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 import ru.fitlix.app.ui.theme.RhythmColors as C
 import ru.fitlix.app.ui.theme.RhythmShapes as S
 import ru.fitlix.app.ui.theme.RhythmType as T
@@ -66,7 +76,10 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
     val enabled = !account.loading
     when {
         ui.form != null -> PlanEditor(diary, ui, checkNotNull(ui.form), today)
-        else -> DiaryPage(navigationBar = true, bottom = { DiaryNavigation(diary, future = ui.selected > today) }) {
+        else -> DiaryPage(
+            navigationBar = true, navigationPadding = if (account.running) 14.dp else 20.dp,
+            bottom = { DiaryNavigation(diary, future = ui.selected > today) },
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DiaryHeader(profile, initial, enabled)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -77,25 +90,24 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
             }
             Feedback(diary)
             val month = ui.month
+            val active = calendarWorkout(account)
+            val items = month?.days?.find { it.date == ui.selected.toString() }?.workouts.orEmpty()
+            val plan = items.singleOrNull()?.takeIf {
+                account.running && ui.selected > today && it.status == "planned"
+            }
+            MonthGrid(ui.selected, today, enabled, calendar::select, calendar::stepMonth, data = month,
+                loading = month == null && ui.error == null, activeDate = active?.date)
             when {
                 ui.error != null && ui.entry == null -> LoadError("Не удалось загрузить календарь", diary::refresh)
-                month == null -> {
-                    DiaryCard {
-                        Skeleton(.52f, 24.dp)
-                        repeat(5) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                repeat(7) { Spacer(Modifier.weight(1f).height(36.dp).background(C.soft, S.field)) }
-                            }
-                        }
+                month == null -> LoadingCard(rows = 1)
+                plan != null || (account.running && ui.selected == today && items.isEmpty()) ->
+                    CompactDay(ui.selected, plan, enabled) {
+                        if (plan == null) calendar.create() else calendar.view(plan)
                     }
-                    LoadingCard(rows = 1)
-                }
-                else -> {
-                    MonthGrid(ui.selected, today, enabled, calendar::select, calendar::stepMonth, data = month)
-                    SelectedDay(diary, ui.selected, month, today, enabled, account.running)
-                }
+                else -> SelectedDay(diary, ui.selected, month, items, today, enabled, account.running, active?.date)
             }
-            ui.entry?.let { PlanDetails(diary, ui, it) }
+            if (account.running) CalendarWorkoutCard(active, today, enabled, diary::resume)
+            ui.entry?.let { PlanDetails(diary, ui, it, compact = plan != null) }
         }
     }
 }
@@ -104,77 +116,143 @@ internal fun CalendarScreen(diary: Diary, profile: () -> Unit, initial: String) 
 internal fun MonthGrid(
     selected: LocalDate, today: LocalDate, enabled: Boolean,
     select: (LocalDate) -> Unit, stepMonth: (Int) -> Unit,
-    data: CalendarMonth? = null, earliest: LocalDate? = null,
+    data: CalendarMonth? = null, earliest: LocalDate? = null, loading: Boolean = false, activeDate: String? = null,
 ) {
     val month = YearMonth.from(selected)
-    val days = remember(data) { data?.days.orEmpty().associateBy { it.date } }
     val first = earliest?.let { YearMonth.from(it) } ?: YearMonth.of(1, 1)
     val last = YearMonth.of(9999, 12)
-    val move: (Int) -> Unit = { if (month.plusMonths(it.toLong()) in first..last) stepMonth(it) }
-    val start = month.atDay(1).dayOfWeek.value - 1
     Column(
         Modifier.fillMaxWidth().background(C.surface, S.card).border(1.dp, C.subtle, S.card).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MonthArrow(-1, enabled && month > first, move)
+            MonthArrow(-1, enabled && month > first, stepMonth)
             Text(selected.toString().displayDate("LLLL yyyy").replaceFirstChar { it.uppercase() },
                 Modifier.weight(1f), textAlign = TextAlign.Center, style = T.section)
-            MonthArrow(1, enabled && month < last, move)
+            MonthArrow(1, enabled && month < last, stepMonth)
         }
-        Column(Modifier.swipeMonths(move, enabled), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row {
-                listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
-                    Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption, color = C.secondary)
-                }
+        SwipeMonths(month, first, last, enabled, stepMonth) { page ->
+            MonthDates(page, selected, today, earliest, enabled, select, if (page == month) data else null, activeDate)
+        }
+        if (data != null || loading) Row(Modifier.padding(horizontal = 8.dp).padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("За месяц", Modifier.weight(1f), color = C.secondary, style = T.small)
+            if (data == null) Skeleton(.32f, 16.dp)
+            else Text(calendarTotal(data.completedCount, data.plannedCount).ifEmpty {
+                if (activeDate?.take(7) == data.month) "1 активная тренировка" else "Нет тренировок"
+            }, style = T.label, color = C.ink)
+        }
+    }
+}
+
+@Composable
+private fun MonthDates(
+    month: YearMonth, selected: LocalDate, today: LocalDate, earliest: LocalDate?,
+    enabled: Boolean, select: (LocalDate) -> Unit, data: CalendarMonth?, activeDate: String?,
+) {
+    val days = remember(data) { data?.days.orEmpty().associateBy { it.date } }
+    val start = month.atDay(1).dayOfWeek.value - 1
+    val preview = month != YearMonth.from(selected)
+    val modifier = if (preview) Modifier.clearAndSetSemantics {} else Modifier
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row {
+            listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
+                Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = T.caption, color = C.secondary)
             }
-            for (week in 0 until start + month.lengthOfMonth() step 7) {
-                Row {
-                    repeat(7) { col ->
-                        val n = week + col - start + 1
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            if (n in 1..month.lengthOfMonth()) {
-                                val date = month.atDay(n)
-                                val info = days[date.toString()]
-                                val counts = info?.let { ", " + calendarTotal(it.completedCount, it.plannedCount) }.orEmpty()
-                                FitlixDayCell(
-                                    n, date.toString().displayDate("d MMMM yyyy") + counts, { select(date) },
-                                    selected = date == selected, today = date == today, future = date > today,
-                                    marked = (info?.completedCount ?: 0) > 0, planned = (info?.plannedCount ?: 0) > 0,
-                                    enabled = enabled && (earliest == null || date >= earliest),
-                                )
-                            }
+        }
+        for (week in 0 until start + month.lengthOfMonth() step 7) {
+            Row {
+                repeat(7) { col ->
+                    val n = week + col - start + 1
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (n in 1..month.lengthOfMonth()) {
+                            val date = month.atDay(n)
+                            val info = days[date.toString()]
+                            val counts = info?.let { ", " + calendarTotal(it.completedCount, it.plannedCount) }.orEmpty()
+                            val active = if (date.toString() == activeDate) ", активная тренировка" else ""
+                            val label = if (preview) "" else date.toString().displayDate("d MMMM yyyy") + counts + active
+                            FitlixDayCell(
+                                n, label, { select(date) },
+                                selected = date == selected, today = date == today, future = date > today,
+                                marked = (info?.completedCount ?: 0) > 0, planned = (info?.plannedCount ?: 0) > 0,
+                                enabled = enabled && (earliest == null || date >= earliest), readOnly = preview,
+                            )
                         }
                     }
                 }
             }
         }
-        if (data != null) Row(Modifier.padding(horizontal = 8.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("За месяц", Modifier.weight(1f), color = C.secondary, style = T.small)
-            Text(calendarTotal(data.completedCount, data.plannedCount).ifEmpty { "Нет тренировок" },
-                style = T.label, color = C.ink)
+    }
+}
+
+@Composable
+private fun SwipeMonths(
+    month: YearMonth, first: YearMonth, last: YearMonth, enabled: Boolean,
+    move: (Int) -> Unit, content: @Composable (YearMonth) -> Unit,
+) {
+    val offset = remember(month, first, enabled) { mutableFloatStateOf(0f) }
+    val direction by remember(offset) { derivedStateOf { (-offset.floatValue).sign.toInt() } }
+    val onMove by rememberUpdatedState(move)
+    val gesture = if (enabled) Modifier.swipeMonths(offset, month > first, month < last) { onMove(it) }
+        else Modifier
+    Layout(
+        modifier = Modifier.fillMaxWidth().clipToBounds().then(gesture),
+        content = {
+            content(month)
+            if (direction != 0) content(month.plusMonths(direction.toLong()))
+        },
+    ) { pages, constraints ->
+        val current = pages.first().measure(constraints)
+        val adjacent = pages.getOrNull(1)?.measure(constraints)
+        val width = current.width
+        val shift = offset.floatValue
+        val heightDelta = (adjacent?.height ?: current.height) - current.height
+        // Months span four to six weeks. Move the summary with the bottom edge.
+        layout(width, current.height + (heightDelta * abs(shift)).roundToInt()) {
+            val x = (width * shift).roundToInt()
+            current.placeWithLayer(x, 0)
+            adjacent?.placeWithLayer(x + direction * width, 0)
         }
     }
 }
 
-private fun Modifier.swipeMonths(move: (Int) -> Unit, enabled: Boolean): Modifier {
-    if (!enabled) return this
-    return pointerInput(move) {
-        val minDistance = 44.dp.toPx()
+private fun Modifier.swipeMonths(
+    offset: MutableFloatState, canGoBack: Boolean, canGoForward: Boolean, move: (Int) -> Unit,
+) = pointerInput(offset) {
+    val minDistance = 44.dp.toPx()
+    val left = if (canGoForward) -1f else 0f
+    val right = if (canGoBack) 1f else 0f
+    coroutineScope {
+        var settling: Job? = null
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            // Leave taps to the date cell and vertical drags to the page.
+            if (settling?.isActive == true) {
+                down.consume()
+                return@awaitEachGesture
+            }
             val start = awaitTouchSlopOrCancellation(down.id) { change, delta ->
                 if (abs(delta.x) > abs(delta.y)) change.consume()
             } ?: return@awaitEachGesture
+            val width = size.width.toFloat()
             var delta = start.position - down.position
+            offset.floatValue = (delta.x / width).coerceIn(left, right)
             val completed = drag(start.id) { change ->
                 delta += change.positionChange()
-                // A vertical scroll can begin with a small sideways movement.
-                if (abs(delta.x) > abs(delta.y)) change.consume()
+                // Let the page take over if a sideways start turns into a vertical scroll.
+                if (abs(delta.x) > abs(delta.y)) {
+                    change.consume()
+                    offset.floatValue = (delta.x / width).coerceIn(left, right)
+                }
             }
-            if (completed && abs(delta.x) >= minDistance && abs(delta.x) > abs(delta.y)) {
-                move(if (delta.x < 0) 1 else -1)
+            val from = offset.floatValue
+            if (from == 0f) return@awaitEachGesture
+            val switch = completed && abs(delta.x) >= minDistance && abs(delta.x) > abs(delta.y)
+            settling = launch {
+                animate(
+                    from, if (switch) from.sign else 0f,
+                    animationSpec = tween(if (switch) 220 else 160, easing = LinearOutSlowInEasing),
+                ) { value, _ -> offset.floatValue = value }
+                if (switch) move(-from.sign.toInt())
             }
         }
     }
@@ -209,10 +287,30 @@ private fun TodayHeading(heading: String, hasPlan: Boolean, enabled: Boolean, cr
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun CompactDay(date: LocalDate, plan: CalendarWorkout?, enabled: Boolean, action: () -> Unit) {
+    val day = date.toString()
+    DiaryCard(inset = 16.dp) {
+        FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.align(Alignment.CenterVertically).padding(end = 8.dp)) {
+                Text(plan?.name?.ifBlank { "Без названия" } ?: "Сегодня", style = T.section)
+                Text(if (plan == null) day.displayDate("d MMMM, EEEE") else "План на ${day.displayDate()}",
+                    style = T.small, color = C.secondary)
+            }
+            FitlixButton(if (plan == null) "Запланировать" else "Открыть план", action,
+                Modifier.align(Alignment.CenterVertically).widthIn(min = 146.dp), ButtonVariant.Quiet, enabled)
+        }
+    }
+}
+
+@Composable
 private fun SelectedDay(
-    diary: Diary, date: LocalDate, month: CalendarMonth, today: LocalDate, enabled: Boolean, running: Boolean,
+    diary: Diary, date: LocalDate, month: CalendarMonth, items: List<CalendarWorkout>, today: LocalDate,
+    enabled: Boolean, running: Boolean, activeDate: String?,
 ) {
-    val items = month.days.find { it.date == date.toString() }?.workouts.orEmpty()
     val hasPlan = items.any { it.status == "planned" }
     val label = date.toString().displayDate()
     val heading = date.toString().displayDate("d MMMM, EEEE")
@@ -225,12 +323,12 @@ private fun SelectedDay(
                 canStart = date < today || (date == today && !running), offerAnother = date > today && items.size == 1)
             else CompletedRow(diary, item, date, enabled)
         }
-        if (items.isEmpty()) {
+        if (items.isEmpty() && date.toString() != activeDate) {
             val name = listOf("январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе",
                 "сентябре", "октябре", "ноябре", "декабре")[date.monthValue - 1]
             val description = when {
                 date > today -> "Составьте план заранее. Начать занятие можно будет $label."
-                month.days.isEmpty() -> "В $name пока нет тренировок."
+                month.days.isEmpty() && activeDate?.take(7) != month.month -> "В $name пока нет тренировок."
                 else -> "За этот день нет записей."
             }
             Text(description, style = T.body, color = C.secondary)
@@ -239,13 +337,11 @@ private fun SelectedDay(
             FitlixButton("Запланировать тренировку", diary.calendar::create, Modifier.fillMaxWidth(), enabled = enabled)
         }
         when {
-            date == today && running -> FitlixButton("Продолжить тренировку", diary::resume,
-                Modifier.fillMaxWidth(), enabled = enabled)
-            date == today && !hasPlan -> FitlixButton("Начать тренировку", { diary.start() },
+            date == today && !running && !hasPlan -> FitlixButton("Начать тренировку", { diary.start() },
                 Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
             date > today && hasPlan && items.size > 1 -> FitlixButton("Запланировать ещё", diary.calendar::create,
                 Modifier.fillMaxWidth(), ButtonVariant.Secondary, enabled)
-            date < today && items.isEmpty() -> FitlixButton("Добавить за $label", { diary.startDate(date) },
+            date < today && items.isEmpty() && date.toString() != activeDate -> FitlixButton("Добавить за $label", { diary.startDate(date) },
                 Modifier.fillMaxWidth(), enabled = enabled)
         }
     }

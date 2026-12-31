@@ -179,6 +179,22 @@ class DiaryFlowTest {
         assertEquals(past.toString(), diary.calendar.state.value.form?.draft?.date)
     }
 
+    @Test fun collapsingAResumedWorkoutReturnsToTheSelectedCalendarDay() = runTest {
+        val date = LocalDate.now().plusMonths(1)
+        val server = RecoveryService().apply { remote = first }
+        val diary = Diary(server, backgroundScope) { fail() }
+        diary.openCalendar(date)
+        testScheduler.runCurrent()
+        diary.resume()
+        testScheduler.runCurrent()
+        assertEquals(Page.Workout, diary.state.value.page)
+        diary.collapse()
+        testScheduler.runCurrent()
+        assertEquals(Page.Calendar, diary.state.value.page)
+        assertEquals(date, diary.calendar.selected)
+        assertTrue(diary.state.value.running)
+    }
+
     @Test fun calendarTracksRemoteStartsAndFinishesAndKeepsTheSelectedDayAfterResume() = runTest {
         val date = LocalDate.now().minusMonths(2)
         val server = RecoveryService().apply { remote = null }

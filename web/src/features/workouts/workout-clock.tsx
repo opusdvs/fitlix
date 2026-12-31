@@ -17,9 +17,15 @@ function subscribe(update: () => void) {
   };
 }
 
-type Props = { startedAt: string; date: string; preview?: boolean; header?: boolean };
+type Props = {
+  startedAt: string;
+  date: string;
+  preview?: boolean;
+  header?: boolean;
+  compact?: boolean;
+};
 
-export function WorkoutClock({ startedAt, date, preview, header }: Props) {
+export function WorkoutClock({ startedAt, date, preview, header, compact }: Props) {
   const offset = useServerClockOffset();
   const timed = date === startedAt.slice(0, 10);
   const seconds = useSyncExternalStore(
@@ -27,6 +33,12 @@ export function WorkoutClock({ startedAt, date, preview, header }: Props) {
     () => (timed ? elapsedSeconds(startedAt, Date.now() + offset) : undefined),
     () => undefined,
   );
+  if (compact)
+    return timed ? (
+      <strong aria-label="Время с начала тренировки">
+        {seconds === undefined ? "--:--:--" : elapsedClock(seconds)}
+      </strong>
+    ) : null;
   if (!timed) {
     if (preview) return <WorkoutDuration preview />;
     return (

@@ -50,6 +50,12 @@ test("recent exercises share the picker selection and are added once in tap orde
     }
     await expect(recent.locator("strong")).toHaveText(["Жим штанги лёжа", "Бег", "Приседания"]);
     await expect(recent.locator("time")).toHaveText(["16 дек", "16 дек", "14 дек"]);
+    await expect(recent.locator("button svg:visible")).toHaveCount(3);
+    if (plan) {
+      const choices = page.getByRole("button", { name: /^Выбрать упражнение «/ });
+      await expect(choices).toHaveCount(catalogSize);
+      await expect(choices.locator("svg:visible")).toHaveCount(catalogSize);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await recent.getByRole("button", { name: /Приседания/ }).click();
     await recent.getByRole("button", { name: /Бег/ }).click();
@@ -681,7 +687,9 @@ test.describe("today's plan on the diary", () => {
     } finally {
       lookup.resolve();
     }
-    await main.getByRole("link", { name: "Продолжить тренировку" }).click();
+    const active = main.getByRole("region", { name: "Активная тренировка" });
+    await expect(active.getByRole("heading")).toHaveText("Пробежка");
+    await active.getByRole("link", { name: "Продолжить" }).click();
     await expect(main.getByRole("heading", { name: "Пробежка" })).toBeVisible();
     await main.getByRole("button", { name: "Отменить тренировку" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Отменить тренировку" }).click();
@@ -1856,6 +1864,7 @@ for (const width of [390, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     // A replacement block gets its own history even if the original block was removed.
+    await list.getByRole("button", { name: /Действия упражнения «Бег»/ }).click();
     await list.getByRole("button", { name: "Убрать из тренировки «Бег»" }).click();
     await more.click();
     await addExercise(page, "Бег");
@@ -2439,6 +2448,50 @@ async function holdPageRequest(page: Page, target: (url: URL) => boolean) {
   return delivery.resolve;
 }
 
+test("the theme button beside the profile switches in one click and remembers the choice", async ({
+  page,
+}) => {
+  const toggle = page.getByRole("button", { name: /^Включить (светлую|тёмную) тему$/ });
+  const profile = page.getByRole("link", { name: "Профиль" });
+  const body = page.locator("body");
+  async function expectBesideProfile() {
+    await expect(toggle).toBeInViewport();
+    const theme = (await toggle.boundingBox())!;
+    const avatar = (await profile.boundingBox())!;
+    expect(theme.y + theme.height / 2).toBeCloseTo(avatar.y + avatar.height / 2, 0);
+    expect(theme.x + theme.width).toBeLessThanOrEqual(avatar.x);
+    expect(avatar.x - theme.x - theme.width).toBeLessThanOrEqual(16);
+  }
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/app");
+  await expectBesideProfile();
+  await expect(toggle).toHaveAccessibleName("Включить светлую тему");
+  await expect(body).toHaveCSS("background-color", "rgb(12, 23, 21)");
+  await toggle.click();
+  await expect(body).toHaveCSS("background-color", "rgb(243, 246, 244)");
+  await expect(toggle).toHaveAccessibleName("Включить тёмную тему");
+  await page.reload();
+  await expect(body).toHaveCSS("background-color", "rgb(243, 246, 244)");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expectBesideProfile();
+  await profile.click();
+  const name = page.getByRole("textbox", { name: "Имя" });
+  await name.fill("Саша");
+  await page.emulateMedia({ colorScheme: "light" });
+  await toggle.click();
+  await expect(body).toHaveCSS("background-color", "rgb(12, 23, 21)");
+  await expect(name).toHaveValue("Саша");
+  await toggle.press("Enter");
+  await expect(body).toHaveCSS("background-color", "rgb(243, 246, 244)");
+  await toggle.click();
+  await page.reload();
+  await expect(toggle).toHaveAccessibleName("Включить светлую тему");
+  await expect(body).toHaveCSS("background-color", "rgb(12, 23, 21)");
+});
+
 test("profile placeholders adapt while the page is loading", async ({ page }) => {
   await page.goto("/app");
   await expect(page.getByRole("region", { name: "Текущая неделя" }).getByRole("time")).toHaveCount(
@@ -2875,7 +2928,7 @@ test.describe("touch calendar", () => {
     const screen = await page.context().newCDPSession(page);
     const selected = page.getByRole("button", { pressed: true });
 
-    async function swipeFrom(date: RegExp, dx: number, dy = 0) {
+    async function dragFrom(date: RegExp, dx: number, dy = 0) {
       const box = (await page.getByRole("button", { name: date }).boundingBox())!;
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
@@ -2891,15 +2944,67 @@ test.describe("touch calendar", () => {
         touchPoints: [{ x: x + dx, y: y + dy }],
         timestamp: now - 0.1,
       });
-      await screen.send("Input.dispatchTouchEvent", {
-        type: "touchEnd",
-        touchPoints: [],
-        timestamp: now,
-      });
+      return (type: "touchEnd" | "touchCancel" = "touchEnd") =>
+        screen.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: [],
+          timestamp: now,
+        });
     }
 
-    return { selected, swipeFrom };
+    async function swipeFrom(date: RegExp, dx: number, dy = 0) {
+      const release = await dragFrom(date, dx, dy);
+      await release();
+    }
+
+    return { selected, dragFrom, swipeFrom };
   }
+
+  test("dates follow the finger and keep sliding after release", async ({ page }) => {
+    const { selected, dragFrom } = await openTouchCalendar(page);
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    const date = page.getByRole("button", { name: /16 января 2027/ });
+    const start = (await date.boundingBox())!.x;
+    const release = await dragFrom(/16 января 2027/, -100);
+    await expect.poll(async () => (await date.boundingBox())!.x).toBeCloseTo(start - 100, 0);
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    await release();
+    await expect.poll(async () => (await date.boundingBox())?.x).toBeLessThan(start - 100);
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await expect(page.getByRole("button", { name: /13 февраля 2027/ })).toBeInViewport();
+  });
+
+  test("short and cancelled drags return to the same date without selecting another", async ({
+    page,
+  }) => {
+    const { selected, dragFrom } = await openTouchCalendar(page);
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    const date = page.getByRole("button", { name: /16 января 2027/ });
+    const start = (await date.boundingBox())!.x;
+    for (const dx of [-28, -120]) {
+      const release = await dragFrom(/16 января 2027/, dx);
+      await expect.poll(async () => (await date.boundingBox())!.x).toBeCloseTo(start + dx, 0);
+      await release(dx === -28 ? "touchEnd" : "touchCancel");
+      await expect.poll(async () => (await date.boundingBox())!.x).toBe(start);
+      await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    }
+    await date.tap();
+    await expect(selected).toHaveAccessibleName(/16 января 2027/);
+  });
+
+  test("a fast swipe ending before the next frame works with reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { selected } = await openTouchCalendar(page);
+    await expect(selected).toHaveAccessibleName(/24 января 2027/);
+    await selected.evaluate((day) => {
+      const touch = { pointerType: "touch", isPrimary: true, bubbles: true };
+      day.dispatchEvent(new PointerEvent("pointerdown", { ...touch, clientX: 280 }));
+      day.dispatchEvent(new PointerEvent("pointermove", { ...touch, clientX: 160 }));
+      day.dispatchEvent(new PointerEvent("pointerup", { ...touch, clientX: 160 }));
+    });
+    await expect(selected).toHaveAccessibleName(/24 февраля 2027/);
+    await expect(selected).toBeInViewport();
+  });
 
   test("swipes move one month and remember the chosen day across February", async ({ page }) => {
     const { selected, swipeFrom } = await openTouchCalendar(page);
@@ -3467,7 +3572,12 @@ test("navigation finds a past workout on direct entry and resets after cancellat
   await page.clock.setFixedTime(new Date("2026-12-18T10:00:00Z"));
   await page.goto("/app/calendar");
   await page.getByRole("button", { name: /21 декабря 2026/ }).click();
-  await expect(resume).toBeVisible();
+  const current = page.getByRole("region", { name: "Активная тренировка" });
+  await expect(current).toContainText("29 февраля 2024");
+  await expect(current).toContainText("Запись задним числом");
+  await expect(current.getByLabel("Время с начала тренировки")).toHaveCount(0);
+  await expect(current.getByRole("link", { name: "Продолжить" })).toBeVisible();
+  await expect(resume).toHaveCount(0);
   expect(reads).toEqual(["GET", "GET"]);
   const diary = await context.newPage();
   await diary.goto("/app");
@@ -3481,6 +3591,7 @@ test("navigation finds a past workout on direct entry and resets after cancellat
   await other.getByRole("button", { name: "Отменить тренировку" }).click();
   await other.getByRole("dialog").getByRole("button", { name: "Отменить тренировку" }).click();
   await expect(nav.getByRole("button", { name: "Начать сегодня" })).toBeEnabled();
+  await expect(current).toHaveCount(0);
   await expect(
     diary.getByRole("navigation").getByRole("button", { name: /^Начать/ }),
   ).toBeEnabled();
@@ -3499,10 +3610,11 @@ test("returning to a confirmed workout clears a lost response after navigation",
   const active = page.getByRole("heading", { name: "Активная тренировка" });
   await expect(active).toBeVisible();
   await nav.getByRole("link", { name: "Календарь" }).click();
-  await expect(nav.getByRole("link", { name: "Продолжить" })).toBeVisible();
   const main = page.getByRole("main");
-  await expect(main.getByRole("link", { name: "Продолжить тренировку" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Запланировать тренировку" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Продолжить" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Продолжить" })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Запланировать", exact: true })).toBeVisible();
+  await expect(main.getByText("За этот день нет записей.")).toHaveCount(0);
   await main.getByRole("button", { name: /19 февраля 2024/ }).click();
   await page.route("**/api/v1/workouts", (route) => route.abort(), { times: 1 });
   await main.getByRole("button", { name: "Добавить за 19 февраля" }).click();

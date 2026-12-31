@@ -53,14 +53,15 @@ internal fun DiaryScreen(diary: Diary, profile: () -> Unit, initial: String) {
 
 @Composable
 internal fun DiaryHeader(
-    profile: () -> Unit, initial: String, enabled: Boolean = true, actions: @Composable RowScope.() -> Unit = {},
+    profile: (() -> Unit)?, initial: String, enabled: Boolean = true, actions: @Composable () -> Unit = {},
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Brand()
-        Spacer(Modifier.weight(1f))
-        actions()
-        Spacer(Modifier.weight(1f))
-        Avatar(initial, Modifier.clickable(enabled = enabled, role = Role.Button, onClick = profile)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { actions() }
+        ThemeToggle()
+        Spacer(Modifier.width(8.dp))
+        if (profile == null) Avatar(initial)
+        else Avatar(initial, Modifier.clickable(enabled = enabled, role = Role.Button, onClick = profile)
             .semantics { contentDescription = "Профиль" })
     }
 }
@@ -84,10 +85,11 @@ internal fun DiaryCard(
 @Composable
 internal fun DiaryPage(
     navigationBar: Boolean = false,
+    navigationPadding: Dp = 20.dp,
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    FitlixScaffold(bottomAction = bottom, navigationBar = navigationBar) {
+    FitlixScaffold(bottomAction = bottom, navigationBar = navigationBar, navigationPadding = navigationPadding) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
     }
 }

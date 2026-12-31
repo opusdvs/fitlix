@@ -1,14 +1,10 @@
 .note {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-8);
   margin-block: var(--space-4) var(--space-8);
   border-radius: var(--radius-field);
-  background: var(--color-bg-canvas);
-}
-
-.note[data-filled="true"] {
-  padding: var(--space-8) var(--space-12);
+  padding-inline: var(--space-12) var(--space-4);
   background: var(--color-brand-tint);
 }
 
@@ -16,8 +12,9 @@
   flex: 1;
   min-width: 0;
   color: var(--color-text-primary);
-  font: var(--font-body);
-  letter-spacing: var(--tracking-body);
+  font: var(--font-label);
+  letter-spacing: var(--tracking-label);
+  padding-block: var(--space-8);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -28,6 +25,23 @@
   font: var(--font-meta);
   letter-spacing: var(--tracking-meta);
   text-transform: uppercase;
+}
+
+.add {
+  flex: 0 0 44px;
+}
+
+.add button.trigger {
+  width: 44px;
+  padding: 0;
+}
+
+.add button.trigger::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  mask: url("./add-note.svg") center no-repeat;
 }
 
 button.trigger[data-variant],

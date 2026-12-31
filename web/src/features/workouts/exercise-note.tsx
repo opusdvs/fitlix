@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Button, PlusIcon, TextArea } from "../../shared/ui";
+import { Button, TextArea } from "../../shared/ui";
 import type { EditableBlock } from "./api";
 import { useWorkout } from "./workout";
 import dialogStyles from "./workout-dialog.module.css";
@@ -14,23 +14,22 @@ export function ExerciseNote({ exercise, locked }: { exercise: Exercise; locked:
   const { name, note } = exercise;
   const action = note ? "Изменить заметку" : "Добавить заметку";
   return (
-    <div className={styles.note} data-filled={!!note}>
+    <div className={note ? styles.note : styles.add}>
       {note && (
-        <div className={styles.content}>
-          <div className={styles.meta}>Моя заметка</div>
-          <div dir="auto">{note}</div>
+        <div className={styles.content} dir="auto">
+          {note}
         </div>
       )}
       <Button
         className={styles.trigger}
         variant="secondary"
         aria-haspopup="dialog"
+        title={action}
         aria-label={`${action} к упражнению «${name}»`}
         disabled={locked}
         onClick={() => setOpen(true)}
       >
-        {!note && <PlusIcon />}
-        {note ? "Изменить" : action}
+        {note && "Изменить"}
       </Button>
       {open && <NoteDialog exercise={exercise} close={() => setOpen(false)} />}
     </div>

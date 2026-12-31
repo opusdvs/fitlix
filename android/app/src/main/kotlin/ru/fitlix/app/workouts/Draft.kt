@@ -10,6 +10,15 @@ internal fun formatAmount(value: Int?): String = value?.let { formatAmount(it.to
 internal fun formatAmount(value: Long): String =
     BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString().replace('.', ',')
 
+internal fun workoutTitle(name: String, exercises: List<String>): String {
+    if (name.isNotBlank()) return name.trim()
+    if (exercises.isEmpty()) return "Активная тренировка"
+    val second = exercises.getOrNull(1) ?: return exercises.first()
+    val label = if (second.getOrNull(1)?.isLowerCase() == true) second.replaceFirstChar { it.lowercase() } else second
+    val pair = "${exercises.first()}, $label"
+    return if (exercises.size > 2) "$pair и ещё ${exercises.size - 2}" else pair
+}
+
 private val decimal = Regex("[0-9]+([.,][0-9]{1,3})?")
 private val whole = Regex("[0-9]+")
 private fun String.amount(): Int? {

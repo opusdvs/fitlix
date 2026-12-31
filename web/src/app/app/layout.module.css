@@ -82,13 +82,27 @@
   content: "";
   width: 27px;
   height: 27px;
-  background: url("./logo.svg") center no-repeat;
+  background: var(--brand-logo) center no-repeat;
 }
 
-@media (prefers-color-scheme: dark) {
-  .brand::before {
-    background-image: url("./logo-inverse.svg");
-  }
+.profilePanel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.theme {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-bg-soft);
+  color: var(--color-brand-action);
+  cursor: pointer;
 }
 
 .account,
@@ -254,6 +268,15 @@ button.collapse {
 }
 
 @media (width < 350px) {
+  .top,
+  .profilePanel {
+    gap: var(--space-4);
+  }
+
+  .close {
+    padding-inline: var(--space-8);
+  }
+
   .shell[data-workout="true"] .top {
     gap: 0;
   }
@@ -291,6 +314,11 @@ button.collapse {
   min-height: 48px;
 }
 
+.bottom:not(:has(.start)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-block: 14px calc(14px + var(--bottom-inset));
+}
+
 .shell[data-results="true"] .main,
 .shell[data-results="true"] .content {
   display: flex;
@@ -312,7 +340,7 @@ button.collapse {
 }
 
 @media (hover: hover) {
-  .shell :is(.item, .start, .close, .collapse, .profile):hover {
+  .shell :is(.item, .start, .close, .collapse, .profile, .theme):hover {
     box-shadow: inset 0 0 0 2px currentColor;
   }
 }
@@ -381,21 +409,26 @@ button.collapse {
     letter-spacing: var(--tracking-button);
   }
 
-  .profile {
+  .profilePanel {
     position: relative;
     margin-top: auto;
-    min-height: 68px;
-    padding-inline: var(--space-8);
-    justify-content: flex-start;
-    gap: var(--space-12);
   }
 
-  .profile::before {
+  .profilePanel::before {
     content: "";
     position: absolute;
     inset: calc(-1 * var(--space-12)) 0 auto;
     height: 1px;
     background: var(--color-border-subtle);
+  }
+
+  .profile {
+    flex: 1;
+    min-width: 0;
+    min-height: 68px;
+    padding-inline: var(--space-8);
+    justify-content: flex-start;
+    gap: var(--space-12);
   }
 
   .account {
@@ -554,7 +587,7 @@ button.collapse {
     flex-wrap: nowrap;
   }
 
-  :is(.header, .catalogHeader):has(.createSlot [data-picker="true"]) .profile {
+  :is(.header, .catalogHeader):has(.createSlot [data-picker="true"]) .profilePanel {
     display: none;
   }
 

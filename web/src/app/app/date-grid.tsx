@@ -5,9 +5,11 @@ import { Days, MonthDays } from "./calendar-days";
 import { useCalendar, useCalendarRevision } from "../../features/calendar/calendar";
 import { calendarTotal, type Counts } from "../../features/calendar/labels";
 import { useWorkoutCalendar } from "../../features/calendar/use-workout-calendar";
+import { useCalendarWorkout } from "../../features/workouts/workout";
 import type { WorkoutOverview } from "../../features/workouts/overview";
 import { ErrorState, SkeletonCard } from "../../shared/ui";
 import { DayWorkouts } from "./calendar/day-workouts";
+import { CalendarWorkoutCard } from "./calendar/calendar-workout-card";
 import CalendarLoading from "./calendar/loading";
 import { calendar } from "./sections";
 import { emptyDayDescription, localDateKey, weekDays, weekRange } from "./dates";
@@ -44,6 +46,7 @@ export function WeekOverview({
 
 export function MonthOverview({ csrfToken }: { csrfToken: string }) {
   const month = useCalendar();
+  const active = useCalendarWorkout();
   const date = month && localDateKey(month.selected);
   const revision = useCalendarRevision();
   const { result, retry } = useWorkoutCalendar(date && date.slice(0, 7), revision);
@@ -53,11 +56,19 @@ export function MonthOverview({ csrfToken }: { csrfToken: string }) {
   const data = result === "unavailable" ? null : result;
   const records = recordsByDate(data?.days);
   const day = records?.get(date);
+  const activeDate = active?.record.date;
+  const activeMonth = activeDate?.slice(0, 7) === date.slice(0, 7);
 
   return (
     <>
       <section className={styles.month} aria-labelledby="calendar-month">
-        <MonthDays id="calendar-month" today={today} selection={month} records={records} />
+        <MonthDays
+          id="calendar-month"
+          today={today}
+          selection={month}
+          records={records}
+          activeDate={activeDate}
+        />
         <div
           className={styles.total}
           role="status"
@@ -68,24 +79,36 @@ export function MonthOverview({ csrfToken }: { csrfToken: string }) {
           {loading ? (
             <span className={styles.placeholder} aria-hidden="true" />
           ) : (
-            <strong>{data ? calendarTotal(data) : "Нет данных"}</strong>
+            <strong>
+              {data
+                ? calendarTotal(data, activeMonth ? "1 активная тренировка" : undefined)
+                : "Нет данных"}
+            </strong>
           )}
         </div>
       </section>
-      {result === "unavailable" ? (
-        <ErrorState title="Не удалось загрузить тренировки" onRetry={retry} />
-      ) : data ? (
-        <DayWorkouts
-          key={date}
-          csrfToken={csrfToken}
-          workouts={day?.workouts ?? []}
-          emptyDescription={day ? undefined : emptyDayDescription(selected, today, data)}
-          selected={selected}
-          today={today}
-        />
-      ) : (
-        <SkeletonCard />
-      )}
+      <div className={styles.agenda}>
+        {result === "unavailable" ? (
+          <ErrorState title="Не удалось загрузить тренировки" onRetry={retry} />
+        ) : data ? (
+          <DayWorkouts
+            key={date}
+            csrfToken={csrfToken}
+            workouts={day?.workouts ?? []}
+            activeDate={activeDate}
+            emptyDescription={
+              day || date === activeDate
+                ? undefined
+                : emptyDayDescription(selected, today, data, activeMonth)
+            }
+            selected={selected}
+            today={today}
+          />
+        ) : (
+          <SkeletonCard />
+        )}
+        {active && <CalendarWorkoutCard active={active} />}
+      </div>
     </>
   );
 }

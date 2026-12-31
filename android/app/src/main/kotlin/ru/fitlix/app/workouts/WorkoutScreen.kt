@@ -263,7 +263,7 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, res
                     Icon(painterResource(R.drawable.pencil), "Название, дата и заметки", tint = C.onHero)
                 }
             }
-            TextButton(onClick = diary::home, enabled = !ui.loading, modifier = Modifier.height(44.dp)) {
+            TextButton(onClick = diary::collapse, enabled = !ui.loading, modifier = Modifier.height(44.dp)) {
                 Text("Свернуть", color = C.onHero, style = T.label)
             }
         }
@@ -275,7 +275,8 @@ private fun WorkoutHeader(state: Recording, diary: Diary, expanded: Boolean, res
                     else -> ""
                 }
                 Text(mode + state.draft.date.displayDate("d MMMM yyyy").uppercase(), style = T.meta, color = C.highlight)
-                Text(state.draft.name.ifBlank { "Активная тренировка" }, style = T.title, color = C.onHero)
+                val names = if (ui.resumedFromCalendar) state.draft.blocks.map { it.exercise.name } else emptyList()
+                Text(workoutTitle(state.draft.name, names), style = T.title, color = C.onHero)
                 if (source != null) Text("По записи от ${source.date.displayDate()}", style = T.caption, color = C.meta)
                 val status = when {
                     state.conflict -> "Есть изменения на сервере"
