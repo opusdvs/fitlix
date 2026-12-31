@@ -558,7 +558,11 @@ class DiaryDeviceTest {
         compose.onNodeWithContentDescription("Приседания, Повт., 1").performScrollTo().performTextReplacement("10")
         compose.onNodeWithText("62,5 × 8").assertExists()
         tap("Отметить подход 1")
-        tap("Завершить тренировку")
+        val finish = compose.onNodeWithText("Завершить тренировку")
+        compose.waitUntil("Кнопка завершения видна после закрытия клавиатуры", timeoutMillis = 10_000) {
+            finish.isDisplayed()
+        }
+        finish.assertIsEnabled().performClick()
         compose.onNode(hasText("Завершить тренировку") and hasAnyAncestor(isDialog())).performClick()
         compose.onNodeWithText("Сохранено").assertExists()
         tap("Повторить")
