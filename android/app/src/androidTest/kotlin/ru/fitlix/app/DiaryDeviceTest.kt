@@ -910,7 +910,7 @@ class DiaryDeviceTest {
         val demos = assets.open("technique/index.json").bufferedReader().use {
             Json.decodeFromString<Map<String, Demo>>(it.readText())
         }
-        assertEquals(42, demos.size)
+        assertEquals(73, demos.size)
         demos.values.forEach { demo ->
             val reader = MediaMetadataRetriever()
             try {

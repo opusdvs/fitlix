@@ -83,3 +83,18 @@ export function motion(
 ): Motion {
   return { description, pose, preview, duration };
 }
+
+// The front view projects the thighs toward the viewer when seated.
+export function front(hipY: number, seated = false) {
+  const hip: Point = [128, hipY];
+  const shoulder = shift(hip, 0, -60);
+  const legs = (side: number) => {
+    const end = shift(hip, side * 27, seated ? 59 : 92);
+    return { joint: shift(hip, side * 25, seated ? 13.1 : 47), end, shoe: 0 };
+  };
+  return { hip, shoulder, frontView: true, leg: legs(1), farLeg: legs(-1) };
+}
+
+export function reflect({ joint, end }: Limb): Limb {
+  return { joint: [256 - joint[0], joint[1]], end: [256 - end[0], end[1]] };
+}

@@ -6,7 +6,7 @@ import { addExercise, chooseGroup, editFilters, expectGroup, usesFilterSheet } f
 import { planTests } from "./plans";
 import { createPlan, planStartTests } from "./plan-start";
 
-const strengthCount = 34;
+const strengthCount = 65;
 const catalogSize = strengthCount + 8; // Eight cardio exercises.
 
 const routes = [
@@ -133,7 +133,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
           catalogSize,
         );
         await expect(strength.locator("small")).toHaveCount(strengthCount);
-        await expect(strength.getByText(/^Свой вес · /)).toHaveCount(12);
+        await expect(strength.getByText(/^Свой вес · /)).toHaveCount(15);
         await expect(
           strength.getByRole("button", { name: "Показать технику упражнения «Подтягивания»" }),
         ).toHaveAccessibleDescription("Свой вес · Спина");
@@ -3411,14 +3411,22 @@ for (const width of [320, 390, 1440]) {
 
     await search.fill("ЛЕЖА жим");
     await expectFilterCount(0);
-    await expect(rows.locator("strong")).toHaveText(["Жим гантелей лёжа", "Жим штанги лёжа"]);
+    await expect(rows.locator("strong")).toHaveText([
+      "Жим гантелей лёжа",
+      "Жим гантелей лёжа на наклонной скамье",
+      "Жим лёжа на горизонтальной скамье в Смите",
+      "Жим лёжа на наклонной скамье в Смите",
+      "Жим лёжа узким хватом в Смите",
+      "Жим штанги лёжа",
+      "Жим штанги лёжа с паузой",
+    ]);
     await expect(headings).toHaveText(["Силовые"]);
-    await expect(catalog.getByRole("status")).toHaveText(`Найдено 2 из ${catalogSize}`);
+    await expect(catalog.getByRole("status")).toHaveText(`Найдено 7 из ${catalogSize}`);
 
     await search.clear();
     await editFilters(page, () => chooseGroup(page, "Грудь"));
     await expect(strength).toBeChecked();
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(11);
     await all.check();
     await editFilters(page, () => expectGroup(page, "Все группы"));
     await expect(rows).toHaveCount(catalogSize);
@@ -3526,7 +3534,7 @@ test("supports manual playback with reduced motion at 320px", async ({ page }) =
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await page.goto("/app/exercises");
-  const name = "Жим гантелей на наклонной скамье";
+  const name = "Жим гантелей лёжа на наклонной скамье";
   await page.getByRole("button", { name: `Показать технику упражнения «${name}»` }).click();
   const dialog = page.getByRole("dialog", { name });
   const stage = dialog.getByRole("img");
