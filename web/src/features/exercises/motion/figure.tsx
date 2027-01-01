@@ -2,6 +2,7 @@ import {
   angle,
   length,
   round,
+  polar,
   offset,
   shift,
   type Leg,
@@ -117,7 +118,8 @@ function Torso({ hip, shoulder, headAngle, frontView }: Pose) {
 export function Figure({ pose }: { pose: Pose }) {
   const { hip, shoulder, arm, leg, frontView, floor = 228 } = pose;
   const farHip = frontView ? shift(hip, -10, 0) : shift(hip, 9, -3);
-  const farShoulder = frontView ? shift(shoulder, -18, 0) : shift(shoulder, 9, -3);
+  const tilt = angle(hip, shoulder) + 90;
+  const farShoulder = frontView ? polar(shoulder, tilt + 180, 18) : shift(shoulder, 9, -3);
   return (
     <svg viewBox="0 0 256 256" aria-hidden="true" focusable="false">
       <g transform={pose.transform} strokeLinecap="round" strokeLinejoin="round">
@@ -133,7 +135,7 @@ export function Figure({ pose }: { pose: Pose }) {
         <Arm start={farShoulder} limb={pose.farArm ?? offset(arm, 12, -3)} far />
         <Torso {...pose} />
         <LegShape start={frontView ? shift(hip, 10, 0) : hip} limb={leg} swimming={pose.swimming} />
-        <Arm start={frontView ? shift(shoulder, 18, 0) : shoulder} limb={arm} />
+        <Arm start={frontView ? polar(shoulder, tilt, 18) : shoulder} limb={arm} />
         {pose.foreground}
       </g>
     </svg>

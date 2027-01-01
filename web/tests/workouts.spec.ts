@@ -686,7 +686,7 @@ test.describe("editing an active workout", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    const squat = "Приседания со штангой";
+    const squat = "Приседания со штангой на плечах";
     await page.getByRole("link", { name: "Открыть каталог" }).click();
     await addExercise(page, squat);
     const preview = (name: string) => button(`Показать технику упражнения «${name}»`);

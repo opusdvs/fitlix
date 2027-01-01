@@ -1,6 +1,9 @@
-import { Barbell, Bench, Dumbbell, Rail, pad, frame, steel } from "./equipment";
+import { backExtension } from "./pulls";
+import { Crossbar, Barbell, Bench, Dumbbell, Rail, pad, frame, steel, stack } from "./equipment";
 import {
   arm,
+  front,
+  reflect,
   leg,
   motion,
   plant,
@@ -37,21 +40,6 @@ function press(phase: number, load: "bar" | "bells" | "incline"): Pose {
     ),
     foreground: bar ? <Barbell at={hand} radius={19} /> : <Dumbbell at={hand} />,
   };
-}
-
-// The front view projects the thighs toward the viewer when seated.
-function front(hipY: number, seated = false) {
-  const hip: Point = [128, hipY];
-  const shoulder = shift(hip, 0, -60);
-  const legs = (side: number) => {
-    const end = shift(hip, side * 27, seated ? 59 : 92);
-    return { joint: shift(hip, side * 25, seated ? 13.1 : 47), end, shoe: 0 };
-  };
-  return { hip, shoulder, frontView: true, leg: legs(1), farLeg: legs(-1) };
-}
-
-function reflect({ joint, end }: Limb): Limb {
-  return { joint: [256 - joint[0], joint[1]], end: [256 - end[0], end[1]] };
 }
 
 function bells(right: Limb) {
@@ -131,21 +119,7 @@ function overhead(phase: number, seated: boolean): Pose {
     farArm: reflect(hands),
     floor: 247,
     transform,
-    foreground: (
-      <g transform={`translate(0 ${y})`}>
-        <Rail
-          points={[
-            [33, 0],
-            [223, 0],
-          ]}
-          width={6}
-        />
-        <path d="M53 -22V22M203 -22V22" stroke={pad} strokeWidth="14" />
-        <path d="M41 -15V15M215 -15V15" stroke={steel} strokeWidth="7" />
-        <circle cx={hands.end[0]} r="5" fill="#db8656" />
-        <circle cx={256 - hands.end[0]} r="5" fill="#a95637" />
-      </g>
-    ),
+    foreground: <Crossbar y={y} grip={hands.end[0] - 128} />,
   };
 }
 
@@ -169,30 +143,6 @@ function biceps(phase: number): Pose {
     behind: <Dumbbell at={farArm.end} />,
     foreground: <Dumbbell at={hands.end} />,
   };
-}
-
-function stack(x: number, lift: number) {
-  return (
-    <g transform={`translate(${x} 0)`}>
-      <Rail
-        points={[
-          [0, 31],
-          [0, 223],
-        ]}
-        color={frame}
-      />
-      <Rail
-        points={[
-          [-15, 222],
-          [15, 222],
-        ]}
-        color={steel}
-      />
-      <rect x="-14" y="165" width="28" height="52" rx="4" fill={pad} />
-      <path d="M-14 176H14M-14 187H14M-14 198H14M-14 209H14" stroke={frame} strokeWidth="2" />
-      <rect x="-14" y={152 - lift} width="28" height="12" rx="3" fill={steel} />
-    </g>
-  );
 }
 
 function triceps(phase: number): Pose {
@@ -439,59 +389,18 @@ function dip(phase: number): Pose {
   };
 }
 
-function backExtension(phase: number): Pose {
-  const hip: Point = [118, 138];
-  const shoulder = polar(hip, -40 + 76 * repeat(phase), 60);
-  return {
-    hip,
-    shoulder,
-    leg: leg(hip, 140, 140, 47),
-    arm: arm(shoulder, 145 + 76 * repeat(phase), -24 + 76 * repeat(phase)),
-    behind: (
-      <>
-        <Rail
-          points={[
-            [28, 223],
-            [184, 223],
-            [108, 160],
-            [42, 212],
-          ]}
-          color={frame}
-        />
-        <Rail
-          points={[
-            [95, 174],
-            [122, 152],
-          ]}
-          width={15}
-          color={pad}
-        />
-        <Rail
-          points={[
-            [32, 196],
-            [54, 221],
-          ]}
-          color={pad}
-        />
-      </>
-    ),
-    foreground: <circle cx="57" cy="182" r="11" fill={steel} />,
-    transform: "translate(0 -19)",
-  };
-}
-
 export const upper = {
   Подтягивания: motion(
     "Из виса на перекладине атлет подтягивается, поднимая подбородок над ней, затем опускается.",
     (p) => verticalPull(p, false),
     0.36,
   ),
-  "Тяга верхнего блока": motion(
+  "Вертикальная тяга на верхнем блоке": motion(
     "Сидя в тренажёре, атлет тянет рукоять сверху к груди, опуская локти, затем выпрямляет руки.",
     (p) => verticalPull(p, true),
     0.33,
   ),
-  "Тяга горизонтального блока": motion(
+  "Горизонтальная тяга сидя в блоке": motion(
     "Сидя с опорой стопами, атлет тянет рукоять к животу, отводя локти назад, и выпрямляет руки.",
     seatedRow,
     0.31,
@@ -516,7 +425,7 @@ export const upper = {
     (p) => press(p, "bells"),
     0.27,
   ),
-  "Жим гантелей на наклонной скамье": motion(
+  "Жим гантелей лёжа на наклонной скамье": motion(
     "Опираясь спиной на наклонную скамью, атлет опускает гантели к верхней части груди и выжимает вверх.",
     (p) => press(p, "incline"),
     0.27,
@@ -526,7 +435,7 @@ export const upper = {
     fly,
     0.08,
   ),
-  "Отжимания от пола": motion(
+  Отжимания: motion(
     "С опорой на ладони и носки атлет опускает грудь к полу и выпрямляет руки, удерживая корпус прямо.",
     pushUp,
     0.21,
@@ -542,12 +451,12 @@ export const upper = {
     0.36,
   ),
   "Жим гантелей сидя": motion(
-    "Сидя на скамье, атлет поднимает гантели от плеч над головой и возвращает их к плечам.",
+    "Сидя на скамье, атлет поднимает гантели от плеч над головой и возвращает их к плечам. Работает передняя дельта.",
     (p) => overhead(p, true),
     0.32,
   ),
-  "Махи гантелями в стороны": motion(
-    "Атлет поднимает слегка согнутые руки с гантелями через стороны до уровня плеч и опускает их.",
+  "Подъём рук с гантелями в стороны": motion(
+    "Атлет поднимает слегка согнутые руки с гантелями через стороны до уровня плеч и опускает их. Работает средняя дельта.",
     lateral,
   ),
   "Сгибание рук с гантелями": motion(
@@ -555,8 +464,8 @@ export const upper = {
     biceps,
     0.34,
   ),
-  "Разгибание рук на блоке": motion(
-    "Прижав локти к бокам, атлет разгибает руки с рукоятью блока вниз и плавно сгибает их.",
+  "Разгибание рук в верхнем блоке с прямой ручкой": motion(
+    "Прижав локти к бокам, атлет тянет прямую рукоять верхнего блока вниз до разгибания рук и плавно сгибает локти.",
     triceps,
     0.25,
   ),

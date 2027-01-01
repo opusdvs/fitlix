@@ -53,10 +53,10 @@ history() {
 }
 before=$(history)
 catalog=$(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FROM exercises.exercises ORDER BY id')
-[[ $(sql fitlix_api 'SELECT count(DISTINCT lower(name)) FROM exercises.exercises') == 42 ]]
-[[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'strength'") == 34 ]]
+[[ $(sql fitlix_api 'SELECT count(DISTINCT lower(name)) FROM exercises.exercises') == 73 ]]
+[[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'strength'") == 65 ]]
 [[ $(sql fitlix_api "SELECT count(*) FROM exercises.exercises WHERE type = 'cardio'") == 8 ]]
-[[ $(sql fitlix_api 'SELECT count(*) FROM exercises.exercises WHERE is_bodyweight') == 12 ]]
+[[ $(sql fitlix_api 'SELECT count(*) FROM exercises.exercises WHERE is_bodyweight') == 15 ]]
 [[ $(sql fitlix 'SELECT count(*) FROM migrations.goose_db_version WHERE version_id = 1 AND is_applied') == 1 ]]
 "${stack[@]}" up -d --wait --wait-timeout 60 api
 migrate up | grep 'No pending migrations' >/dev/null
@@ -90,6 +90,7 @@ grep -q '^applied 00027_leg_exercises.sql' <<< "$status"
 grep -q '^applied 00028_exercise_favorites.sql' <<< "$status"
 grep -q '^applied 00029_workout_duration.sql' <<< "$status"
 grep -q '^applied 00030_exercise_notes.sql' <<< "$status"
+grep -q '^applied 00031_strength_exercises.sql' <<< "$status"
 [[ $(sql fitlix_api 'SELECT id, name, type, muscle_group, is_bodyweight FROM exercises.exercises ORDER BY id') == "$catalog" ]]
 [[ $(history) == "$before" && $(sql fitlix 'SELECT id FROM public.probe') == 42 ]]
 [[ $("${stack[@]}" exec -T api printenv PGUSER) == fitlix_api ]]
@@ -167,7 +168,7 @@ for pair in "'strength', NULL" "'strength', 'other'" "'cardio', 'back'"; do
 done
 if output=$(sql fitlix_migrator "INSERT INTO exercises.exercises(name, type, is_bodyweight) VALUES ('Тест', 'cardio', true)" 2>&1); then exit 1; fi
 [[ $output == *'violates check constraint "exercises_bodyweight_check"'* ]]
-echo 'Общий каталог доступен только для чтения. У 34 силовых упражнений есть группа мышц, у 12 из них есть метка «Свой вес». У 8 кардиоупражнений нет группы и метки.'
+echo 'Общий каталог доступен только для чтения. У 65 силовых упражнений есть группа мышц, у 15 из них есть метка «Свой вес». У 8 кардиоупражнений нет группы и метки.'
 
 if output=$("${stack[@]}" exec -T api fitlix-migrate up 2>&1); then exit 1; fi
 [[ $output == *'expected PostgreSQL role fitlix_migrator'* ]]
